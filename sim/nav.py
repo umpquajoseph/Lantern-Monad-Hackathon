@@ -40,15 +40,16 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.spatial import cKDTree
 
-# Cauligi et al. 2023, sec. 6B: "Ns = 100 particles ... Neff,thresh = 50".
-N_PARTICLES = 100
-NEFF_THRESH = 50
 # The filter's noise model is its own (sim/settings.py pf_*), never the
 # truth's odometry model (odom_* and drift_frac, used by sim/rover.py).
 try:
-    from sim.settings import Settings as _Settings
+    from sim.settings import Settings as _Settings, FilterModel as _FilterModel
 except ImportError:  # run as a script from sim/
-    from settings import Settings as _Settings
+    from settings import Settings as _Settings, FilterModel as _FilterModel
+_F = _FilterModel()
+# Cauligi et al. 2023, sec. 6B: "Ns = 100 particles ... Neff,thresh = 50".
+N_PARTICLES = _F.n_particles   # sim/settings.py FilterModel.n_particles
+NEFF_THRESH = _F.neff_thresh   # sim/settings.py FilterModel.neff_thresh
 _S = _Settings()
 # Cauligi et al. 2023, sec. 6B: "2% odometry noise". Modelled as a fixed
 # scale error per particle, so the spread grows with distance (~20 m after
@@ -64,7 +65,7 @@ STEP_NOISE_FRAC = _S.pf_step_noise_frac     # A24 eqs. 3-6: 2D noise per axis, f
 STEP_REF_M = _S.pf_step_ref_m               # A24 sec. V-C1, V-D: the 10 m step that fraction applies to
 HEADING_WALK_RAD = _S.pf_heading_walk_rad    # A24 sec. III-A: position-only filter, heading known (0)
 SCALE_WALK = _S.pf_scale_walk                # assumed: per-step jitter of each particle's scale error
-CRATER_NEIGHBOURS = 6       # assumed: nearest mapped craters checked per rim point (enough within 15 m)
+CRATER_NEIGHBOURS = _F.crater_neighbours   # sim/settings.py FilterModel.crater_neighbours
 MATCH_MODES = ("front_half", "full_circle")
 MATCH = _S.pf_match          # A24 sec. III-E2: rims are matched to the near half of each mapped rim
 GATE_M = _S.pf_gate_m        # A24 sec. III-E2: no update unless the estimate is within 20 m of a mapped rim

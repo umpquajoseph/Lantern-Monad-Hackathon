@@ -61,9 +61,10 @@ from vtk.util import numpy_support as vnp
 # Camera on the Scout's mast, lamp below it: sim/settings.py camera_height_m
 # (brief p.6, 1.6 m mast) and lamp_below_camera_m (A24 sec. IV, 0.2 m).
 try:
-    from sim.settings import Settings as _Settings
+    from sim.settings import Settings as _Settings, CameraModel as _CameraModel
 except ImportError:  # run as a script from sim/
-    from settings import Settings as _Settings
+    from settings import Settings as _Settings, CameraModel as _CameraModel
+_C = _CameraModel()
 try:
     from sim.footprint import plane_at as _plane_at, body_axes as _body_axes
 except ImportError:
@@ -71,7 +72,7 @@ except ImportError:
 CAMERA_HEIGHT_M = _Settings().camera_height_m
 LAMP_BELOW_CAMERA_M = _Settings().lamp_below_camera_m
 # Atha et al. 2024, sec. IV: the field rig camera has a 60 deg horizontal FOV.
-HFOV_DEG = 60.0
+HFOV_DEG = _Settings().stereo_hfov_deg   # sim/settings.py Settings.stereo_hfov_deg (A24 sec. IV-B)
 # Atha et al. 2024, Table 1 caption: with the light below the camera, stereo
 # works out to 40 m. Used only to size the fine mesh and the lamp's reach.
 LAMP_USEFUL_RANGE_M = 40.0
@@ -79,22 +80,20 @@ LAMP_USEFUL_RANGE_M = 40.0
 # ---------------------------------------------------------------------------
 # Assumed: not given in the papers. Named so they can be changed.
 # ---------------------------------------------------------------------------
-FP_SIZE = (640, 480)          # assumed: first-person image (w, h) px. The rig is 5120x3840; too big to render live.
+FP_SIZE = (_C.fp_w_px, _C.fp_h_px)   # sim/settings.py CameraModel fp_w_px, fp_h_px
 TP_SIZE = (960, 540)          # assumed: chase-view image (w, h) px.
-CAMERA_PITCH_DEG = 15.0       # assumed: camera axis this far below level. Ground in view from ~3 m out to the horizon.
-LAMP_PITCH_DEG = 15.0         # assumed: lamp aimed along the camera axis.
-LAMP_INNER_DEG = 15.0         # assumed: full lamp brightness within this angle of the lamp axis.
-LAMP_OUTER_DEG = 32.0         # assumed: no light beyond this angle. Was 30/45 (a flood wider than the view, so frames
-                              # read evenly grey); 15/32 puts a visible pool inside the 60 deg view that falls off
-                              # to dark at the sides, centre brightness unchanged (exposure is set on the axis).
-EXPOSURE_REF_RANGE_M = 5.0    # assumed: flat ground this far ahead renders at EXPOSURE_REF_LEVEL.
-EXPOSURE_REF_LEVEL = 0.55     # assumed: 0..1 display level of that reference ground.
-DISPLAY_GAMMA = 2.2           # assumed: sensor-to-display curve.
+CAMERA_PITCH_DEG = _C.camera_pitch_deg   # sim/settings.py CameraModel.camera_pitch_deg
+LAMP_PITCH_DEG = _C.lamp_pitch_deg   # sim/settings.py CameraModel.lamp_pitch_deg
+LAMP_INNER_DEG = _C.lamp_inner_deg   # sim/settings.py CameraModel.lamp_inner_deg
+LAMP_OUTER_DEG = _C.lamp_outer_deg   # sim/settings.py CameraModel.lamp_outer_deg
+EXPOSURE_REF_RANGE_M = _C.exposure_ref_range_m   # sim/settings.py CameraModel.exposure_ref_range_m
+EXPOSURE_REF_LEVEL = _C.exposure_ref_level   # sim/settings.py CameraModel.exposure_ref_level
+DISPLAY_GAMMA = _C.display_gamma   # sim/settings.py CameraModel.display_gamma
 # Tone curve, in display-linear light y = L * EXPOSURE_REF_LEVEL^gamma (L = 1 at
 # the reference): straight below TONE_KNEE, so mid-tones and the 1/r^2 falloff
 # are the plain gamma curve; above it a soft shoulder, so hot near ground
 # rolls off toward white instead of clipping. Assumed.
-TONE_KNEE = 0.6               # display-linear (0.79 after gamma)
+TONE_KNEE = _C.tone_knee   # sim/settings.py CameraModel.tone_knee
 
 # Display layer (sim/terrain_display.py, docs/handoffs.md "Terrain display").
 # "full": rim lips and rocks in the fine mesh, plus the detail tile and albedo
@@ -103,62 +102,60 @@ TONE_KNEE = 0.6               # display-linear (0.79 after gamma)
 # ground as they would; draft item 23 "turn rocks on"). "off": the plain sim
 # grid, Lambert.
 DISPLAY_MODES = ("full", "detail", "off")
-TILE_MIP_LEVELS = 9           # detail tile prefiltered 2048 -> 8 texels, so far ground does not sparkle
-MICRO_SHADOW_STEPS_M = (0.01, 0.02, 0.035, 0.055, 0.08, 0.12, 0.17, 0.24, 0.33)  # assumed: march for tile-relief shadows
+TILE_MIP_LEVELS = _C.tile_mip_levels   # sim/settings.py CameraModel.tile_mip_levels
+MICRO_SHADOW_STEPS_M = _C.micro_shadow_steps_m   # sim/settings.py CameraModel.micro_shadow_steps_m
 # Off (0): with the lamp 0.2 m under the camera a pebble hides almost all of
 # its own shadow, and the 9-step march misses the camera's occluder between
 # steps more often than the lamp's, so it drew dark specks the references do
 # not have. Pebbles read through the tile's pale albedo instead.
-MICRO_SHADOW_RANGE_M = 0.0    # assumed: set > 0 (e.g. 30) to turn tile-relief shadows on
-MICRO_SHADOW_MAX_LEVEL = 2    # assumed: only where the tile's mip level keeps pebbles (texel <= 1.6 cm); coarser levels smear them into blobs
-MICRO_SHADOW_SOFT_M = 0.0004  # assumed: shadow edge width, metres of relief (under the lamp-camera gap, see SHADOW_SOFT_TAN_CAM)
+MICRO_SHADOW_RANGE_M = _C.micro_shadow_range_m   # sim/settings.py CameraModel.micro_shadow_range_m
+MICRO_SHADOW_MAX_LEVEL = _C.micro_shadow_max_level   # sim/settings.py CameraModel.micro_shadow_max_level
+MICRO_SHADOW_SOFT_M = _C.micro_shadow_soft_m   # sim/settings.py CameraModel.micro_shadow_soft_m
 # Sensor (assumed; not given in Atha 2024 or Cauligi 2023): shot noise with
 # SENSOR_FULL_WELL_E electrons at display white, read noise SENSOR_READ_E, in
 # the linear signal before the tone curve; then 8-bit quantisation.
-SENSOR_FULL_WELL_E = 6000.0
-SENSOR_READ_E = 2.0
-NORMAL_MIN_VIEW_COS = 0.1     # assumed: detail normals bent to face the camera at least this much
-BLOCK_TAPER_CELLS = 8         # assumed: display relief fades out over the fine square's outer 2 m (seam to coarse mesh)
+SENSOR_FULL_WELL_E = _C.sensor_full_well_e   # sim/settings.py CameraModel.sensor_full_well_e
+SENSOR_READ_E = _C.sensor_read_e   # sim/settings.py CameraModel.sensor_read_e
+NORMAL_MIN_VIEW_COS = _C.normal_min_view_cos   # sim/settings.py CameraModel.normal_min_view_cos
+BLOCK_TAPER_CELLS = _C.block_taper_cells   # sim/settings.py CameraModel.block_taper_cells
 SHARED_ARRAYS = ("height", "grid_h", "grid_hg", "alb_map", "disp_alb")  # Scene.share()
 DISPLAY_DIR_MAIN ="C:/Monad-Hackathon-Project/data/terrain/display"  # built assets, git-ignored
-LAMP_FADE_START_M = 60.0      # assumed: the lit region ends smoothly between these ranges.
-LAMP_FADE_END_M = 80.0        # assumed: by 60 m, 1/r^2 has already made the ground near-black.
-ALBEDO_VARIATION = 0.06       # assumed: +/- regolith brightness texture, so the ground is not flat grey.
-SHADOW_SOFT_TAN = 0.0015      # assumed: shadow edge antialiasing width, in tan(elevation) units (~0.09 deg).
-SHADOW_SELF_MARGIN_M = 0.15   # assumed: terrain this close in front of a point is not tested as its blocker.
-HORIZON_AZIMUTHS = 1536       # assumed: rays in the lamp's horizon map, over 180 deg (2 mrad, 8 cm apart at 40 m).
-HORIZON_DR_M = 0.125          # assumed: sample spacing along each ray (half a grid cell).
+LAMP_FADE_START_M = _C.lamp_fade_start_m   # sim/settings.py CameraModel.lamp_fade_start_m
+LAMP_FADE_END_M = _C.lamp_fade_end_m   # sim/settings.py CameraModel.lamp_fade_end_m
+ALBEDO_VARIATION = _C.albedo_variation   # sim/settings.py CameraModel.albedo_variation
+SHADOW_SOFT_TAN = _C.shadow_soft_tan   # sim/settings.py CameraModel.shadow_soft_tan
+SHADOW_SELF_MARGIN_M = _C.shadow_self_margin_m   # sim/settings.py CameraModel.shadow_self_margin_m
+HORIZON_AZIMUTHS = _C.horizon_azimuths   # sim/settings.py CameraModel.horizon_azimuths
+HORIZON_DR_M = _C.horizon_dr_m   # sim/settings.py CameraModel.horizon_dr_m
 # Near surface (display on): a 5 cm height field around each rover from
 # terrain_display's patch(), used only for shadows and shading, so rim lips
 # narrower than the 0.25 m mesh still cast their shadow arcs.
-NEAR_RES_M = 0.05             # assumed: resolves lip widths (0.06 R) of craters down to ~2 m across
-NEAR_HALF_M = 42.0            # assumed: square half-width; past ~40 m a rim arc is under a pixel or two
-NEAR_SNAP_M = 8.0             # assumed: square centres sit on this lattice, so the rover is within 5.7 m of the
-                              # centre and the square reaches 36 m past it (beyond HORIZON_NEAR_M)
-HORIZON_NEAR_M = 34.0         # assumed: horizon rays sample at HORIZON_DR_NEAR_M out to here (inside the square)
-HORIZON_DR_NEAR_M = 0.05      # assumed
+NEAR_RES_M = _C.near_res_m   # sim/settings.py CameraModel.near_res_m
+NEAR_HALF_M = _C.near_half_m   # sim/settings.py CameraModel.near_half_m
+NEAR_SNAP_M = _C.near_snap_m   # sim/settings.py CameraModel.near_snap_m
+HORIZON_NEAR_M = _C.horizon_near_m   # sim/settings.py CameraModel.horizon_near_m
+HORIZON_DR_NEAR_M = _C.horizon_dr_near_m   # sim/settings.py CameraModel.horizon_dr_near_m
 # Horizon spans either side of the heading. Ground in the camera's view lies
 # within +-28 deg of it (60 deg HFOV, 15 deg pitch, corners). The lamp's
 # cone (LAMP_OUTER_DEG about an axis LAMP_PITCH_DEG down) holds no direction
 # more than asin(sin 32 / cos 15) = 33.3 deg from the heading. Outside a span
 # a point counts as unlit (lamp) or unseen (camera), which only happens out of view.
-CAMERA_HORIZON_HALF_DEG = 32.0
-LAMP_HORIZON_HALF_DEG = 40.0
-SHADOW_SELF_MARGIN_CAM_M = 0.03  # assumed: self-margin when the camera horizon also votes (no acne then)
+CAMERA_HORIZON_HALF_DEG = _C.camera_horizon_half_deg   # sim/settings.py CameraModel.camera_horizon_half_deg
+LAMP_HORIZON_HALF_DEG = _C.lamp_horizon_half_deg   # sim/settings.py CameraModel.lamp_horizon_half_deg
+SHADOW_SELF_MARGIN_CAM_M = _C.shadow_self_margin_cam_m   # sim/settings.py CameraModel.shadow_self_margin_cam_m
 # Edge width when the camera votes. It must be well under the gap between the
 # lamp's and the camera's sight lines (0.2 m / range per metre behind a rim,
 # ~0.02 at 10 m) or both votes come out half-blocked and bowls go grey.
-SHADOW_SOFT_TAN_CAM = 0.0002   # assumed
+SHADOW_SOFT_TAN_CAM = _C.shadow_soft_tan_cam   # sim/settings.py CameraModel.shadow_soft_tan_cam
 
-FINE_HALF_CELLS = 320         # assumed: fine mesh square is 2*320 cells = 160 m across.
-FINE_SNAP_M = 20.0            # assumed: fine square centres sit on this lattice, so the rover is within 14.1 m
-                              # of the centre and the square reaches 66 m past it (beyond LAMP_FADE_START_M).
+FINE_HALF_CELLS = _C.fine_half_cells   # sim/settings.py CameraModel.fine_half_cells
+FINE_SNAP_M = _C.fine_snap_m   # sim/settings.py CameraModel.fine_snap_m
 # Both squares are snapped, not recentred on the rover after it drives some
 # distance, so a frame depends only on the two rovers' poses, never on the
 # order frames were drawn in. That lets display frames render in parallel.
-COARSE_STEP = 8               # assumed: coarse mesh vertex every 8 cells (2 m).
-NEAR_CLIP_M = 0.2             # assumed: GPU near and far planes.
-FAR_CLIP_M = 3000.0
+COARSE_STEP = _C.coarse_step   # sim/settings.py CameraModel.coarse_step
+NEAR_CLIP_M = _C.near_clip_m   # sim/settings.py CameraModel.near_clip_m
+FAR_CLIP_M = _C.far_clip_m   # sim/settings.py CameraModel.far_clip_m
 
 # Third person only (viewer aids, not sensor light).
 CHASE_BACK_M = 14.0           # assumed: chase camera this far behind the rover,

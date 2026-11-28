@@ -26,54 +26,40 @@ import numpy as np
 
 import cv2
 
-# --- mounting and scan pattern. Every number in this file is ASSUMED unless
-# it names a source (a forward-looking solid-state lidar, like the wedge
-# scanners used on planetary rover testbeds)
-LIDAR_RIGHT_OF_CAMERA_M = 0.25   # beside the camera on the mast head
+# --- mounting and scan pattern: sim/settings.py LidarModel, each with its source
 try:
-    from sim.settings import Settings as _Settings
+    from sim.settings import Settings as _Settings, LidarModel as _LidarModel
 except ImportError:  # run as a script from sim/
-    from settings import Settings as _Settings
+    from settings import Settings as _Settings, LidarModel as _LidarModel
+_L = _LidarModel()
+LIDAR_RIGHT_OF_CAMERA_M = _L.right_of_camera_m   # sim/settings.py LidarModel.right_of_camera_m
 LIDAR_HEIGHT_M = _Settings().camera_height_m  # on the mast with the camera (sim/settings.py camera_height_m)
-H_FOV_DEG = 120.0                # horizontal field of view
-H_STEP_DEG = 0.5                 # horizontal resolution
-V_ANGLES_DEG = np.linspace(-35.0, -2.0, 40)  # beam elevations, below level
-MAX_RANGE_M = 30.0
-MIN_RANGE_M = 1.0
-RANGE_NOISE_M = 0.02             # 1-sigma range noise
-MARCH_STEP_M = 0.25              # ray march step, then refined by bisection
+H_FOV_DEG = _L.h_fov_deg   # sim/settings.py LidarModel.h_fov_deg
+H_STEP_DEG = _L.h_step_deg   # sim/settings.py LidarModel.h_step_deg
+V_ANGLES_DEG = np.linspace(_L.v_lo_deg, _L.v_hi_deg, _L.v_beams)   # sim/settings.py LidarModel v_*
+MAX_RANGE_M = _L.max_range_m   # sim/settings.py LidarModel.max_range_m
+MIN_RANGE_M = _L.min_range_m   # sim/settings.py LidarModel.min_range_m
+RANGE_NOISE_M = _L.range_noise_m   # sim/settings.py LidarModel.range_noise_m
+MARCH_STEP_M = _L.march_step_m   # sim/settings.py LidarModel.march_step_m
 MARCH_BLOCK = 8                  # march steps sampled per height call (speed only; ranges do not depend on it)
 GPU_LIDAR = os.environ.get("LANTERN_GPU_LIDAR", "1") != "0"   # march on the GPU when the scene can (same ranges)
 
-# --- hazards (ASSUMED)
-HAZ_CELL_M = 0.5                 # hazard grid cell
-HAZ_RANGE_M = (2.0, 25.0)        # where the scan is dense enough to judge
-HAZ_HALF_WIDTH_M = 15.0
-RING_CELLS = 6                   # 3 m: ring radius used to judge a dip (craters 2.3-20 m wide)
-DEPRESSION_M = 0.35              # this far below a 3 m ring: inside a crater (94% of such cells
-                                 # lie in a mapped crater on shoemaker.npz; 0.15 m gave 36%)
-RING_MIN_PAIRS = 2               # complete mirrored ring pairs (cells at +d and -d) to judge a cell:
-                                 # two lines through it (assumed; see hazards())
-ROCK_STEP_M = 0.15              # this far above its 1.5 m ring: a rock
-DETECT_ROCKS = False             # off: at this scan density no setting found real rocks (precision 0 on
-                                 # shoemaker.npz), and the tallest display rock stands 0.28 m, under
-                                 # the 0.3 m wheel radius in sim/scene.py
-SLOPE_LIMIT_DEG = 15.0           # the heading-free limit, sim/rover.py SLOPE_LIMIT_DEG (the lower of
-                                 # pitch_limit_deg and roll_limit_deg): a "slope" cell is steeper than
-                                 # this; the rover judges it by heading from its gradient (judge())
-FOOTPRINT_CELLS = 3              # slope patch, cells a side: 1.5 m, the nearest whole-cell patch to the
-                                 # Scout's 1.55 m footprint (sim/footprint.py FOOTPRINT_M, brief p.6)
-MIN_PATCH_COVERAGE = 0.5         # GESTALT Table 1 (Goldberg et al. 2002, p.6) min-cell-coverage 0.5: "Min
-                                 # fraction of cell that must contain range data to enable surface normal
-                                 # (in each of X and Y)". Applied to the slope patch along the points'
-                                 # narrowest direction rather than X and Y (assumed reading). Its
-                                 # eigen-ratio test (2.0) is not applied: the paper does not say which
-                                 # eigenvalues it compares.
-MIN_RETURNS = 3
+# --- hazards: sim/settings.py LidarModel
+HAZ_CELL_M = _L.haz_cell_m   # sim/settings.py LidarModel.haz_cell_m
+HAZ_RANGE_M = (_L.haz_near_m, _L.haz_far_m)   # sim/settings.py LidarModel haz_near_m, haz_far_m
+HAZ_HALF_WIDTH_M = _L.haz_half_width_m   # sim/settings.py LidarModel.haz_half_width_m
+RING_CELLS = _L.ring_cells   # sim/settings.py LidarModel.ring_cells
+DEPRESSION_M = _L.depression_m   # sim/settings.py LidarModel.depression_m
+RING_MIN_PAIRS = _L.ring_min_pairs   # sim/settings.py LidarModel.ring_min_pairs
+ROCK_STEP_M = _L.rock_step_m   # sim/settings.py LidarModel.rock_step_m
+DETECT_ROCKS = _L.detect_rocks   # sim/settings.py LidarModel.detect_rocks
+SLOPE_LIMIT_DEG = min(_Settings().pitch_limit_deg, _Settings().roll_limit_deg)   # sim/settings.py Settings pitch_limit_deg, roll_limit_deg: the heading-free limit, the lower of the two; the rover judges a slope cell by heading from its gradient (judge())
+FOOTPRINT_CELLS = _L.footprint_cells   # sim/settings.py LidarModel.footprint_cells
+MIN_PATCH_COVERAGE = _L.min_patch_coverage   # sim/settings.py LidarModel.min_patch_coverage
+MIN_RETURNS = _L.min_returns   # sim/settings.py LidarModel.min_returns
 # The lidar's map over a sortie, kept as GESTALT keeps one (Goldberg et al. 2002
 # sec. 4 steps 2-3, docs/sources/GESTALT-Goldberg-2002.pdf; HazardMemory below).
-MAX_IDLES = 2000                 # GESTALT Table 1 max-idles, "Max number of cycles before zeroing a cell":
-                                 # 2000. A cycle read as one scan, one Lantern step (assumed reading)
+MAX_IDLES = _L.max_idles   # sim/settings.py LidarModel.max_idles
 MEMORY_TILE = 64                 # cells a side of one stored tile (storage only; verdicts do not depend on it)
 
 # --- the lidar panel (display only)

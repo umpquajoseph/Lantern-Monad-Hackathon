@@ -58,13 +58,14 @@ BATCH_ID = "live-nav-first3"
 S_PER_STEP_FALLBACK = 0.20
 STEPS_PER_PLANNED_FALLBACK = 2.37
 RATE_RUNS = 6                # newest finished camera runs the estimate is measured on
-# Settings read once at import by sim/scene.py and sim/vision.py,
+# Settings read once at import by sim/scene.py, sim/vision.py, sim/lidar.py
+# (the slope limits) and sim/rover.py (the slope limits),
 # not from the run's Settings: a --set of these would be
 # ignored, so it is refused.
 IMPORT_TIME_FIELDS = {"camera_height_m", "lamp_below_camera_m", "stereo_baseline_m", "stereo_hfov_deg",
                       "stereo_width_px", "stereo_disparity_sigma_px", "rim_arc_share_headon",
                       "rim_arc_share_route", "stereo_law_max_m", "stereo_band_rms_m", "stereo_hole_pct",
-                      "stereo_hole_model", "stereo_hole_block_px"}
+                      "stereo_hole_model", "stereo_hole_block_px", "pitch_limit_deg", "roll_limit_deg"}
 
 
 def measured_rates(n=RATE_RUNS):

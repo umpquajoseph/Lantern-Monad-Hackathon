@@ -185,7 +185,7 @@ Events:
 | type | fields |
 |---|---|
 | `launch`, `dock_arrive` | `energy_kwh` |
-| `check` | one position fix: `est`, `bound95`, `wrong_match`, `wrong_match_cause` (`base` / `missing` / `misplaced:<id>`), `craters_in_view`, `matched`, `fixed`, `reason`, `mode`, `d_since_fix_m`, `due_m`, `points`, `wrong_points`; truth `true_err_before_m`, `true_err_m`. Scheduled and preplanned fixes add `landmark` `[x, y, d]`, `landmark_row`, `stops`, `stops_planned`, `frames_used`, `stop_s`, `detour_m`, `fix_h`; preplanned adds `late`, `detour_planned_m`, `depart_at_m`, `due_at_m`. In `opportunistic` a check is one crater pass and adds `steps` |
+| `check` | one position fix: `est`, `bound95`, `wrong_match`, `wrong_match_cause` (`base` / `missing` / `misplaced:<id>`), `craters_detected` (true craters with a rim detected during the check: seen on a frame in camera runs, detectable from the true position in sampled runs; not mapped craters predicted in view), `matched`, `fixed`, `reason`, `mode`, `d_since_fix_m`, `due_m`, `points`, `wrong_points`; truth `true_err_before_m`, `true_err_m`. Scheduled and preplanned fixes add `landmark` `[x, y, d]`, `landmark_row`, `stops`, `stops_planned`, `frames_used`, `stop_s`, `detour_m`, `fix_h`; preplanned adds `late`, `detour_planned_m`, `depart_at_m`, `due_at_m`. In `opportunistic` a check is one crater pass and adds `steps` |
 | `fix_unavailable` | a fix was due and no landmark was in reach: `est`, `bound95`, `reason` (`no_landmark`, `no_landmark_on_leg`), `reach_m`, `d_since_fix_m`, truth `true_err_m` |
 | `reading` | only above `find_threshold_wt`: `reading_wt`, `est`, `bound95` (stored bound), `pf_bound95`, `anchor` |
 | `find` | `find_id`, `est`, `bound95` (stored bound), `pf_bound95`, `reading_wt`, `anchor` |

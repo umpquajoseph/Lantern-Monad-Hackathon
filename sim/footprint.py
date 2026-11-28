@@ -20,8 +20,14 @@ import math
 import numpy as np
 from scipy.ndimage import correlate
 
-FOOTPRINT_M = 1.55   # brief p.6 "Size, stowed ~1.55 m wide"; length assumed equal (square)
-_SUB_M = 0.05        # sample spacing inside the footprint for the fit (numerics only)
+try:
+    from sim.settings import DriveModel as _DriveModel
+except ImportError:  # run as a script from sim/
+    from settings import DriveModel as _DriveModel
+_D = _DriveModel()
+
+FOOTPRINT_M = _D.footprint_m   # sim/settings.py DriveModel.footprint_m
+_SUB_M = _D.footprint_sub_m   # sim/settings.py DriveModel.footprint_sub_m
 _KERNELS = {}
 
 

@@ -189,7 +189,7 @@ Events:
 | `fix_unavailable` | a fix was due and no landmark was in reach: `est`, `bound95`, `reason` (`no_landmark`, `no_landmark_on_leg`), `reach_m`, `d_since_fix_m`, truth `true_err_m` |
 | `reading` | only above `find_threshold_wt`: `reading_wt`, `est`, `bound95` (stored bound), `pf_bound95`, `anchor` |
 | `find` | `find_id`, `est`, `bound95` (stored bound), `pf_bound95`, `reading_wt`, `anchor` |
-| `search_start`, `search_end` | `find_id`, `radius_m`; end adds `result` (`confirmed` / `unconfirmed`), `reason` (`match` / `no_readings` / `no_match` / `bound_too_large`), `truth_has_deposit`, `false_confirmed`, `missed` |
+| `search_start`, `search_end` | `find_id`, `radius_m`, `combined_bound95` (find's and searcher's stored bounds at the start); start adds `find_bound95`, `searcher_bound95`. End adds `result` (`confirmed` / `unconfirmed`), `reason` (`match` / `no_readings` / `no_match`), `match_combined_bound95` (the matched reading's, or null), `bound_over_limit` (that bound, or with no match `combined_bound95`, over `confirm_bound_max_m`: draft 4.4's caveat on the verdict, which never refuses it), truth `truth_has_deposit`, `false_confirmed`, `missed`. Older records: reason `bound_too_large` (a match refused for its bound), no `bound_over_limit`. A search that cannot finish in the sortie ends in `search_abandoned` instead |
 | `search_abandoned` | `find_id`, `reason` (`unreached` / `energy` / `time` / `fault` / `lost`), `dist_m`, `radius_m`, `points_done`, `points_planned`, `partial`, `combined_bound95`. The find stays `find`. Old records call the unreached case `search_unreached` |
 | `drill` | `find_id`, `est`, `true_err_m`; truth `miss_m`, `hit` |
 | `sighting` | an unmatched rim arc fitted with a circle: `est`, `d_est`, `bound95`, `anchor`, `points`, `fit_rms_m` |
@@ -241,18 +241,29 @@ offset array `o` of length K+1 (step k owns rows `o[k]:o[k+1]`).
 ### Summary row
 
 `data/campaigns/<batch_id>/summary.csv`, one row per run: `run_id`, `seed`,
-every swept Settings field, every world draw, then `sorties`, `sorties_ok`,
-`sorties_below_reserve`, `sorties_fault_return`, `scouts_lost`,
+every swept Settings field, every world draw, then `sorties`, `sorties_ok`
+(home, no fault, at or above the reserve), `sorties_completed` (ok, survey
+done, planned drills drilled, the remaining drill slots fit in time and
+energy), `sorties_home_reserve` (home for any reason with at least
+`reserve_frac` of the battery: draft 4.6's "returning with the 25% battery
+reserve", Figure 1a), `sorties_below_reserve`, `sorties_fault_return`, `scouts_lost`,
 `drill_err_p95_m`, `checks_per_sortie`, `wrong_match_rate`, `finds`,
 `confirmed`, `false_confirmed`, `deposits_missed`, `area_km2`, `h_drive`,
 `h_check`, `h_reading`, `h_drill`, `h_wait`, `dock_reg_err_m`, `fixes`,
 `drills`, `drill_hit_rate`, `survey_err_p95_m`, `deposits_in_area`,
 `deposits_unfound`, `added_misplaced`, `craters_added`, `campaign_days`,
 `nav`, `steps`, `s_per_step`, `rim_points`, `false_match_rate`,
-`unpaired_share`, `waypoints_skipped`, `searches_abandoned`.
+`unpaired_share`, `waypoints_skipped`, `searches_abandoned`, `searches`
+(search_end events), `confirm_rate` (confirmed / searches),
+`search_bound_over_limit` (searches flagged `bound_over_limit`; older rows
+`search_bound_too_large`), `search_no_match`, `search_no_readings`,
+`search_combined_bound_med_m`, `sortie_h_mean`.
 `by_sortie.csv`: `run_id`, `sortie_n`, `checks`, `wrong_matches`,
-`map_craters`, `fixes`, `sorties`. `python -m sim.batch` also writes
-`drills.csv`, `report.md`, `batch.json`, `fig1a.png`, `fig1b.png`.
+`map_craters`, `fixes`, `sorties`; camera runs add `rim_points` and
+`false_match_rate` (the definition above, Figure 1b). `python -m sim.batch`
+also writes `drills.csv` (one row per drill: `run_id`, `sortie_id`,
+`true_err_m`, `miss_m`, `hit`; Figure 1a's drill-site error), `report.md`,
+`batch.json`, `fig1a.png`, `fig1b.png`.
 
 ### Cross-checks (`sim/crossing.py`, pure functions)
 

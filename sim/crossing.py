@@ -111,25 +111,30 @@ def judge_search_detail(find: dict, readings, s: Settings) -> dict:
     `readings`: the searcher's (est_x, est_y, bound95, reading_wt[, anchor]).
     A reading matches when it is at or above the find threshold and its
     estimate lies within k * hypot(find bound, its bound) + footprint of the
-    find's estimate. A match confirms only if the check is meaningful: the
-    combined bound is at most `confirm_bound_max_m` (draft 4.4: "well below
-    the deposit radius and the spectrometer footprint").
+    find's estimate. The nearest match confirms (draft 4.4: "the deposit is
+    confirmed if a matching reading is recorded there"), however large the
+    combined bound. The draft's caveat, that the check is meaningful only
+    when the combined bound is "well below the deposit radius and the
+    spectrometer footprint", is recorded on the verdict, not applied to it:
+    bound_over_limit is true when the match's combined bound exceeds
+    `confirm_bound_max_m`.
 
     Returns result ("confirmed" / "unconfirmed"), reason ("match",
-    "no_readings", "no_match", "bound_too_large"), match (index into
-    readings or None), dist_m, n_readings, and for a confirmation the
-    deposit's est and bound95.
+    "no_readings", "no_match"), match (index into readings or None), dist_m,
+    n_readings, and for a confirmation the deposit's est and bound95, the
+    match's combined_bound95 and bound_over_limit. Records made before this
+    rule also carry reason "bound_too_large": a match refused for its bound.
     """
     out = {"result": "unconfirmed", "reason": "no_readings", "match": None,
-           "dist_m": None, "n_readings": len(readings), "est": None, "bound95": None}
+           "dist_m": None, "n_readings": len(readings), "est": None, "bound95": None,
+           "combined_bound95": None, "bound_over_limit": None}
     if not len(readings):
         return out
     f = _xy(find["est"])
     fb = float(find["bound95"])
     f_anchor = find.get("anchor")
 
-    best = None          # (dist, i) among meaningful matches
-    any_match = False
+    best = None          # (dist, i, combined bound) of the nearest match
     for i, r in enumerate(readings):
         rx, ry, rb, wt = float(r[0]), float(r[1]), float(r[2]), float(r[3])
         if wt < s.find_threshold_wt:
@@ -138,17 +143,14 @@ def judge_search_detail(find: dict, readings, s: Settings) -> dict:
         dist = math.hypot(rx - f[0], ry - f[1])
         if dist > s.search_radius_k * comb + s.footprint_radius_m:
             continue
-        any_match = True
-        if comb > s.confirm_bound_max_m:
-            continue
         if best is None or dist < best[0]:
-            best = (dist, i)
+            best = (dist, i, comb)
 
     if best is None:
-        out["reason"] = "bound_too_large" if any_match else "no_match"
+        out["reason"] = "no_match"
         return out
 
-    dist, i = best
+    dist, i, comb = best
     r = readings[i]
     rb = float(r[2])
     r_anchor = r[4] if len(r) > 4 else None
@@ -161,7 +163,8 @@ def judge_search_detail(find: dict, readings, s: Settings) -> dict:
     bound = 1.0 / math.sqrt(w1 + w2) if independent else min(fb, rb)
     out.update(result="confirmed", reason="match", match=i, dist_m=round(dist, 3),
                est=[round(float(est[0]), 3), round(float(est[1]), 3)],
-               bound95=round(bound, 3), independent=independent)
+               bound95=round(bound, 3), independent=independent, combined_bound95=round(comb, 3),
+               bound_over_limit=bool(comb > s.confirm_bound_max_m))
     return out
 
 

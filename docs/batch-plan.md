@@ -41,15 +41,11 @@ Scout-sortie. The cut plan needs about 11 GB; 35.5 GB is free.
    it should work. Check with:
    `python -m sim.batch --batch-id smoke-cam --worlds 1 --jobs 1 --set nav=camera n_scouts=1 sorties_per_scout=1 sortie_h=4`.
    Then look at the run in Mission Control.
-3. **Two fixes to `sim/figures.py`, no sim needed:**
-   - Figure 1a's top panel reads `sorties_completed`: survey done, two drill
-     sites, 22 h and the reserve. The draft asks for the probability of
-     returning with the reserve. That is `sorties_ok` over `sorties`
-     (outcome `ok`).
-   - Figure 1b plots wrong matches per fix and checks per sortie. The draft
-     asks for the false-match rate and fixes per sortie. For camera runs,
-     `by_sortie.csv` has `false_match_rate` (rim points paired with the
-     wrong crater, the rate the paper quotes) and `fixes`.
+3. **Done (no sim): `sim/figures.py` draws what the draft names.**
+   - Figure 1a's top panel is the share of sorties home with the reserve
+     (`sorties_home_reserve`).
+   - Figure 1b is the rim-point false-match rate and fixes per sortie.
+   - Checked by drawing both from the six existing 2-Scout camera runs.
 
 ## Outputs, sources and runs
 
@@ -59,38 +55,46 @@ Checked against `docs/handoffs.md`. "Not in the doc" means the code writes
 the field (`sim/campaign.py` summary, by_sortie; `sim/batch.py` drills) but
 the record format does not list it.
 
-| output | fields | in docs/handoffs.md |
-|---|---|---|
-| Fig. 1a, return with reserve | summary `sorties_ok`, `sorties`; world draw `crater_n_ge10_per_km2` | yes |
-| Fig. 1a, drill-site error | `drills.csv` `true_err_m`, `run_id` | **no**: drills.csv fields are not in the doc |
-| Fig. 1a, stand-in for it | summary `survey_err_p95_m` | yes |
-| Fig. 1a, as `sim/figures.py` draws it now | summary `sorties_completed` | **no** |
-| Fig. 1b | by_sortie `sortie_n`, `fixes`, `sorties` | yes |
-| Fig. 1b, false-match rate | by_sortie `false_match_rate`, `rim_points` | **no** (camera additions) |
-| Time one fix costs | `check` events `fix_h`, `stop_s`, `detour_m`, `fixed`; summary `h_check` | yes |
-| Fleet table | summary `area_km2`, `finds`, `confirmed`, `h_wait`, `sorties_ok`, `campaign_days`, `searches` | all but `searches` |
-| Site table | record `fix_spacing`; `check` events `fixed`; summary `sorties_ok`, `survey_err_p95_m`, `false_match_rate` | yes |
-| Dock registration | summary `dock_reg_err_m`; world draw `dock_reg_sigma_m` | yes |
+All of them are in `docs/handoffs.md`: the fields the code wrote without
+listing them have been added.
 
-Also missing from the doc's summary row: `searches`, `confirm_rate`,
-`search_bound_too_large`, `search_no_match`, `search_no_readings`,
-`search_combined_bound_med_m`, `sortie_h_mean`. The code marks them "not in
-the handoffs list yet".
+| output | fields |
+|---|---|
+| Fig. 1a, return with reserve | summary `sorties_home_reserve`, `sorties`; world draw `crater_n_ge10_per_km2` |
+| Fig. 1a, drill-site error | `drills.csv` `true_err_m`, `run_id` |
+| Fig. 1a, beside it | summary `survey_err_p95_m` |
+| Fig. 1b | by_sortie `sortie_n`, `fixes`, `sorties`, `false_match_rate`, `rim_points` |
+| Time one fix costs | `check` events `fix_h`, `stop_s`, `detour_m`, `fixed`; summary `h_check` |
+| Fleet table | summary `area_km2`, `finds`, `searches`, `confirmed`, `false_confirmed`, `h_wait`, `sorties_home_reserve`, `campaign_days` |
+| Site table | record `fix_spacing`; `check` events `fixed`; summary `sorties_home_reserve`, `survey_err_p95_m`, `false_match_rate` |
+| Dock registration | summary `dock_reg_err_m`; world draw `dock_reg_sigma_m` |
+| Searches | `search_end` `result`, `combined_bound95`, `match_combined_bound95`, `bound_over_limit`; summary `search_bound_over_limit` |
 
-### Drill-site error has no drills to come from
+### Drill-site error comes from real drills
 
-No camera run so far has confirmed a find. Every search has ended
-`bound_too_large`: the two Scouts' combined bound against the 6 m confirm
-limit. Drills follow only confirmed finds. So the 95th-percentile drill-site
-error cannot be measured from drills in any affordable batch.
+The second Scout's search now always ends in a verdict. It runs out to the
+radius both Scouts' bounds set. The deposit is confirmed if a matching
+reading is recorded there (draft 4.4), and rejected otherwise.
 
-The plan uses `survey_err_p95_m` instead, with its label. It is the 95th
-percentile of the true error over poses logged while surveying or
-searching, the error that finds and drills inherit (`sim/campaign.py`
-`_survey_err_p95`). `sim/figures.py` already draws it as a separate panel.
+The 6 m confirm limit, still assumed, no longer refuses a match. It sets
+the `bound_over_limit` flag on the verdict. Before this, every camera search
+ended `bound_too_large` and nothing was ever drilled.
 
-The labelled case with no confirm limit would make drills happen. Figure 1
-depends on it only through the drill-site panel, so it is cut (below).
+So confirmed finds are drilled, and Figure 1a's drill-site error is the 95th
+percentile of `true_err_m` over real drills (`drills.csv`), per density bin
+and policy. Beside it is `survey_err_p95_m`: the 95th percentile of the
+error over poses logged while surveying or searching, the error finds and
+drills inherit.
+
+How many drills each bin gets is not known until runs make them. The old
+rule confirmed none. Bins with fewer than 20 drills are drawn hollow
+(`sim/figures.py` MIN_DRILLS). Two other quantities are reported beside the
+drill error:
+- the share of confirmations flagged `bound_over_limit`
+- the share of confirmations that were false (`false_confirmed`)
+
+A confirmation under a large bound can land on the wrong deposit or on
+none. That is the draft's caveat, now measured instead of assumed away.
 
 ### How many worlds give a usable spread
 
@@ -213,8 +217,9 @@ Cut to 48.8 h (the five savings below add to 76.5 h):
    uses the e_fix measured at 336. It would cost 6.4 h, for 4 bins x 3
    sites.
 7. **Labelled cases, none run.**
-   - Confirm limit 10 m or none: it would make drills and the real
-     drill-site error, but only on top of B (25.6 h more).
+   - Confirm limit 10 m or none: no longer needed for drills; the limit
+     now only flags verdicts, and the flag's threshold can be changed after
+     the runs from `match_combined_bound95`.
    - Crater sizes 2.3 m and 50 m: these change false matches, so they touch
      Figure 1b, but no planned output asks for them.
    - Deposits tens of metres across, map cut, roughness: no Figure 1
@@ -232,3 +237,6 @@ Cut to 48.8 h (the five savings below add to 76.5 h):
   `reason`).
 - **The 7.5 per hour rate is from one parallel batch.** If B runs slower,
   cut B's worlds before anything else.
+- **Searches now always reach a verdict, and confirmed finds are drilled.**
+  Each drill is a 1 h stop. Machine time follows Scout-steps, and a stop
+  takes few, so the hours above should hold. Not measured.

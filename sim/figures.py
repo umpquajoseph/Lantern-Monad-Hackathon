@@ -2,11 +2,15 @@
 
     python -m sim.figures data/campaigns/<batch_id>
 
-1a: share of sorties home with the reserve, and 95th-percentile drill-site
-    error, against crater density, one line per check policy. Two panels on
-    one x axis (never two y scales on one panel).
-1b: wrong-match rate and checks per sortie against sortie number, with and
-    without crater-map refinement, one column per check policy.
+1a (draft 4.6): share of sorties home with the 25% reserve, and
+    95th-percentile drill-site error from real drills, against crater
+    density, one line per check policy, with the error while surveying (the
+    error drills inherit) beside it. Panels share one x axis (never two y
+    scales on one panel).
+1b (draft 4.3, 4.6): false-match rate and fixes per sortie against sortie
+    number, with and without crater-map refinement, one column per check
+    policy. Camera runs: the rim-point false-match rate the paper quotes
+    (by_sortie false_match_rate); sampled runs: wrong matches per fix.
 """
 
 from __future__ import annotations
@@ -57,6 +61,14 @@ def _label_end(ax, x, y, text, color):
                     fontsize=8.5, color=INK)
 
 
+def _home_reserve(r) -> int:
+    """Sorties home with the reserve (summary sorties_home_reserve). Older
+    summaries lack it; sorties_ok (home, no fault, at or above the reserve)
+    is their nearest count."""
+    v = r.get("sorties_home_reserve")
+    return int(v) if v not in (None, "") else int(r["sorties_ok"])
+
+
 def fig1a(bdir: Path, runs, drills):
     pols = [p for p in POLICY_ORDER if any(r["check_policy"] == p for r in runs)]
     sel = [r for r in runs if int(r["n_scouts"]) >= 2 and r["map_refinement"] == "True"] or runs
@@ -75,7 +87,7 @@ def fig1a(bdir: Path, runs, drills):
         for b in range(len(mids)):
             inb = [r for r in rs if edges[b] <= float(r["crater_n_ge10_per_km2"]) < edges[b + 1]]
             if inb:
-                ok[b] = sum(int(r["sorties_completed"]) for r in inb) / sum(int(r["sorties"]) for r in inb)
+                ok[b] = sum(_home_reserve(r) for r in inb) / sum(int(r["sorties"]) for r in inb)
             e_sv = [float(r["survey_err_p95_m"]) for r in inb if r.get("survey_err_p95_m")]
             if e_sv:
                 sv[b] = np.median(e_sv)
@@ -109,7 +121,7 @@ def fig1a(bdir: Path, runs, drills):
         _style(ax)
         ax.set_xscale("log")
         ax.set_xlim(edges[0], edges[-1] * 1.6)
-    a1.set_ylabel("Share of sorties completed\n(survey, 2 drill sites, 22 h, reserve)", color=INK, fontsize=9.5)
+    a1.set_ylabel("Share of sorties home\nwith the 25% reserve", color=INK, fontsize=9.5)
     a1.set_ylim(min(0.0, np.nanmin([a1.get_ylim()[0]])), 1.02)
     a2.set_ylabel("Drill-site error, 95th pct (m)\n(pooled drills)", color=INK, fontsize=9.5)
     a2.set_xlabel("Craters ≥ 10 m per km² (world draw, log bins)", color=INK, fontsize=9.5)
@@ -130,19 +142,24 @@ def fig1b(bdir: Path, runs, bys):
                              squeeze=False, constrained_layout=True)
     for j, pol in enumerate(pols):
         for k, ref in enumerate(refs):
-            agg = defaultdict(lambda: [0, 0, 0, 0])
+            # per sortie number: [wrong, paired (rim points, or fixes in sampled runs), fixes, sorties]
+            agg = defaultdict(lambda: [0.0, 0.0, 0, 0])
             for b in bys:
                 m = meta.get(b["run_id"])
                 if not m or m["check_policy"] != pol or m["map_refinement"] != ref:
                     continue
                 a = agg[int(b["sortie_n"])]
-                a[0] += int(b["checks"]); a[1] += int(b["wrong_matches"])
+                if b.get("rim_points") not in (None, ""):
+                    pts = float(b["rim_points"])
+                    a[0] += float(b.get("false_match_rate") or 0.0) * pts; a[1] += pts
+                else:
+                    a[0] += int(b["wrong_matches"]); a[1] += int(b["fixes"])
                 a[2] += int(b["fixes"]); a[3] += int(b["sorties"])
             if not agg:
                 continue
             n = np.array(sorted(agg))
-            wr = np.array([agg[i][1] / agg[i][2] if agg[i][2] else np.nan for i in n])
-            cps = np.array([agg[i][0] / agg[i][3] for i in n])
+            wr = np.array([agg[i][0] / agg[i][1] if agg[i][1] else np.nan for i in n])
+            cps = np.array([agg[i][2] / agg[i][3] for i in n])
             c, mk = SERIES[k], MARKERS[k]
             lab = "refinement on" if ref == "True" else "refinement off"
             for ax, y in ((axes[0, j], wr), (axes[1, j], cps)):
@@ -153,8 +170,8 @@ def fig1b(bdir: Path, runs, bys):
         for i in range(2):
             _style(axes[i, j])
             axes[i, j].set_xlim(0.5, max(int(b["sortie_n"]) for b in bys) + 2.5)
-    axes[0, 0].set_ylabel("Wrong-match rate (wrong / fixes)", color=INK, fontsize=9.5)
-    axes[1, 0].set_ylabel("Checks per sortie", color=INK, fontsize=9.5)
+    axes[0, 0].set_ylabel("False-match rate\n(camera: rim points; sampled: per fix)", color=INK, fontsize=9.5)
+    axes[1, 0].set_ylabel("Fixes per sortie", color=INK, fontsize=9.5)
     axes[0, 0].legend(frameon=False, fontsize=8.5, loc="upper right")
     for ax in axes[0]:
         ax.set_ylim(bottom=0)
@@ -224,7 +241,8 @@ def fig_confirm(bdir: Path, runs):
                 if n:
                     conf[b] = sum(int(r["confirmed"]) for r in inb) / n
                     false[b] = sum(int(r["false_confirmed"]) for r in inb) / n
-                    refused[b] = sum(int(r["search_bound_too_large"]) for r in inb) / n
+                    refused[b] = sum(int(r.get("search_bound_over_limit") or r.get("search_bound_too_large") or 0)
+                                     for r in inb) / n
             c, mk = SERIES[k % 4], MARKERS[k % 4]
             lab = f"limit {cap:g} m" if cap < 1e6 else "no limit"
             for ax, y in ((axes[0, j], conf), (axes[1, j], false), (axes[2, j], refused)):
@@ -249,7 +267,7 @@ def fig_confirm(bdir: Path, runs):
     axes[0, 0].set_ylabel("Searches confirmed", color=INK, fontsize=9.5)
     axes[1, 0].set_ylabel("Searches falsely confirmed", color=INK, fontsize=9.5)
     axes[1, 0].set_ylim(bottom=0)
-    axes[2, 0].set_ylabel("Searches refused\n(combined bound over the limit)", color=INK, fontsize=9.5)
+    axes[2, 0].set_ylabel("Searches with the combined\nbound over the limit", color=INK, fontsize=9.5)
     axes[2, 0].set_ylim(0, 1.05)
     axes[0, 0].legend(frameon=False, fontsize=8.5, loc="upper right")
     fig.suptitle("Deposit check against false-match rate. Dashed: best-case limit (both Scouts just fixed); "

@@ -902,8 +902,12 @@ class Sortie:
         det = X.judge_search_detail(f, readings, s)
         match_xy = true_xy[det["match"]] if det.get("match") is not None else None
         sc = X.score_search(self.true_find_xy[f["find_id"]], det["result"], self.w.ice, s, match_xy)
+        # The flag is the draft 4.4 caveat on the verdict: the matched reading's
+        # combined bound, or with no match the search's, over the confirm limit.
+        over = det["bound_over_limit"] if det.get("match") is not None else comb > s.confirm_bound_max_m
         self.event("search_end", find_id=f["find_id"], radius_m=rnd(radius, 2), result=det["result"],
                    reason=det.get("reason"), combined_bound95=rnd(comb, 2),
+                   match_combined_bound95=det.get("combined_bound95"), bound_over_limit=bool(over),
                    truth_has_deposit=bool(sc["truth_has_deposit"]),
                    false_confirmed=bool(sc["false_confirmed"]), missed=bool(sc["missed"]))
         self.search_results.append((f["find_id"], det["result"], det))
@@ -1480,6 +1484,9 @@ class Campaign:
             "sorties_ok": sum(r["outcome"] == "ok" for r in sr),
             "sorties_completed": sum(bool(r.get("completed")) for r in sr),
             "sorties_below_reserve": sum(r["outcome"] == "below_reserve" for r in sr),
+            # Home with the reserve (draft 4.6): docked, any reason, energy at or above it.
+            "sorties_home_reserve": sum(r["outcome"] in ("ok", "fault_return") and r["energy_end_kwh"] is not None
+                                        and r["energy_end_kwh"] >= s.reserve_frac * s.battery_kwh - 1e-4 for r in sr),
             "sorties_fault_return": sum(r["outcome"] == "fault_return" for r in sr),
             "scouts_lost": sum(r["outcome"] == "lost" for r in sr),
             "drill_err_p95_m": rnd(np.percentile([e["true_err_m"] for e in drills], 95), 3) if drills else None,
@@ -1500,7 +1507,7 @@ class Campaign:
             "searches": len(ends),
             "searches_abandoned": sum(e["type"] == "search_abandoned" for e in ev),
             "confirm_rate": rnd(sum(e["result"] == "confirmed" for e in ends) / len(ends), 3) if ends else None,
-            "search_bound_too_large": sum(e.get("reason") == "bound_too_large" for e in ends),
+            "search_bound_over_limit": sum(bool(e.get("bound_over_limit")) for e in ends),
             "search_no_match": sum(e.get("reason") == "no_match" for e in ends),
             "search_no_readings": sum(e.get("reason") == "no_readings" for e in ends),
             "search_combined_bound_med_m": rnd(np.median([e["combined_bound95"] for e in ends]), 3) if ends else None,

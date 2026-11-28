@@ -36,8 +36,8 @@ results." Find where it is false.
    a camera run reads it, and whether it can plausibly move a number in
    `docs/paper-findings.md`. Say how you know.
 3. **Settle or frame the named problems:**
-   - No source gives the rover a lidar. The PROSPECT brief names stereo
-     cameras only. The lidar builds the hazard map every Scout drives on.
+   - The lidar: the draft (sec. 4.6) and the team brief (p. 5) give the Scout
+     a forward lidar, but every lidar number is assumed. It builds the hazard map.
    - Each run's ground adds only craters 7.5 to 20 m across on top of LOLA.
      That is ShadowNav's reliable detection range used as the range of
      craters that exist.

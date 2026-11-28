@@ -693,7 +693,7 @@ class CameraSortie(Sortie):
             self.n_wrong += int(wrong)
             self.anchor = f"{self.sid}#{self.n_fixes}"
         self.event("check", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
-                   wrong_match=bool(wrong), wrong_match_cause=cause, craters_in_view=len(f["trows"]),
+                   wrong_match=bool(wrong), wrong_match_cause=cause, craters_detected=len(f["trows"]),
                    matched=int(f["matched"] > 0), fixed=bool(fixed), reason=why, mode=self.fix_mode,
                    landmark=[rnd(f["cx"], 2), rnd(f["cy"], 2), rnd(f["d"], 2)], landmark_row=f["row"], stops=stops,
                    stops_planned=planned, frames_used=f["used"], points=f["pts"], wrong_points=len(f["wrong"]),
@@ -1363,7 +1363,7 @@ class CameraSortie(Sortie):
             self.n_fixes += 1
             self.n_wrong += int(wrong)
         self.event("check", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
-                   wrong_match=bool(wrong), wrong_match_cause=cause, craters_in_view=len(p["trows"]),
+                   wrong_match=bool(wrong), wrong_match_cause=cause, craters_detected=len(p["trows"]),
                    matched=matched, fixed=bool(fixed), reason="camera", points=p["pts"],
                    wrong_points=len(p["wrong"]), steps=[p["k0"], p["k1"]],
                    true_err_before_m=rnd(p["err_before"], 3), true_err_m=rnd(math.hypot(self.errx, self.erry), 3))

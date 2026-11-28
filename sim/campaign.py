@@ -774,7 +774,7 @@ class Sortie:
             if s.check_policy in ("p95", "before_work"):
                 self.spacing_nominal = self._nominal_spacing()
         self.event("check", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
-                   wrong_match=wrong, wrong_match_cause=cause, craters_in_view=n_view, matched=n_match, fixed=fixed,
+                   wrong_match=wrong, wrong_match_cause=cause, craters_detected=n_view, matched=n_match, fixed=fixed,
                    reason=why, true_err_before_m=rnd(err_before, 3), true_err_m=rnd(math.hypot(self.errx, self.erry), 3))
         for k in view["missing"]:
             sg = X.make_sighting(tc[k], (tx, ty), (self.errx, self.erry), self.bound, self.anchor, self.rng, s)

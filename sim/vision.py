@@ -47,28 +47,28 @@ import cv2
 import numpy as np
 
 try:
-    from sim.settings import Settings as _Settings
+    from sim.settings import Settings as _Settings, VisionModel as _VisionModel
 except ImportError:  # run as a script from sim/
-    from settings import Settings as _Settings
+    from settings import Settings as _Settings, VisionModel as _VisionModel
+_V = _VisionModel()
 _S = _Settings()
 
 # --- rims
 # Atha et al. 2024 sec. IV: rims are seen from about 5 to 25 m; Cauligi et
 # al. 2023 sec. 1: Canny finds rims beyond 10 m. Stereo depth is good to
 # about 20 m here (assumed), so rims are kept between these ranges.
-RIM_RANGE_M = (3.0, 20.0)       # assumed, from the sources above
-CANNY_LO, CANNY_HI = 30, 90     # assumed: Canny thresholds on the 8-bit image
-SHADOW_CONTRAST = 25            # assumed: grey levels darker just beyond the edge than before it
-SHADOW_PROBE_PX = 3             # assumed: pixels above/below the edge sampled for the contrast test
-DEPTH_JUMP_M = 0.15             # assumed: the shadowed side must be at least this much further away
-FAR_SIDE_PX = 80                # assumed: rows above the rim searched for the ground beyond it
-FAR_SIDE_WINDOW_M = (0.2, 2.5)  # assumed: "the region directly beyond the detected edge" (C23 sec. 3A), ground distance past the rim
-FAR_SIDE_MIN_POINTS = 5         # assumed: fewer stereo points than this in the window is "not enough stereo" (C23 sec. 3A)
-HOLE_SEARCH_PX = 10             # assumed: how far down or up a column the search steps over stereo holes
-                                # (A24 sec. III-D: columns "are searched from bottom to top with holes removed")
-FAR_SIDE_MIN_SLOPE = 0.0        # C23 sec. 3A: kept only on a positive slope (rise per metre of ground distance)
-MIN_EDGE_PX = 25                # assumed: drop edge fragments shorter than this (rock shadows, noise)
-MAX_RIM_POINTS = 80             # assumed: subsample to at most this many points per frame
+RIM_RANGE_M = (_V.rim_near_m, _V.rim_far_m)   # sim/settings.py VisionModel rim_near_m, rim_far_m
+CANNY_LO, CANNY_HI = _V.canny_lo, _V.canny_hi   # sim/settings.py VisionModel canny_lo, canny_hi
+SHADOW_CONTRAST = _V.shadow_contrast   # sim/settings.py VisionModel.shadow_contrast
+SHADOW_PROBE_PX = _V.shadow_probe_px   # sim/settings.py VisionModel.shadow_probe_px
+DEPTH_JUMP_M = _V.depth_jump_m   # sim/settings.py VisionModel.depth_jump_m
+FAR_SIDE_PX = _V.far_side_px   # sim/settings.py VisionModel.far_side_px
+FAR_SIDE_WINDOW_M = (_V.far_side_near_m, _V.far_side_far_m)   # sim/settings.py VisionModel far_side_near_m, far_side_far_m
+FAR_SIDE_MIN_POINTS = _V.far_side_min_points   # sim/settings.py VisionModel.far_side_min_points
+HOLE_SEARCH_PX = _V.hole_search_px   # sim/settings.py VisionModel.hole_search_px
+FAR_SIDE_MIN_SLOPE = _V.far_side_min_slope   # sim/settings.py VisionModel.far_side_min_slope
+MIN_EDGE_PX = _V.min_edge_px   # sim/settings.py VisionModel.min_edge_px
+MAX_RIM_POINTS = _V.max_rim_points   # sim/settings.py VisionModel.max_rim_points
 # Contour filter, A24 sec. III-D: rim pixels are closed (dilate, then erode)
 # into contours, which "are then filtered by both number of pixels and
 # estimated length", the width from Eq. (1), W_m = W_px R_m / l_focal, R_m
@@ -76,9 +76,9 @@ MAX_RIM_POINTS = 80             # assumed: subsample to at most this many points
 # is for, keeping rims of craters the map can hold: the map cut, times the
 # share of the leading arc detected at 10 m (C23 sec. 1, "captures 80% of
 # the leading crater arc at 10 m"). Fixed before the calibration was read.
-CONTOUR_CLOSE_PX = 5            # assumed: closing kernel (px) that joins broken pieces of one rim
+CONTOUR_CLOSE_PX = _V.contour_close_px   # sim/settings.py VisionModel.contour_close_px
 CONTOUR_MIN_PX = MIN_EDGE_PX    # assumed: the edge-fragment rule above, applied to contours
-CONTOUR_ARC_SHARE = 0.8         # C23 sec. 1: 80% of the leading arc at 10 m
+CONTOUR_ARC_SHARE = _V.contour_arc_share   # sim/settings.py VisionModel.contour_arc_share
 # Stereo depth noise (sim/settings.py, sourced there): f B in pixel-metres of
 # the rig, and the disparity noise in the rig's pixels.
 STEREO_FB_PX_M = (_S.stereo_width_px / 2.0) / math.tan(math.radians(_S.stereo_hfov_deg / 2.0)) * _S.stereo_baseline_m
@@ -86,7 +86,7 @@ DISPARITY_SIGMA_PX = _S.stereo_disparity_sigma_px
 # A24 Table 1 by 10 m band of true range (sim/settings.py stereo_*): the z^2 law to
 # STEREO_LAW_MAX_M, the band's RMS as range error beyond, and each band's share of holes.
 STEREO_LAW_MAX_M = _S.stereo_law_max_m
-STEREO_BAND_M = 10.0
+STEREO_BAND_M = _V.stereo_band_m   # sim/settings.py VisionModel.stereo_band_m
 STEREO_BAND_RMS_M = np.asarray(_S.stereo_band_rms_m, float)
 STEREO_HOLE_SHARE = np.asarray(_S.stereo_hole_pct, float) / 100.0
 STEREO_HOLE_MODELS = ("pixel", "block", "none")

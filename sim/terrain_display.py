@@ -52,67 +52,11 @@ import terrain as T
 OUT = T.TERRAIN_DIR / "display"
 
 
-@dataclass
-class DisplayParams:
-    strength: float = 1.0  # the one knob, see module docstring
-
-    # --- detail tile (all ASSUMED; no source measures this site at cm scale)
-    tile_period_m: float = 8.0      # tile repeats every 8 m
-    tile_px: int = 2048             # 3.9 mm texels
-    tile_cut_m: float = 0.5         # only wavelengths under 0.5 m (2 grid cells); the grid owns the rest
-    tile_beta: float = 4.0          # same spectral slope as sim/terrain.py roughness
-    tile_rms_m: float = 0.006       # RMS of the fractal part
-    craterlet_dmin_m: float = 0.05
-    craterlet_dmax_m: float = 0.6
-    craterlet_n_ge10cm_per_m2: float = 0.6
-    craterlet_dd: float = 0.12      # depth/diameter, inside Table 1's range [C23 Table 1: 0.033-0.125]
-    pebble_dmin_m: float = 0.01
-    pebble_dmax_m: float = 0.09
-    pebble_n_ge2cm_per_m2: float = 12.0
-    pebble_h_frac: float = 0.45     # pebble height / diameter
-    tile_albedo_rms: float = 0.10   # fine albedo speckle
-    pebble_albedo: float = 1.25     # pebbles brighter than the soil
-
-    # --- rocks (ASSUMED)
-    rock_dmin_m: float = 0.10
-    rock_dmax_m: float = 0.60
-    rock_sfd_b: float = 2.5         # cumulative N(>D) ~ D^-b
-    rock_n_ge10cm_per_m2: float = 0.02
-    rim_rock_crater_dmin_m: float = 5.0
-    rim_rock_frac: float = 0.3      # share of those craters with a blocky rim
-    rim_rocks_per_m_diam: float = 2.0
-    rock_h_frac: float = 0.55       # height / long axis
-    rock_sink_frac: float = 0.25    # share of height buried
-    rock_albedo: float = 1.3
-
-    # --- rim lips (ASSUMED)
-    lip_width_frac: float = 0.06    # Gaussian half-width, fraction of radius
-    lip_height_frac: float = 0.08   # fraction of crater depth
-
-    # --- albedo map (ASSUMED)
-    albedo_cell_m: float = 0.25     # one texel per sim cell
-    mottle_rms: float = 0.06
-    mottle_min_wavelength_m: float = 4.0
-    fresh_frac: float = 0.15        # share of craters with an immature (bright) halo
-    fresh_gain: float = 0.30        # peak brightening at the rim
-    fresh_extent_r: float = 2.5     # halo fades out by this many radii
-
-    # --- backdrop
-    backdrop_step_px: int = 4       # LOLA 5 m pixels -> 20 m, whole tile
-    backdrop_near_half_px: int = 500  # native 5 m LOLA within 2.5 km of the drive area centre
-    far_tile_px: int = 1024         # backdrop texture tile, ASSUMED size
-    far_tile_cell_m: float = 0.5    # 512 m period
-
-    # --- reflectance [X20] Table 1 p. 3, "old highland" row: w > 0.48,
-    # b < 0.232, Bs0 < 1.5867, hs > 0.0626. Table 1 gives bounds only, so
-    # these are the bound values (ASSUMED choice of point in the range).
-    # K = 1, CBOE off, roughness off, as in [X20] Table 3 p. 7.
-    hapke_w: float = 0.48
-    hapke_b: float = 0.232
-    hapke_bs0: float = 1.5867
-    hapke_hs: float = 0.0626
-
-    seed: int = 11
+# The display layer's parameters, each with its source: sim/settings.py DisplayParams.
+try:
+    from sim.settings import DisplayParams
+except ImportError:  # run as a script from sim/
+    from settings import DisplayParams
 
 
 FORMAT = """\

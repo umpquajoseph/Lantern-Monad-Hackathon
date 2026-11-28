@@ -22,32 +22,33 @@ import numpy as np
 # every planning move and the descent corridor judge pitch along the heading
 # and roll across it. SLOPE_LIMIT_DEG is the heading-free limit, the lower
 # of the two: ground under it is open to every heading. Displays read it.
+from sim.settings import Settings as _Settings, DriveModel as _DriveModel, LidarModel as _LidarModel
+_D = _DriveModel()
 from sim.footprint import severity as _severity, open_any_heading as _open_any, grad_from_slope as _grad_from_slope
-PITCH_LIMIT_DEG = 15.0   # sim/settings.py Settings.pitch_limit_deg (VIPER requirement)
-ROLL_LIMIT_DEG = 15.0    # sim/settings.py Settings.roll_limit_deg (VIPER suspension roll range)
+PITCH_LIMIT_DEG = _Settings().pitch_limit_deg   # sim/settings.py Settings
+ROLL_LIMIT_DEG = _Settings().roll_limit_deg   # sim/settings.py Settings
 SLOPE_LIMIT_DEG = min(PITCH_LIMIT_DEG, ROLL_LIMIT_DEG)
 # The 8 planning moves (di, dj) = (rows y, columns x), in A*'s order
 # (sim/astar_fast.py DI, DJ), and each move's heading.
 MOVES = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 MOVE_HEADINGS = tuple(math.atan2(di, dj) for di, dj in MOVES)
 # docs/handoffs.md, step 2: slope for planning is measured across 2 m (assumed there).
-SLOPE_BASELINE_M = 2.0
+SLOPE_BASELINE_M = _D.slope_baseline_m   # sim/settings.py DriveModel.slope_baseline_m
 # PROSPECT brief p.3: the Scout must average at least ~7.4 cm/s in the dark.
 SPEED_M_S = 0.074
 
 ASTAR_COMPILED = os.environ.get("LANTERN_ASTAR_COMPILED", "1") != "0"   # sim/astar_fast.py; 0 = Python loop
-STEP_M = 2.0                    # assumed: distance per sim step (one see-locate-plan-drive cycle)
+STEP_M = _D.step_m   # sim/settings.py DriveModel.step_m
 # The truth's odometer (sim/settings.py drift_frac, odom_*); the filter in
 # sim/nav.py has its own model (pf_*) and never reads these.
 from sim import astar_fast as _astar
-from sim.settings import Settings as _Settings
 ODOM_BIAS = _Settings().drift_frac            # C23 sec. 1: ~2% drift, applied as a scale bias (sign assumed)
 ODOM_NOISE = _Settings().odom_noise_frac      # assumed: per-step distance noise, fraction of the step
 ODOM_HEADING_NOISE_RAD = _Settings().odom_heading_noise_rad  # assumed: per-step heading noise
 TURN_OFFSETS_DEG = (0, 10, -10, 20, -20, 30, -30, 45, -45, 60, -60, 90, -90, 135, -135, 180)  # assumed
-MAP_MARGIN_M = 15.0             # assumed: stay this far inside the map edge
-LOOKAHEAD_WAYPOINTS = 4         # assumed: steer for the global waypoint ~16 m ahead
-LOCAL_PLAN_MAX_CELLS = 3000     # assumed: local A* search budget (2 m cells)
+MAP_MARGIN_M = _D.map_margin_m   # sim/settings.py DriveModel.map_margin_m
+LOOKAHEAD_WAYPOINTS = _D.lookahead_waypoints   # sim/settings.py DriveModel.lookahead_waypoints
+LOCAL_PLAN_MAX_CELLS = _D.local_plan_max_cells   # sim/settings.py DriveModel.local_plan_max_cells
 
 # Sensor hazards come in two kinds (sim/lidar.py hazards()):
 # - "slope": ground over the slope limit. No-go: never driven onto (checked
@@ -59,8 +60,8 @@ LOCAL_PLAN_MAX_CELLS = 3000     # assumed: local A* search budget (2 m cells)
 # The earlier rule closed a whole 2 m cell for any one hazard point of either
 # kind (fraction 0.01), which fenced rover A in among the small craters near
 # its start on run 1 (it turned back at step 42).
-STEEP_CELL_FRAC = 0.01     # assumed: any steep point closes its cell, as the fine check would refuse it
-CRATER_COST = 4.0          # assumed: a crater cell costs 1 + 4 x its crater share to cross
+STEEP_CELL_FRAC = _D.steep_cell_frac   # sim/settings.py DriveModel.steep_cell_frac
+CRATER_COST = _D.crater_cost   # sim/settings.py DriveModel.crater_cost
 
 # How a sensing rover steers (Rover.set_steering, from Settings): it aims at
 # the local plan steer_aim_m ahead and drives arcs no tighter than
@@ -86,14 +87,14 @@ STUCK_TURN_DEG = 60.0
 # ENCLOSE_HALF_M each side at ENCLOSE_CELL_M; it is closed when the flood
 # never reaches the box's edge. It runs only after a turn in place or a
 # back-and-forth block, at most once every ENCLOSE_EVERY steps.
-ENCLOSE_HALF_M = 30.0    # assumed: about twice a 14 m trap crater
-ENCLOSE_CELL_M = 0.5     # the lidar map's cell (sim/lidar.py HAZ_CELL_M)
-ENCLOSE_EVERY = 5        # assumed: steps between checks (speed only)
-LOOP_ERASE_M = 1.0       # assumed: track points this close are one place (the route back skips loops)
+ENCLOSE_HALF_M = _D.enclose_half_m   # sim/settings.py DriveModel.enclose_half_m
+ENCLOSE_CELL_M = _LidarModel().haz_cell_m   # sim/settings.py LidarModel.haz_cell_m (the lidar map's cell)
+ENCLOSE_EVERY = _D.enclose_every   # sim/settings.py DriveModel.enclose_every
+LOOP_ERASE_M = _D.loop_erase_m   # sim/settings.py DriveModel.loop_erase_m
 
 # Assumed: half the rover's width: half the track (Settings.track_m, the
 # rover model in sim/scene.py) plus half a 0.22 m wheel.
-ROVER_HALF_WIDTH_M = _Settings().track_m / 2 + 0.11
+ROVER_HALF_WIDTH_M = _Settings().track_m / 2 + _D.wheel_width_m / 2   # sim/settings.py Settings.track_m, DriveModel.wheel_width_m
 
 PLANNER_STANDIN = ("planner: A* on a 2 m grid; a cell is blocked if any point within the rover's half "
                    "width is over 15 deg across 2 m, measured on the 0.25 m grid. Followed by the "

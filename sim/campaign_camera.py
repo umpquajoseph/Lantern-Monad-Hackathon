@@ -78,6 +78,8 @@ class _AheadRng:
         self._settle()
         return getattr(self.g, name)
 from sim.crossing import R95_2D
+from sim.settings import DriveModel as _DriveModel
+_D = _DriveModel()
 
 CAM = "cam"                  # the scene's one agency: only the sortie being simulated is in it
 LIDAR_KEEP = 2               # steps.npz keeps every 2nd lidar beam row and column (record size, not physics)
@@ -85,20 +87,19 @@ LIDAR_KEEP = 2               # steps.npz keeps every 2nd lidar beam row and colu
 # limit (sim/lidar.py HazardMemory.why_missed), then what flagged the ones it knew of
 # (sim/rover.py _note_true_steep). docs/handoffs.md, "steps.npz".
 STEEP_WHY = ("never_in_band", "shadow", "too_sparse", "under_read", "judged", "orbital", "lidar_steep", "lidar_crater")
-PROGRESS_M = 0.5             # assumed: "getting closer" to a waypoint means by at least this much (cam_stuck_steps)
-DOCK_SIGHT_M = 25.0          # assumed: the dock is found within this of the Scout's believed area (GATE_RANGE_M's view range)
-PROGRESS_MIN_M = 50.0       # assumed: progress measured before CameraSortie.overhead() replaces 1 (the corridor alone is ~900 m)
+PROGRESS_M = _D.progress_m   # sim/settings.py DriveModel.progress_m
+DOCK_SIGHT_M = _D.dock_sight_m   # sim/settings.py DriveModel.dock_sight_m
+PROGRESS_MIN_M = _D.progress_min_m   # sim/settings.py DriveModel.progress_min_m
 # A Scout whose battery runs flat within STUCK_RADIUS_M of every true
 # position it held for the last STUCK_MIN_H was stuck, not short of energy.
 # Both assumed: in an hour a moving Scout covers about 1 km (top speed), and
 # the s89_134e Scouts of workflow-first3d sat within 2 m for 17-24 h.
-STUCK_RADIUS_M = 10.0
-STUCK_MIN_H = 1.0
-BLOCKED_ARRIVE_M = 2.0       # assumed: arrived, when the goal is on no-go ground
-SIGHT_LINK_M = 2.0           # assumed: unmatched rim points this close are one arc
-SIGHT_CELL_M = 0.25          # unmatched points are thinned to one per cell of this size before clustering (memory:
-                             # a long pass held 42k points and 5 GB of point pairs); the fit sees the cell means
-NEIGHBOURS = 4               # nearest craters checked per rim point (labels only)
+STUCK_RADIUS_M = _D.stuck_radius_m   # sim/settings.py DriveModel.stuck_radius_m
+STUCK_MIN_H = _D.stuck_min_h   # sim/settings.py DriveModel.stuck_min_h
+BLOCKED_ARRIVE_M = _D.blocked_arrive_m   # sim/settings.py DriveModel.blocked_arrive_m
+SIGHT_LINK_M = _D.sight_link_m   # sim/settings.py DriveModel.sight_link_m
+SIGHT_CELL_M = _D.sight_cell_m   # sim/settings.py DriveModel.sight_cell_m
+NEIGHBOURS = _D.sight_neighbours   # sim/settings.py DriveModel.sight_neighbours
 PROGRESS_EVERY = int(os.environ.get("LANTERN_CAM_PROGRESS", "0"))   # print a line every N Scout-steps (0: never)
 # Render gate: a step renders and runs vision only when some true crater's rim
 # could be in the camera's view. Otherwise the frame holds no rim, and a frame
@@ -119,8 +120,8 @@ GATE_KEEP_STREAM = True
 FIX_MODES = ("preplanned", "straight", "scheduled", "opportunistic")
 # 'preplanned': at most this many fixes are planned on one leg (a guard; a
 # 200 m lane at the 79.3 m spacing holds two or three).
-LEG_FIXES_MAX = 10
-LEG_SAMPLE_M = 5.0           # the leg's route is searched for landmarks at points this far apart (search only)
+LEG_FIXES_MAX = _D.leg_fixes_max   # sim/settings.py DriveModel.leg_fixes_max
+LEG_SAMPLE_M = _D.leg_sample_m   # sim/settings.py DriveModel.leg_sample_m
 FIX_STOP_MODELS = ("exposure", "batch", "draft")
 # A landmark's survey must end where the planned route on to the goal runs
 # about straight: no longer than FIX_ROUTE_RATIO times the straight line plus

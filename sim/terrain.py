@@ -65,86 +65,11 @@ C23_TABLE1 = np.array([
 ])
 
 
-@dataclass
-class Params:
-    # --- grid. [C23] 4A: renders used DEMs scaled to 0.25 m resolution.
-    cell: float = 0.25
-    size_m: float = 1000.0  # spec: world about 1 km across
-
-    # --- LOLA window, in LOLA pixel indices (rows run south).
-    # Chosen by scanning every 1 km window on a 25 px stride: this one has
-    # 99.9% of pixels under 15 deg slope (_slp.tif) and the most real LOLA
-    # returns of those (12.6% of pixels with ldec > 0, tile-wide 7.8%).
-    lola_row0: int = 2400
-    lola_col0: int = 1450
-
-    # ASSUMED. Gaussian smoothing of the 5 m grid before upsampling, in LOLA
-    # pixels. About 92% of pixels are interpolated (measured, ldec == 0), which
-    # leaves pixel-scale facets and pimples; LOLA cannot resolve below ~2 px.
-    lola_smooth_px: float = 1.0
-
-    # --- fine roughness at scales LOLA cannot see.
-    # ASSUMED. Roughness covers wavelengths shorter than this (2 LOLA pixels,
-    # the Nyquist wavelength of a 5 m grid).
-    rough_cutoff_m: float = 10.0
-    # ASSUMED. Roughness RMS as a fraction of the local LOLA height error
-    # (_toterr.tif). toterr bounds what the 5 m map can get wrong, so it is an
-    # upper scale for unresolved relief, not a measurement of it.
-    rough_frac_of_toterr: float = 0.3
-    # Spectral slope of the roughness, 2D PSD ~ k^-beta: beta 4 is a Hurst
-    # exponent H = 1 (beta = 2H + 2), Barker 2021 sec. 4 / Fig. 10 fit H ~ 1.
-    rough_beta: float = 4.0
-    # ASSUMED. toterr for the synthetic base, metres. Median of the chosen
-    # Shoemaker window (measured: 0.234 m).
-    synthetic_toterr_m: float = 0.234
-
-    # --- craters.
-    # [C23] Table 1 smallest diameter 2.3 m. [A24] section IV-A1 and Fig. 6:
-    # craters 5-20 m in the sim set; 7.5-20 m are detected reliably.
-    d_min_m: float = 2.3
-    d_max_m: float = 20.0
-    # Cumulative size-frequency slope, N(>D) ~ D^-b. Minton et al. 2019
-    # sec. 1.2: the equilibrium slope is ~2 (Gault 1970, Hartmann 1984 1.83,
-    # Xiao and Werner 2015, all quoted there).
-    sfd_b: float = 2.0
-    # Craters with D >= 10 m per km^2. Small lunar craters on old surfaces
-    # are in equilibrium (production = destruction). Minton et al. 2019,
-    # Icarus, arXiv:1902.07746, sec. 1.2 and Fig. 2, Fit 1: cumulative
-    # n(>r) = 0.0084 r^-2 per m^2 (r radius in m, slope fixed at 2), 2.2% of
-    # geometric saturation, fitted to Apollo 15 NAC counts of 10-50 m radius
-    # craters; Xiao and Werner (2015, quoted there) found 0.009 +- 0.006 on
-    # several terrains. In diameters: N(>D) = 0.0336 D^-2 per m^2 = 336 per
-    # km^2 at 10 m. Used below 10 m (to d_min_m) by the same slope-2 law,
-    # which sec. 1.2 says holds at all small sizes. Was 600 (assumed; the top
-    # of Xiao and Werner's range, 3.9% of saturation).
-    n_ge10_per_km2: float = 336.0
-    # ASSUMED. Two craters may not be closer than this times (R1 + R2), centre
-    # to centre, so every listed rim is a clean, whole circle.
-    min_sep_frac: float = 1.0
-    # [C23] Table 1: depth/diameter is drawn from its ten measured ratios
-    # (0.033 to 0.125), each with this ASSUMED relative jitter.
-    dd_jitter: float = 0.1
-    # ASSUMED. Rim crest height above the surrounding ground, as a fraction of
-    # rim-to-floor depth. Table 1 depth is read as rim-to-floor.
-    rim_frac: float = 0.2
-    # Ejecta apron decays as (r/R)^-3 and is tapered to zero by this many
-    # radii: Minton 2019 sec. 1.4.2, a continuous blanket within 2-3 radii,
-    # thickness as (r/R)^-3 (McGetchin 1973).
-    ejecta_extent_r: float = 3.0
-    # ASSUMED. Craters keep this margin from the map edge, metres.
-    edge_margin_m: float = 0.0
-
-    seed: int = 7
-
-    # --- source. None: the Shoemaker tile window above (hackathon terrain,
-    # chosen for gentle slopes). A sim/psr_sites.py site name: a 1 km window
-    # of that PSR site centred on the first PSR floor cell the dock reaches,
-    # not chosen for slope (draft item 22).
-    site: str | None = None
-
-    @property
-    def n(self) -> int:
-        return int(round(self.size_m / self.cell))
+# The run's ground parameters, each with its source: sim/settings.py TerrainParams.
+try:
+    from sim.settings import TerrainParams as Params
+except ImportError:  # run as a script from sim/
+    from settings import TerrainParams as Params
 
 
 # --------------------------------------------------------------------------

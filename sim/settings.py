@@ -617,11 +617,328 @@ class SiteBuild:
 class GroundBuild:
     """The ground a campaign run is drawn on (sim/site_ground.py): the site's
     LOLA window upsampled over everywhere the run drove, with that world's
-    craters stamped in. Display only; the run itself used the LOLA window."""
+    craters stamped in. A camera run builds it before it drives and its
+    cameras and lidar see it (sim/campaign_camera.py CameraRig._ground); a
+    non-camera run draws it afterwards for display."""
     cell_m: float = S(1.0, ASSUMED + "; the smallest campaign crater (WorldRanges.crater_d_m, 7.5 m) "
                                      "spans 7.5 cells")
     margin_m: float = S(100.0, ASSUMED + "; ground kept beyond the run's furthest pose and the dock")
     tile_m: float = S(256.0, ASSUMED + "; square tiles the viewer can load one at a time")
+
+
+# ---------------------------------------------------------------------------
+# Model constants the code files read. Fixed, not swept: they are not fields
+# of Settings, so a run's id does not depend on them. Each code file reads its
+# group once and keeps its old constant names as aliases. Source tags as above,
+# plus `GESTALT` (Goldberg et al. 2002, docs/sources/GESTALT-Goldberg-2002.pdf),
+# `Minton 2019`, `Barker 2021` and `X20` (Xu et al. 2020, Hapke parameters),
+# each in docs/sources. `numerics` marks a computing choice (a step, a grid, a
+# search budget) that can still change a run's numbers slightly.
+# ---------------------------------------------------------------------------
+
+NUMERICS = ASSUMED + "; numerics"
+
+
+@dataclass(frozen=True)
+class DriveModel:
+    """The Scout's planner, steering and sortie guards (sim/rover.py,
+    sim/campaign_camera.py, sim/footprint.py)."""
+    footprint_m: float = S(1.55, "brief p.6 'Size, stowed ~1.55 m wide'; length assumed equal (square)")
+    footprint_sub_m: float = S(0.05, NUMERICS + "; sample spacing inside the footprint for the plane fit")
+    wheel_width_m: float = S(0.22, ASSUMED + "; the wheel of the rover model in sim/scene.py. Half the "
+                                            "Scout's width is track_m / 2 plus half this")
+    step_m: float = S(2.0, ASSUMED + "; distance per sim step (one see-locate-plan-drive cycle)")
+    slope_baseline_m: float = S(2.0, ASSUMED + "; planning slope measured across 2 m (docs/handoffs.md step 2)")
+    map_margin_m: float = S(15.0, ASSUMED + "; the Scout stays this far inside the map edge")
+    lookahead_waypoints: int = S(4, ASSUMED + "; the Scout steers for the global waypoint this many ahead "
+                                              "(about 16 m)")
+    local_plan_max_cells: int = S(3000, NUMERICS + "; local A* search budget, 2 m cells")
+    steep_cell_frac: float = S(0.01, ASSUMED + "; a 2 m planning cell is closed when this share of it is "
+                                               "steep: any steep point, as the fine check would refuse it")
+    crater_cost: float = S(4.0, ASSUMED + "; a crater cell costs 1 + this x its crater share to cross")
+    enclose_half_m: float = S(30.0, ASSUMED + "; the enclosure check floods a box this far each side "
+                                              "(about twice a 14 m trap crater)")
+    enclose_every: int = S(5, ASSUMED + "; steps between enclosure checks")
+    loop_erase_m: float = S(1.0, ASSUMED + "; track points this close are one place (the retrace skips loops)")
+    progress_m: float = S(0.5, ASSUMED + "; 'getting closer' to a waypoint means by at least this much "
+                                         "(cam_stuck_steps)")
+    progress_min_m: float = S(50.0, ASSUMED + "; progress measured before CameraSortie.overhead() replaces 1 "
+                                              "(the corridor alone is ~900 m)")
+    dock_sight_m: float = S(25.0, ASSUMED + "; the dock is found within this of the Scout's believed area "
+                                            "(the render gate's view range)")
+    stuck_radius_m: float = S(10.0, ASSUMED + "; a Scout whose battery runs flat within this of every true "
+                                              "position it held for the last stuck_min_h was stuck, not short "
+                                              "of energy. In an hour a moving Scout covers about 1 km")
+    stuck_min_h: float = S(1.0, ASSUMED + "; see stuck_radius_m")
+    blocked_arrive_m: float = S(2.0, ASSUMED + "; arrived, when the goal is on no-go ground")
+    sight_link_m: float = S(2.0, ASSUMED + "; unmatched rim points this close are one arc")
+    sight_cell_m: float = S(0.25, NUMERICS + "; unmatched points are thinned to one per cell of this size "
+                                             "before clustering; the fit sees the cell means")
+    sight_neighbours: int = S(4, ASSUMED + "; nearest craters checked per rim point (labels only)")
+    leg_fixes_max: int = S(10, ASSUMED + "; 'preplanned': at most this many fixes are planned on one leg "
+                                         "(a guard; a 200 m lane at the 79.3 m spacing holds two or three)")
+    leg_sample_m: float = S(5.0, NUMERICS + "; a leg's route is searched for landmarks at points this far apart")
+
+
+@dataclass(frozen=True)
+class LidarModel:
+    """The forward lidar and its hazard map (sim/lidar.py). A forward-looking
+    solid-state scanner, like the wedge scanners on planetary rover testbeds;
+    every scan number is assumed."""
+    right_of_camera_m: float = S(0.25, ASSUMED + "; beside the camera on the mast head")
+    h_fov_deg: float = S(120.0, ASSUMED + "; horizontal field of view")
+    h_step_deg: float = S(0.5, ASSUMED + "; horizontal resolution")
+    v_lo_deg: float = S(-35.0, ASSUMED + "; lowest beam elevation")
+    v_hi_deg: float = S(-2.0, ASSUMED + "; highest beam elevation")
+    v_beams: int = S(40, ASSUMED + "; beams between v_lo_deg and v_hi_deg, evenly spaced")
+    max_range_m: float = S(30.0, ASSUMED + "; longest return")
+    min_range_m: float = S(1.0, ASSUMED + "; shortest return")
+    range_noise_m: float = S(0.02, ASSUMED + "; 1-sigma range noise")
+    march_step_m: float = S(0.25, NUMERICS + "; ray march step, then refined by bisection")
+    haz_cell_m: float = S(0.5, ASSUMED + "; hazard grid cell")
+    haz_near_m: float = S(2.0, ASSUMED + "; the scan is judged from this range")
+    haz_far_m: float = S(25.0, ASSUMED + "; to this range, where it is still dense enough")
+    haz_half_width_m: float = S(15.0, ASSUMED + "; lateral extent of the hazard grid")
+    ring_cells: int = S(6, ASSUMED + "; ring radius used to judge a dip, cells (3 m; craters 2.3-20 m wide)")
+    depression_m: float = S(0.35, ASSUMED + "; this far below its 3 m ring a cell is inside a crater (94% of "
+                                            "such cells lie in a mapped crater on shoemaker.npz; 0.15 m gave 36%)")
+    ring_min_pairs: int = S(2, ASSUMED + "; complete mirrored ring pairs needed to judge a cell: two lines "
+                                         "through it")
+    detect_rocks: bool = S(False, ASSUMED + "; off: at this scan density no setting found real rocks, and the "
+                                            "tallest display rock (0.28 m) is under the 0.3 m wheel radius")
+    rock_step_m: float = S(0.15, ASSUMED + "; this far above its 1.5 m ring a cell is a rock (when detect_rocks)")
+    footprint_cells: int = S(3, ASSUMED + "; slope patch, cells a side: 1.5 m, the nearest whole-cell patch to "
+                                          "the Scout's 1.55 m footprint (brief p.6)")
+    min_patch_coverage: float = S(0.5, "GESTALT Table 1 p.6 min-cell-coverage 0.5, 'Min fraction of cell that "
+                                       "must contain range data to enable surface normal'. Applied along the "
+                                       "points' narrowest direction rather than X and Y (assumed reading)")
+    min_returns: int = S(3, ASSUMED + "; a cell with fewer returns is unknown (shadow), not judged")
+    max_idles: int = S(2000, "GESTALT Table 1 max-idles, 'Max number of cycles before zeroing a cell': 2000. "
+                             "A cycle read as one scan, one Lantern step (assumed reading)")
+
+
+@dataclass(frozen=True)
+class CameraModel:
+    """The Scout's camera, lamp and sensor, and the renderer's numerics
+    (sim/scene.py, sim/scene_gpu.py). The field of view and the lamp and
+    camera heights are Settings fields (stereo_hfov_deg, camera_height_m,
+    lamp_below_camera_m)."""
+    fp_w_px: int = S(640, ASSUMED + "; first-person image width. The A24 rig is 5120x3840, too big to render live")
+    fp_h_px: int = S(480, ASSUMED + "; first-person image height")
+    camera_pitch_deg: float = S(15.0, ASSUMED + "; camera axis this far below level: ground in view from ~3 m "
+                                                "out to the horizon")
+    lamp_pitch_deg: float = S(15.0, ASSUMED + "; lamp aimed along the camera axis")
+    lamp_inner_deg: float = S(15.0, ASSUMED + "; full lamp brightness within this angle of the lamp axis")
+    lamp_outer_deg: float = S(32.0, ASSUMED + "; no lamp light beyond this angle: a lit pool inside the 60 deg "
+                                              "view that falls off to dark at the sides")
+    lamp_fade_start_m: float = S(60.0, ASSUMED + "; the lit region ends smoothly between this range")
+    lamp_fade_end_m: float = S(80.0, ASSUMED + "; and this one; by 60 m 1/r^2 has made the ground near-black")
+    exposure_ref_range_m: float = S(5.0, ASSUMED + "; flat ground this far ahead renders at exposure_ref_level")
+    exposure_ref_level: float = S(0.55, ASSUMED + "; 0..1 display level of that reference ground")
+    display_gamma: float = S(2.2, ASSUMED + "; sensor-to-display curve")
+    tone_knee: float = S(0.6, ASSUMED + "; display-linear level above which the tone curve rolls off to white")
+    sensor_full_well_e: float = S(6000.0, ASSUMED + "; shot noise: electrons at display white (not given in "
+                                                    "A24 or C23)")
+    sensor_read_e: float = S(2.0, ASSUMED + "; read noise, electrons")
+    albedo_variation: float = S(0.06, ASSUMED + "; +/- regolith brightness texture on the plain grid")
+    normal_min_view_cos: float = S(0.1, ASSUMED + "; detail normals bent to face the camera at least this much")
+    shadow_soft_tan: float = S(0.0015, NUMERICS + "; shadow edge antialiasing width, tan(elevation) (~0.09 deg)")
+    shadow_self_margin_m: float = S(0.15, NUMERICS + "; terrain this close in front of a point is not tested "
+                                                     "as its blocker")
+    shadow_soft_tan_cam: float = S(0.0002, NUMERICS + "; edge width when the camera horizon also votes: well "
+                                                      "under the lamp-camera sight-line gap (~0.02 at 10 m)")
+    shadow_self_margin_cam_m: float = S(0.03, NUMERICS + "; self-margin when the camera horizon also votes")
+    horizon_azimuths: int = S(1536, NUMERICS + "; rays in the lamp's horizon map over 180 deg (8 cm apart at 40 m)")
+    horizon_dr_m: float = S(0.125, NUMERICS + "; sample spacing along each horizon ray (half a grid cell)")
+    horizon_near_m: float = S(34.0, NUMERICS + "; horizon rays sample at horizon_dr_near_m out to here")
+    horizon_dr_near_m: float = S(0.05, NUMERICS + "; near sample spacing along each horizon ray")
+    camera_horizon_half_deg: float = S(32.0, NUMERICS + "; camera horizon span each side of the heading (ground "
+                                                        "in view lies within +-28 deg)")
+    lamp_horizon_half_deg: float = S(40.0, NUMERICS + "; lamp horizon span each side of the heading (the cone "
+                                                      "reaches 33.3 deg)")
+    near_res_m: float = S(0.05, NUMERICS + "; near height field for shadows: resolves lip widths of craters "
+                                           "down to ~2 m across")
+    near_half_m: float = S(42.0, NUMERICS + "; near square half-width; past ~40 m a rim arc is a pixel or two")
+    near_snap_m: float = S(8.0, NUMERICS + "; near square centres sit on this lattice")
+    fine_half_cells: int = S(320, NUMERICS + "; fine mesh square is 2 x this many cells (160 m) across")
+    fine_snap_m: float = S(20.0, NUMERICS + "; fine square centres sit on this lattice")
+    coarse_step: int = S(8, NUMERICS + "; coarse mesh vertex every this many cells (2 m)")
+    near_clip_m: float = S(0.2, NUMERICS + "; GPU near plane")
+    far_clip_m: float = S(3000.0, NUMERICS + "; GPU far plane")
+    block_taper_cells: int = S(8, NUMERICS + "; display relief fades out over the fine square's outer 2 m")
+    tile_mip_levels: int = S(9, NUMERICS + "; detail tile prefiltered 2048 -> 8 texels, so far ground does "
+                                           "not sparkle")
+    micro_shadow_steps_m: tuple = S((0.01, 0.02, 0.035, 0.055, 0.08, 0.12, 0.17, 0.24, 0.33),
+                                    NUMERICS + "; march for tile-relief shadows")
+    micro_shadow_range_m: float = S(0.0, ASSUMED + "; tile-relief shadows off (0): with the lamp 0.2 m under "
+                                                   "the camera a pebble hides almost all of its own shadow")
+    micro_shadow_max_level: int = S(2, NUMERICS + "; tile-relief shadows only where the mip level keeps pebbles")
+    micro_shadow_soft_m: float = S(0.0004, NUMERICS + "; tile-relief shadow edge width, metres of relief")
+    max_tilt_margin_deg: float = S(30.0, NUMERICS + "; GPU shadow-map span kept for a body tilted up to this; "
+                                                    "steeper frames clip at it")
+
+
+@dataclass(frozen=True)
+class VisionModel:
+    """Rim detection on the camera frame (sim/vision.py). A24 sec. IV sees
+    rims from about 5 to 25 m; C23 sec. 1 finds them beyond 10 m."""
+    rim_near_m: float = S(3.0, ASSUMED + "; rims kept from this range (A24 sec. IV, C23 sec. 1 above)")
+    rim_far_m: float = S(20.0, ASSUMED + "; to this range, where stereo depth is still good here")
+    canny_lo: int = S(30, ASSUMED + "; Canny low threshold on the 8-bit image")
+    canny_hi: int = S(90, ASSUMED + "; Canny high threshold")
+    shadow_contrast: int = S(25, ASSUMED + "; grey levels darker just beyond the edge than before it")
+    shadow_probe_px: int = S(3, ASSUMED + "; pixels above and below the edge sampled for the contrast test")
+    depth_jump_m: float = S(0.15, ASSUMED + "; the shadowed side must be at least this much further away")
+    far_side_px: int = S(80, ASSUMED + "; rows above the rim searched for the ground beyond it")
+    far_side_near_m: float = S(0.2, ASSUMED + "; 'the region directly beyond the detected edge' (C23 sec. 3A) "
+                                              "starts this far past the rim")
+    far_side_far_m: float = S(2.5, ASSUMED + "; and ends this far past it")
+    far_side_min_points: int = S(5, ASSUMED + "; fewer stereo points than this there is 'not enough stereo' "
+                                              "(C23 sec. 3A)")
+    hole_search_px: int = S(10, ASSUMED + "; how far a column search steps over stereo holes (A24 sec. III-D: "
+                                          "columns 'are searched from bottom to top with holes removed')")
+    far_side_min_slope: float = S(0.0, "C23 sec. 3A: a far side is kept only on a positive slope")
+    min_edge_px: int = S(25, ASSUMED + "; edge fragments shorter than this are dropped (rock shadows, noise); "
+                                       "also the contour pixel minimum (A24 sec. III-D gives no threshold)")
+    max_rim_points: int = S(80, ASSUMED + "; at most this many rim points per frame")
+    contour_close_px: int = S(5, ASSUMED + "; closing kernel that joins broken pieces of one rim (A24 sec. III-D)")
+    contour_arc_share: float = S(0.8, "C23 sec. 1: 'captures 80% of the leading crater arc at 10 m'")
+    stereo_band_m: float = S(10.0, "A24 Table 1: stereo error and holes tabulated by 10 m band of true range")
+
+
+@dataclass(frozen=True)
+class FilterModel:
+    """The particle filter's fixed sizes (sim/nav.py). Its noise model is in
+    Settings (pf_*)."""
+    n_particles: int = S(100, "C23 sec. 6B: 'Each simulation was run with Ns = 100 particles'")
+    neff_thresh: int = S(50, "C23 sec. 6B: 'Neff,thresh = 50 as the resampling threshold'")
+    crater_neighbours: int = S(6, ASSUMED + "; nearest mapped craters checked per rim point (enough within 15 m)")
+
+
+@dataclass
+class TerrainParams:
+    """The run's ground (sim/terrain.py, sim/site_ground.py): the LOLA window,
+    sub-LOLA roughness and the crater population. sim/terrain.py names it
+    Params. Not frozen: seed and site are set per world."""
+    cell: float = S(0.25, "C23 sec. 4A: renders used DEMs scaled to 0.25 m resolution")
+    size_m: float = S(1000.0, ASSUMED + "; the world is about 1 km across")
+    lola_row0: int = S(2400, ASSUMED + "; Shoemaker window, LOLA pixel row: the 1 km window (25 px stride scan) "
+                                       "with 99.9% of pixels under 15 deg and the most real LOLA returns")
+    lola_col0: int = S(1450, ASSUMED + "; that window's first LOLA pixel column")
+    lola_smooth_px: float = S(1.0, ASSUMED + "; Gaussian smoothing of the 5 m grid before upsampling, LOLA "
+                                             "pixels: ~92% of pixels are interpolated (ldec == 0)")
+    rough_cutoff_m: float = S(10.0, ASSUMED + "; roughness covers wavelengths shorter than this (2 LOLA pixels, "
+                                              "the Nyquist wavelength of a 5 m grid)")
+    rough_frac_of_toterr: float = S(0.3, ASSUMED + "; roughness RMS as a share of the local LOLA height error "
+                                                   "(_toterr.tif), an upper scale for unresolved relief")
+    rough_beta: float = S(4.0, "Barker 2021 sec. 4, Fig. 10: power spectra match a fractal surface with Hurst "
+                               "exponent H = 1; 2D PSD ~ k^-beta, beta = 2H + 2")
+    synthetic_toterr_m: float = S(0.234, ASSUMED + "; toterr for the synthetic base: median of the Shoemaker "
+                                                   "window (measured)")
+    d_min_m: float = S(2.3, "C23 Table 1: smallest diameter 2.3 m")
+    d_max_m: float = S(20.0, "A24 sec. IV-A1, Fig. 6: craters 5-20 m in the sim set")
+    sfd_b: float = S(2.0, "Minton 2019 sec. 1.2: equilibrium cumulative slope ~2")
+    n_ge10_per_km2: float = S(336.0, "Minton 2019 sec. 1.2, Fig. 2 Fit 1: n(>r) = 0.0084 r^-2 per m^2 (radius), "
+                                     "so N(>D) = 0.0336 D^-2 per m^2 = 336 per km^2 at D = 10 m")
+    min_sep_frac: float = S(1.0, ASSUMED + "; two craters may not be closer than this x (R1 + R2), centre to "
+                                           "centre, so every listed rim is a whole circle")
+    dd_jitter: float = S(0.1, ASSUMED + "; relative jitter on depth/diameter drawn from C23 Table 1's ten ratios")
+    rim_frac: float = S(0.2, ASSUMED + "; rim crest height above the surrounding ground, share of rim-to-floor depth")
+    ejecta_extent_r: float = S(3.0, "Minton 2019 sec. 1.4.2: a continuous blanket within 2-3 crater radii, "
+                                    "thickness as (r/R)^-3 (McGetchin 1973); tapered to zero by this many radii")
+    edge_margin_m: float = S(0.0, ASSUMED + "; craters keep this margin from the map edge")
+    seed: int = S(7, ASSUMED + "; the world seed; set per world")
+    site: str | None = S(None, "None: the Shoemaker window above (hackathon terrain). A sim/psr_sites.py site "
+                               "name: a 1 km window of that PSR site, not chosen for slope (draft item 22)")
+
+    @property
+    def n(self) -> int:
+        return int(round(self.size_m / self.cell))
+
+
+@dataclass
+class DisplayParams:
+    """The cm-scale ground the camera sees on top of the run's grid
+    (sim/terrain_display.py): detail tile, rocks, rim lips, albedo, backdrop
+    and the Hapke reflectance. No source measures a PSR at cm scale, so all
+    are assumed except where tagged."""
+    strength: float = S(1.0, ASSUMED + "; the one knob scaling every display layer")
+    tile_period_m: float = S(8.0, ASSUMED + "; detail tile repeats every 8 m")
+    tile_px: int = S(2048, NUMERICS + "; detail tile size (3.9 mm texels)")
+    tile_cut_m: float = S(0.5, ASSUMED + "; tile holds only wavelengths under 0.5 m (2 grid cells)")
+    tile_beta: float = S(4.0, "Barker 2021 sec. 4, Fig. 10 (H = 1), as TerrainParams.rough_beta")
+    tile_rms_m: float = S(0.006, ASSUMED + "; RMS of the tile's fractal part")
+    craterlet_dmin_m: float = S(0.05, ASSUMED + "; smallest craterlet")
+    craterlet_dmax_m: float = S(0.6, ASSUMED + "; largest craterlet")
+    craterlet_n_ge10cm_per_m2: float = S(0.6, ASSUMED + "; craterlets 10 cm and wider per m^2")
+    craterlet_dd: float = S(0.12, ASSUMED + "; craterlet depth/diameter, inside C23 Table 1's 0.033-0.125")
+    pebble_dmin_m: float = S(0.01, ASSUMED + "; smallest pebble")
+    pebble_dmax_m: float = S(0.09, ASSUMED + "; largest pebble")
+    pebble_n_ge2cm_per_m2: float = S(12.0, ASSUMED + "; pebbles 2 cm and wider per m^2")
+    pebble_h_frac: float = S(0.45, ASSUMED + "; pebble height / diameter")
+    tile_albedo_rms: float = S(0.10, ASSUMED + "; fine albedo speckle")
+    pebble_albedo: float = S(1.25, ASSUMED + "; pebbles brighter than the soil")
+    rock_dmin_m: float = S(0.10, ASSUMED + "; smallest rock")
+    rock_dmax_m: float = S(0.60, ASSUMED + "; largest rock")
+    rock_sfd_b: float = S(2.5, ASSUMED + "; rock cumulative N(>D) ~ D^-b")
+    rock_n_ge10cm_per_m2: float = S(0.02, ASSUMED + "; rocks 10 cm and wider per m^2")
+    rim_rock_crater_dmin_m: float = S(5.0, ASSUMED + "; craters this wide and wider may have a blocky rim")
+    rim_rock_frac: float = S(0.3, ASSUMED + "; share of those craters with a blocky rim")
+    rim_rocks_per_m_diam: float = S(2.0, ASSUMED + "; rim rocks per metre of crater diameter")
+    rock_h_frac: float = S(0.55, ASSUMED + "; rock height / long axis")
+    rock_sink_frac: float = S(0.25, ASSUMED + "; share of rock height buried")
+    rock_albedo: float = S(1.3, ASSUMED + "; rocks brighter than the soil")
+    lip_width_frac: float = S(0.06, ASSUMED + "; rim lip Gaussian half-width, share of radius")
+    lip_height_frac: float = S(0.08, ASSUMED + "; rim lip height, share of crater depth")
+    albedo_cell_m: float = S(0.25, ASSUMED + "; one albedo texel per sim cell")
+    mottle_rms: float = S(0.06, ASSUMED + "; albedo mottle RMS")
+    mottle_min_wavelength_m: float = S(4.0, ASSUMED + "; shortest mottle wavelength")
+    fresh_frac: float = S(0.15, ASSUMED + "; share of craters with an immature (bright) halo")
+    fresh_gain: float = S(0.30, ASSUMED + "; peak halo brightening at the rim")
+    fresh_extent_r: float = S(2.5, ASSUMED + "; halo fades out by this many radii")
+    backdrop_step_px: int = S(4, NUMERICS + "; far backdrop: LOLA 5 m pixels averaged to 20 m")
+    backdrop_near_half_px: int = S(500, NUMERICS + "; near backdrop: native 5 m LOLA within 2.5 km")
+    far_tile_px: int = S(1024, NUMERICS + "; backdrop texture tile size")
+    far_tile_cell_m: float = S(0.5, NUMERICS + "; backdrop texture cell (512 m period)")
+    hapke_w: float = S(0.48, "X20 Table 1 p.3 'old highland' w > 0.48; the bound value (assumed point in range)")
+    hapke_b: float = S(0.232, "X20 Table 1 p.3 'old highland' b < 0.232; the bound value")
+    hapke_bs0: float = S(1.5867, "X20 Table 1 p.3 'old highland' Bs0 < 1.5867; the bound value")
+    hapke_hs: float = S(0.0626, "X20 Table 1 p.3 'old highland' hs > 0.0626; the bound value")
+    seed: int = S(11, ASSUMED + "; the display layer's own seed")
+
+
+# Settings a camera run does not read, found by tracing the call path from
+# sim/live_runs.py (Campaign(seed, settings, ranges).run() with nav='camera'
+# and every mode at its default), not by searching for names. The paper's
+# method section lists the numbers that matter: every field of the objects
+# above except these. Each maps to why the run skips it.
+CAMERA_RUN_UNREAD = {
+    "Settings.a24_growth_m": "the non-camera navigator (Sortie.spacing_status)",
+    "Settings.bound_model": "the position bound of the non-camera navigator",
+    "Settings.check_interval_h": "the non-camera navigator (Sortie._check_due, _nominal_spacing)",
+    "Settings.check_stop_s": "the non-camera return energy (Sortie._return_energy); the camera run times its fixes by fix_stop_model",
+    "Settings.drift_mode": "the non-camera navigator's drift model",
+    "Settings.fix_batch_stop_s": "fix_stop_model 'batch' only",
+    "Settings.fix_err_good": "the non-camera position fix",
+    "Settings.fix_err_wrong_match": "the non-camera position fix",
+    "Settings.fix_min_craters": "the non-camera position fix",
+    "Settings.fix_range_m": "the non-camera position fix",
+    "Settings.fix_sigma_good": "the non-camera position fix",
+    "Settings.fix_sigma_wrong_match": "the non-camera position fix",
+    "Settings.fix_view_m": "cam_fix_mode 'straight' only (CameraSortie._landmark_in_view)",
+    "Settings.fix_z95": "the non-camera position fix",
+    "Settings.heading_drift_rad_per_m": "the non-camera navigator's drift model",
+    "Settings.missing_share_prior": "the non-camera wrong-match model",
+    "Settings.nav_limit_m": "the non-camera navigator",
+    "Settings.p_wrong_base": "the non-camera wrong-match model",
+    "Settings.p_wrong_per_missing": "the non-camera wrong-match model",
+    "Settings.plan_cell_m": "no code reads it",
+    "Settings.rich_peak_wt": "no code reads it",
+    "SiteBuild.*": "build time only: a run reads the built window",
+    "TerrainParams.min_sep_frac": "no function on the run's path reads it",
+    "TerrainParams.edge_margin_m": "no function on the run's path reads it",
+    "DisplayParams.albedo_cell_m": "no function on the run's path reads it",
+}
 
 
 def sources(obj) -> list[tuple[str, object, str]]:
@@ -634,9 +951,13 @@ def unlabelled(obj) -> list[str]:
 
 
 if __name__ == "__main__":
-    for obj in (Settings(), WorldRanges(), SiteBuild(), GroundBuild()):
+    for obj in (Settings(), WorldRanges(), SiteBuild(), GroundBuild(), DriveModel(), LidarModel(),
+                CameraModel(), VisionModel(), FilterModel(), TerrainParams(), DisplayParams()):
         print(f"== {type(obj).__name__}")
         for name, val, src in sources(obj):
             print(f"{name:26} {val!s:28} {src}")
         missing = unlabelled(obj)
         print("unlabelled:", missing or "none")
+    print("== not read by a camera run")
+    for name, why in CAMERA_RUN_UNREAD.items():
+        print(f"{name:34} {why}")

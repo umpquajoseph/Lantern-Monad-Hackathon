@@ -13,8 +13,10 @@ import math
 import numpy as np
 
 import sim.scene as S
+from sim.settings import CameraModel as _CameraModel
+_C = _CameraModel()
 
-MAX_TILT_MARGIN_DEG = 30.0   # numerics: shadow-map span kept for a body tilted up to this; steeper frames clip at it
+MAX_TILT_MARGIN_DEG = _C.max_tilt_margin_deg   # sim/settings.py CameraModel.max_tilt_margin_deg
 
 SRC = r"""
 #define M_PI 3.14159265358979323846

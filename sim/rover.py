@@ -62,18 +62,13 @@ LOCAL_PLAN_MAX_CELLS = 3000     # assumed: local A* search budget (2 m cells)
 STEEP_CELL_FRAC = 0.01     # assumed: any steep point closes its cell, as the fine check would refuse it
 CRATER_COST = 4.0          # assumed: a crater cell costs 1 + 4 x its crater share to cross
 
-# Assumed: how a sensing rover steers. A real rover
-# drives arcs and turns at a bounded rate; here it turns by at most
-# MAX_TURN_DEG per 2 m step (a turn radius of about 5.7 m) and aims at the
-# local plan AIM_M ahead, so the grid's 45 deg corners are cut, not driven.
-# When nothing inside that turn is clear it turns in place, as a skid-steer
-# rover can, to the clear heading nearest its aim (searched every
-# POINT_TURN_SCAN_DEG), or by POINT_TURN_DEG when no heading is clear.
-MAX_TURN_DEG = 20.0
-AIM_M = 6.0
-POINT_TURN_DEG = 30.0
-POINT_TURN_SCAN_DEG = 5.0
-TURN_STEP_DEG = 2.5        # heading candidates inside the turn limit
+# How a sensing rover steers (Rover.set_steering, from Settings): it aims at
+# the local plan steer_aim_m ahead and drives arcs no tighter than
+# Settings.min_turn_radius_m(), the radius its wheels' steering range gives
+# (VIPER's +/-50 deg, LSIC 2024 p.4). A step of d metres turns the body by at
+# most d / radius. When the aim is beyond that, or no arc toward it is clear,
+# it turns in place (Settings.can_turn_in_place) to the clear heading nearest
+# the aim, then drives it.
 
 # Assumed: how much of the planned route is logged for display (the camera
 # view's dotted line), metres ahead of the rover: about as far as the camera
@@ -96,9 +91,9 @@ ENCLOSE_CELL_M = 0.5     # the lidar map's cell (sim/lidar.py HAZ_CELL_M)
 ENCLOSE_EVERY = 5        # assumed: steps between checks (speed only)
 LOOP_ERASE_M = 1.0       # assumed: track points this close are one place (the route back skips loops)
 
-# Assumed: half the rover's width, from the rover model in sim/scene.py
-# (wheels at y = +-0.72 m, 0.22 m wide).
-ROVER_HALF_WIDTH_M = 0.83
+# Assumed: half the rover's width: half the track (Settings.track_m, the
+# rover model in sim/scene.py) plus half a 0.22 m wheel.
+ROVER_HALF_WIDTH_M = _Settings().track_m / 2 + 0.11
 
 PLANNER_STANDIN = ("planner: A* on a 2 m grid; a cell is blocked if any point within the rover's half "
                    "width is over 15 deg across 2 m, measured on the 0.25 m grid. Followed by the "
@@ -475,6 +470,40 @@ class Rover:
         # True when the rover drives on its camera and lidar. The back-and-forth
         # guard and turning in place apply only then.
         self.sensing = False
+        self.set_steering(_Settings())
+
+    def set_steering(self, s):
+        """Steering from Settings s: the tightest arc, whether the wheels reach
+        a turn in place, and the search settings (see the note at the top)."""
+        if not s.can_turn_in_place():
+            raise ValueError("Settings: the steering range cannot set the wheels for a turn in place, "
+                             "which _follow_sensing relies on")
+        self.turn_radius_m = s.min_turn_radius_m()
+        self.aim_m = s.steer_aim_m
+        self.steer_search_deg = s.steer_search_deg
+        self.point_turn_scan_deg = s.point_turn_scan_deg
+        self.point_turn_blind_deg = s.point_turn_blind_deg
+
+    def _arc_lim(self, d):
+        """Largest body turn (rad) on a d m step: an arc of the tightest radius."""
+        return min(math.pi, d / self.turn_radius_m)
+
+    @staticmethod
+    def _arc_end(x, y, h, d, dh, back=False):
+        """Where a d m arc that turns the body by dh ends: a chord of
+        d sin(dh/2) / (dh/2) on the mean heading h + dh/2, reversed when
+        driven backwards (sim/nav.py ParticleNav.predict, arc=True, moves the
+        particles the same way). (x, y, chord heading, chord length)."""
+        c = d * (math.sin(dh / 2) / (dh / 2) if abs(dh) > 1e-9 else 1.0)
+        tr = h + dh / 2 + (math.pi if back else 0.0)
+        return x + c * math.cos(tr), y + c * math.sin(tr), tr, c
+
+    def _drive_arc(self, x, y, h, d, dh, back=False):
+        x1, y1, tr, c = self._arc_end(x, y, h, d, dh, back)
+        self.true = np.array([x1, y1, h + dh])
+        self._note_true_steep(x, y, tr, c)
+        self._note_move()
+        return d, dh
 
     def set_goal(self, goal_xy):
         """Plan from where the rover believes it is."""
@@ -555,8 +584,9 @@ class Rover:
 
     def _follow_sensing(self):
         """One step for a rover on its own sensors: local A* around what the
-        lidar found (steep = closed, crater = costly), then a turn of at most
-        MAX_TURN_DEG toward the plan AIM_M ahead, or a turn in place."""
+        lidar found (steep = closed, crater = costly), then an arc toward the
+        plan aim_m ahead no tighter than the steering allows, or a turn in
+        place (the note at the top)."""
         est = self.estimate
         self.last_reverse = False
         self._steps += 1
@@ -568,35 +598,38 @@ class Rover:
         x, y = self.true[0], self.true[1]
         local = self.slope.plan((x, y), tgt, max_expand=LOCAL_PLAN_MAX_CELLS, blocked=self.haz_2m, cost=self.cost_2m)
         self.local_plan = [(x, y)] + list(local) if local else [(x, y), tgt]   # true frame, for drawing
-        aim = self._aim_along(self.local_plan, AIM_M)
+        aim = self._aim_along(self.local_plan, self.aim_m)
         d = min(STEP_M, math.hypot(self.goal[0] - est[0], self.goal[1] - est[1]))
         if d < 1e-6:
             return 0.0, 0.0
         h = self.true[2]
         bearing = math.atan2(aim[1] - y, aim[0] - x)
         want = (bearing - h + math.pi) % (2 * math.pi) - math.pi
-        lim = math.radians(MAX_TURN_DEG)
-        best, best_cost = None, None
-        if abs(want) <= math.pi / 2 + lim:      # aim not behind: drive, turning toward it
-            dhs = [math.radians(float(off)) for off in np.arange(-MAX_TURN_DEG, MAX_TURN_DEG + 1e-9, TURN_STEP_DEG)]
-            feas, share = self._feasible_many(x, y, [h + dh for dh in dhs], d)
-            for dh, ok, sh in zip(dhs, feas, share):
+        lim = self._arc_lim(d)
+        n = int(math.floor(math.degrees(lim) / self.steer_search_deg))
+        arcs = [math.radians(self.steer_search_deg * k) for k in range(-n, n + 1)]
+        arcs += [-lim, lim]                       # the tightest arcs, both ways
+        blocked = False
+        if abs(want) <= lim:
+            # The aim within one arc: drive the clear arc ending nearest it.
+            # Each arc is judged on its chord (the mean heading), for the
+            # full step length.
+            feas, share = self._feasible_many(x, y, [h + dh / 2 for dh in arcs], d)
+            best, best_cost = None, None
+            for dh, ok, sh in zip(arcs, feas, share):
                 if not ok:
                     continue
                 # Heading error to the aim (rad), plus the crater ground the step crosses.
                 c = abs(want - dh) + 0.1 * CRATER_COST * float(sh)
                 if best_cost is None or c < best_cost - 1e-9:
                     best, best_cost = dh, c
-        if best is not None:
-            self.true = np.array([x + d * math.cos(h + best), y + d * math.sin(h + best), h + best])
-            self._note_true_steep(x, y, h + best, d)
-            self._note_move()
-            return d, best
-        # Aim behind the rover, or no clear heading inside the turn limit:
-        # turn in place to the clear heading nearest the aim (the next step
-        # then drives it). With none clear, keep turning one way.
+            if best is not None:
+                return self._drive_arc(x, y, h, d, best)
+            blocked = True
+        # The aim beyond one arc, or no arc toward it clear: the clear straight
+        # heading nearest the aim, for a turn in place then a straight drive.
         turn, best_cost = None, None
-        dhs = [math.radians(float(off)) for off in np.arange(-180.0, 180.0, POINT_TURN_SCAN_DEG)]
+        dhs = [math.radians(float(off)) for off in np.arange(-180.0, 180.0, self.point_turn_scan_deg)]
         feas, share = self._feasible_many(x, y, [h + dh for dh in dhs], d)
         for dh, ok, sh in zip(dhs, feas, share):
             if not ok:
@@ -604,41 +637,36 @@ class Rover:
             c = abs((want - dh + math.pi) % (2 * math.pi) - math.pi) + 0.1 * CRATER_COST * float(sh)
             if best_cost is None or c < best_cost - 1e-9:
                 turn, best_cost = dh, c
-        if turn is not None and abs(turn) <= lim:
-            # The clear heading nearest the aim is inside the turn limit (the
-            # aim is behind and only the way ahead is clear): drive it.
-            self.true = np.array([x + d * math.cos(h + turn), y + d * math.sin(h + turn), h + turn])
-            self._note_true_steep(x, y, h + turn, d)
-            self._note_move()
-            return d, turn
+        if turn is not None and abs(turn) < 1e-9:
+            # Already facing the clear heading nearest the aim (the aim is
+            # behind and only the way ahead is clear): drive it.
+            return self._drive_arc(x, y, h, d, 0.0)
         backed_here = self._backed_from is not None and math.hypot(x - self._backed_from[0], y - self._backed_from[1]) < 0.5
-        if turn is not None and abs(want) <= math.pi / 2 + lim and abs(turn) >= math.pi - lim and not backed_here:
-            # A dead end ahead with the aim not behind, and the way clear
-            # only back the way it faces from: back out, as a rover does,
-            # instead of turning 180 deg and turning back. VIPER drives in any
+        if blocked and turn is not None and abs(turn) > math.pi / 2 and not backed_here:
+            # A dead end ahead with the aim ahead, and the nearest clear way
+            # in the rear half: back out on an arc, as a rover does, instead
+            # of turning round and turning back. VIPER drives in any
             # direction (Bluethmann, LSIC 2024, p.5 "Omni-directional
             # driving"); GESTALT scores backward arcs with the forward ones
             # (Goldberg et al. 2002, Table 1, num-backward-arcs 23). The body
-            # keeps facing the aim, within the turn limit; the step is judged
-            # on its direction of travel (pitch and roll are the same either
-            # way). Once per dead end: back at the spot it backed out of, it
-            # turns in place instead, so it faces new ground rather than the
-            # same dead end.
-            self._backed_from = (x, y)
-            travel = h + turn
-            body = (turn - math.pi + math.pi) % (2 * math.pi) - math.pi
-            self.true = np.array([x + d * math.cos(travel), y + d * math.sin(travel), h + body])
-            self._note_true_steep(x, y, travel, d)
-            self._note_move()
-            self.reversals += 1
-            self.last_reverse = True
-            return d, body
+            # ends facing the aim as nearly as the arc allows. Once per dead
+            # end: back at the spot it backed out of, it turns in place
+            # instead, so it faces new ground rather than the same dead end.
+            feas, _ = self._feasible_many(x, y, [h + dh / 2 + math.pi for dh in arcs], d)
+            ok = [dh for dh, f in zip(arcs, feas) if f]
+            if ok:
+                self._backed_from = (x, y)
+                body = min(ok, key=lambda dh: abs(want - dh))
+                self.reversals += 1
+                self.last_reverse = True
+                return self._drive_arc(x, y, h, d, body, back=True)
         if turn is None:
-            turn = math.radians(POINT_TURN_DEG)
+            turn = math.radians(self.point_turn_blind_deg)
         self.true = np.array([x, y, h + turn])
-        self._check_due = True    # a turn in place: is every way out closed? (next step)
         self.point_turns += 1
-        self.stuck_turns += 1
+        if blocked or best_cost is None:
+            self._check_due = True    # blocked: is every way out closed? (next step)
+            self.stuck_turns += 1
         return 0.0, turn
 
     # ------------------------------------------------ retrace (the note at ENCLOSE_HALF_M)
@@ -750,14 +778,18 @@ class Rover:
         travel = math.atan2(p[1] - y, p[0] - x)
         body = travel + math.pi
         dh = (body - h + math.pi) % (2 * math.pi) - math.pi
-        if abs(dh) > math.radians(MAX_TURN_DEG):
-            # Its back not yet to the track: turn in place first, as a
-            # skid-steer rover does, then back along it.
+        if abs(2 * dh) > self._arc_lim(d):
+            # Its back not yet to the track: turn in place first, then back
+            # along it.
             self.true = np.array([x, y, h + dh])
             self.point_turns += 1
             return 0.0, dh
-        self.true = np.array([x + d * math.cos(travel), y + d * math.sin(travel), h + dh])
-        self._note_true_steep(x, y, travel, d)
+        # Backed on the arc whose chord runs to the track point (the body
+        # turns by twice the chord's offset from straight back).
+        dh = 2 * dh
+        x1, y1, tr, c = self._arc_end(x, y, h, d, dh, back=True)
+        self.true = np.array([x1, y1, h + dh])
+        self._note_true_steep(x, y, tr, c)
         self.last_reverse = True
         self.retrace_steps += 1
         if d >= dist - 1e-6:

@@ -367,22 +367,28 @@ def fixed_spacing(s: Settings) -> float:
 
 
 def energy_model(s: Settings) -> dict:
-    """Per-activity draws, scaled so a baseline sortie averages avg_load_w.
+    """Per-activity draws, scaled once so the baseline sortie averages avg_load_w.
 
     Baseline (brief p.6): descent_m down, survey_m, descent_m back at top
-    speed, drill_sites_max drills of drill_h, the rest of sortie_h stopped.
+    speed, drill_sites_max drills of drill_h, the rest of sortie_h stopped,
+    each at its default (Settings()). avg_load_w is that sortie's average
+    (dock 1.5 kW x 3 h / 22 h), so the scale comes from it alone: a run that
+    changes top speed, sortie length or distances keeps the same draws and
+    its own average follows from what it drives.
     """
-    base_km = (2 * s.descent_m + s.survey_m) / 1000.0
-    drive_h = base_km * 1000.0 / s.top_speed_mps / 3600.0
-    drill_h = s.drill_sites_max * s.drill_h
-    e_raw = s.hotel_w * s.sortie_h + s.drive_w * drive_h + s.drill_w * drill_h
-    k = s.avg_load_w * s.sortie_h / e_raw
+    b = Settings()
+    base_km = (2 * b.descent_m + b.survey_m) / 1000.0
+    drive_h = base_km * 1000.0 / b.top_speed_mps / 3600.0
+    drill_h = b.drill_sites_max * b.drill_h
+    e_raw = s.hotel_w * b.sortie_h + s.drive_w * drive_h + s.drill_w * drill_h
+    k = s.avg_load_w * b.sortie_h / e_raw
     return {"scale": k, "baseline_km": base_km, "baseline_drive_h": drive_h,
             "baseline_avg_w": s.avg_load_w,
             "p_drive_w": k * (s.drive_w + s.hotel_w), "p_stop_w": k * s.hotel_w,
             "p_drill_w": k * (s.drill_w + s.hotel_w),
             "note": "drive_w, hotel_w, drill_w are assumed; all are scaled by `scale` so the "
-                    "baseline sortie averages avg_load_w"}
+                    "baseline sortie (Settings defaults) averages avg_load_w; the scale does not "
+                    "change with the run's top speed, sortie length or distances"}
 
 
 def concentration(x, y, ice, threshold) -> float:
@@ -446,6 +452,7 @@ class Sortie:
         self.faults = []
         self.returning = False
         self.turn_reason = None
+        self.corridor_k = 0           # last descent-corridor waypoint reached (len - 1: on the floor)
         self.lost = False
         self.survey_used = 0.0
         self.transit = False
@@ -609,11 +616,30 @@ class Sortie:
         else:
             self.neutron_ok = False
 
+    def _on_floor(self):
+        return self.corridor_k >= len(self.c.corridor) - 1
+
+    def _return_to_corridor(self):
+        """The return's waypoints up to the corridor: from the floor, the route
+        to the floor entry; still on the descent, none (it turns round where it is)."""
+        return self.c.route((self.ex, self.ey), self.c.entry) if self._on_floor() else []
+
+    def _corridor_home(self):
+        """The corridor's waypoints back to the dock, from the last one reached."""
+        k = self.corridor_k
+        return self.c.corridor[k - 1::-1] if self._on_floor() else self.c.corridor[k::-1]
+
     def _return_dist(self):
-        d = self.c.drive_dist(self.ex, self.ey)
+        """Driving distance home: to the floor entry and up the corridor, or,
+        still on the descent, back along the corridor from where it is."""
+        c = self.c
+        if not self._on_floor():
+            pts = [(self.ex, self.ey)] + [tuple(p) for p in self._corridor_home()]
+            return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        d = c.drive_dist(self.ex, self.ey)
         if not math.isfinite(d):
-            d = math.hypot(self.ex - self.c.entry[0], self.ey - self.c.entry[1])
-        return d + self.c.corridor_len
+            d = math.hypot(self.ex - c.entry[0], self.ey - c.entry[1])
+        return d + c.corridor_len
 
     def _return_energy(self):
         d = self._return_dist()
@@ -895,9 +921,10 @@ class Sortie:
         self.t_launch = self.t
         self.row(ACT["descent"])
         self.event("launch", energy_kwh=rnd(self.energy, 4))
-        for wx, wy in c.corridor[1:]:
+        for k, (wx, wy) in enumerate(c.corridor[1:], 1):
             if not self.drive_to(wx, wy, ACT["descent"]):
                 break
+            self.corridor_k = k
         items = [("search", f) for f in searches] + [("drill", f) for f in drills]
         # Visit work items nearest-first, then the lanes reserved at launch.
         while items and not self.returning and not self.lost:
@@ -939,10 +966,10 @@ class Sortie:
         self.survey_back = math.hypot(self.ex - ex, self.ey - ey)
         if not self.lost:
             self.returning = True
-            for wx, wy in c.route((self.ex, self.ey), c.entry):
+            for wx, wy in self._return_to_corridor():
                 if not self.drive_to(wx, wy, ACT["return"]):
                     break
-        for wx, wy in c.corridor[::-1][1:]:
+        for wx, wy in self._corridor_home():
             if self.lost:
                 break
             self.drive_to(wx, wy, ACT["return"])

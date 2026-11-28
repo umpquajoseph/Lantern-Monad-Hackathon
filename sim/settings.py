@@ -265,6 +265,24 @@ class Settings:
     cam_sighting_min_points: int = S(12, ASSUMED + "; unmatched rim points needed to fit a sighting circle, counted after thinning to 0.25 m cells")
     cam_sighting_fit_rms_m: float = S(0.5, ASSUMED + "; largest circle-fit residual (RMS) a sighting may have")
     cam_turn_rate_deg_s: float = S(5.0, ASSUMED + "; turn-in-place rate, for time and energy")
+    # How a Scout steers (sim/rover.py Rover.set_steering). Its wheels are
+    # VIPER's drive-and-steer modules: team brief p.6 "each its own drive and
+    # steer module", p.7 "(VIPER, Apollo rover)". min_turn_radius_m() and
+    # can_turn_in_place() follow from the next three.
+    steer_max_deg: float = S(50.0, "VIPER mobility, Bluethmann LSIC 2024 p.4: 'Steering: explicit with "
+                                   "+/-50 deg range'")
+    wheelbase_m: float = S(1.3, ASSUMED + "; front to rear wheel centres, as the rover model in sim/scene.py "
+                                          "draws it. No source gives the Scout's")
+    track_m: float = S(1.44, ASSUMED + "; left to right wheel centres, as the rover model in sim/scene.py draws "
+                                       "it. Team brief p.6 gives only the Scout's overall width, '~1.55 m wide'")
+    steer_aim_m: float = S(6.0, ASSUMED + "; the Scout steers for the point this far along its local plan, "
+                                          "so the planner's 45 deg grid corners are cut, not driven")
+    steer_search_deg: float = S(2.5, ASSUMED + "; headings tried inside one step's arc limit, this far apart "
+                                               "(search resolution only)")
+    point_turn_scan_deg: float = S(5.0, ASSUMED + "; headings tried for a turn in place, this far apart "
+                                                  "(search resolution only)")
+    point_turn_blind_deg: float = S(30.0, ASSUMED + "; the turn in place when no heading is clear, so the "
+                                                    "camera and lidar look at new ground")
     cam_ground_margin_m: float = S(250.0, ASSUMED + "; fine ground built this far beyond the dock, corridor "
                                                     "and every lane the run could reserve")
     # The run ground (sim/site_ground.py), docs/terrain/position.md. Rocks are
@@ -444,6 +462,17 @@ class Settings:
 
     def with_(self, **kw) -> "Settings":
         return replace(self, **kw)
+
+    def min_turn_radius_m(self) -> float:
+        """Smallest arc radius at the body centre, all four wheels steered
+        (front and rear opposite, so the turn centre lies abreast of the body
+        centre) with the inner wheels at steer_max_deg."""
+        return 0.5 * self.wheelbase_m / math.tan(math.radians(self.steer_max_deg)) + 0.5 * self.track_m
+
+    def can_turn_in_place(self) -> bool:
+        """A turn about the body centre sets each wheel at atan(wheelbase / track)
+        from straight ahead; the steering range must reach it."""
+        return math.degrees(math.atan2(self.wheelbase_m, self.track_m)) <= self.steer_max_deg
 
     @property
     def rim_arc_share_measured(self) -> float:

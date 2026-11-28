@@ -170,8 +170,8 @@ def hand_checks(s: Settings, seed: int, out_root, batch_id) -> tuple[str, dict]:
               f"- Checks: a Scout stops to check only where its own map shows {s1.fix_min_craters}+ craters within "
               f"{s1.fix_range_m:g} m, so a due check waits for such a spot. Mean distance between fixes "
               f"{km * 1000 / max(fixes, 1e-9):.1f} m against the {sp:.1f} m schedule.",
-              f"- Load: draws are scaled so the {dist / 1000:g} km baseline with {s1.drill_sites_max} drills of "
-              f"{s1.drill_h:g} h averages {s1.avg_load_w:g} W (energy scale {c.energy['scale']:.3f}). "
+              f"- Load: draws are scaled so the brief's {c.energy['baseline_km']:g} km baseline sortie (Settings "
+              f"defaults) averages {s1.avg_load_w:g} W (energy scale {c.energy['scale']:.3f}). "
               f"This run drilled {n_drill} times; one Scout cannot confirm a find, so it never drills.", ""]
     return "\n".join(lines), {"one_scout_run": c.run_id, "one_scout_wall_s": c.wall_s}
 

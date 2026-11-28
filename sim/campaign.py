@@ -1183,8 +1183,10 @@ class Campaign:
         return i, j
 
     def drive_dist(self, x, y) -> float:
-        """Driving distance from the floor entry under the slope limit (inf if none)."""
-        return float(self.entry_dist[self._cell(x, y)])
+        """Driving distance from the floor entry under the slope limit (inf if
+        none), from the nearest cell on the entry tree (_tree_cell: a point
+        inside a mapped crater's keep-out is reached from beside it)."""
+        return float(self.entry_dist[self._tree_cell((x, y))])
 
     def straight_ok(self, a, b) -> bool:
         """The line a-b stays under the slope limit and out of mapped craters

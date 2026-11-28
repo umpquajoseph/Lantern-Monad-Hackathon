@@ -4,12 +4,36 @@ Working notes for the team, not proposal text. Each finding names the runs
 it comes from. Runs launched by `sim/live_runs.py` carry
 `paper_statistics: false`: quote them as examples, not statistics.
 
+Each finding carries a status against the code as it stands:
+
+- **stands**: no later change touches it.
+- **superseded**: a later change makes it wrong as written; the reason
+  says what replaces it.
+- **to re-measure**: the claim may hold, but its numbers came from code
+  that has since changed.
+
+The changes named in the reasons:
+
+- the turning fix: Scout steering from VIPER's wheel steering, and the
+  straightened route.
+- the filter step fix: the 2% particle noise applied per 10 m step, as
+  in A24 sec. III-E, not per 2 m step; the spread was about 2.2x too small.
+- the stored bound: the position bound a Scout logs is the draft's
+  e(d) = e_fix + 0.02 d (draft 4.2), not the filter's own bound.
+- the per-site e_fix: fix spacing from each site's own measured e_fix.
+- the detector calibration, in progress: how often a photo sees a rim.
+- the search verdict: a second Scout's search is never refused for a
+  large combined bound (draft 4.4); a bound over 6 m is flagged.
+
 ## Camera runs
 
 1. **ShadowNav comparison.** On the approved terrain, Lantern ends its three
    ShadowNav-style traverses 3.9-6.3 m off, against C23 Table 2's
    1.7-3.8 m (`python -m sim.calibrate`). ShadowNav's map is not public, so
    this is reported, not tuned away.
+   **Status: to re-measure.** The filter step fix widened the particle
+   spread, and the detector calibration will change how often a rim is
+   seen; both move the end error.
 2. **Fixes cost time.** At the draft's spacing (every 79 m at the 10 m
    limit, draft sec. 4.2) a preplanned fix costs a median 0.34 h: 6 min
    stopped plus a 99 m survey drive. Fixes fill the sortie, and the Scout
@@ -26,18 +50,30 @@ it comes from. Runs launched by `sim/live_runs.py` carry
 
    Straight through, on a route not built to pass landmarks, saw rims in 4%
    of exposures and did not hold position.
+   **Status: to re-measure.** The point about the draft's "88 x 5 min"
+   stands. The table predates the turning fix, which changes the survey
+   drive, and the per-site e_fix, which sets the spacing (169.5 m on
+   haynes, not 79 m).
 3. **Corroboration fails on the 6 m rule.** In `proof-2x2-fix` (2 Scouts x 2
    sorties, preplanned fixes) S1 logged a find with a 1.8 m bound (true
    error 2.4 m; 26.3 m without scheduled fixes). S2 searched it: unconfirmed,
    combined bound 7.83 m against the 6 m rule, over a real deposit. S2
    arrived about 10 m off: 24 of its 42 fixes saw no rim.
+   **Status: superseded.** The search verdict no longer refuses a large
+   combined bound: the same search would now judge the reading and carry a
+   flag. The 1.8 m bound was the filter's; the stored bound now replaces
+   it. S2's 24 missed rims belong to the detector calibration.
 4. **A fix inherits the map's error.** With repeated fixes on one crater the
    filter settled 4.8 m off with a 1.6 m bound: the map's own 3.5 m error on
    that landmark. C23 Alg. 1 treats the map as truth, so this is faithful.
+   **Status: stands.** The mechanism is C23's. The 4.8 m and 1.6 m came
+   before the filter step fix, so quote them as an example only.
 5. **Orbital planning misses some steep ground.** A Scout stepped onto
    19.4 deg ground that LOLA read as 4.0 deg, hidden from its lidar by
    shadow. The ground is built from LOLA, so the real Moon likely has more.
+   **Status: stands.** Terrain and lidar, untouched by the changes above.
 6. **The haynes return ramp is LOLA's own steepness**, not an artefact.
+   **Status: stands.** Terrain only.
 
 ## Draft corrections
 
@@ -45,15 +81,22 @@ it comes from. Runs launched by `sim/live_runs.py` carry
    the spectrometer footprint". The footprint is about 1 m and the best
    95th-percentile error after a fix is 2.8 m (draft Table 1), so this
    cannot hold as worded (draft item 14). The code uses 6 m, assumed.
+   **Status: superseded in part.** The sim's footprint is now 5 m
+   across (VIPER PIP Table 2-2, L2-SPL-5), not about 1 m. The point still
+   holds: the measured e_fix is 3.2-17.5 m by site (finding 13), so a
+   two-Scout combined bound is not well below 5 m. The 6 m (assumed) now
+   flags a search, never refuses it.
 8. Table 1, false-match row at a 10 m limit: 79.3 m from the unrounded
    8.41 m; the draft's 80 m comes from the rounded 8.4 m. The battery-limited
    load is 269.3 W (7.9 kWh x 0.75 / 22 h); the draft writes 270 W.
+   **Status: stands.** Arithmetic on the draft's own numbers.
 
 ## Sites
 
 9. **The descent is shorter than the brief's 1.5 km.** On haynes, s89_014e
    and s89_134e the shortest route under 15 deg from a sunlit dock to PSR
    floor is 0.86-1.10 km.
+   **Status: stands.** Site screening, no navigation.
 10. **A 22 h sortie reaches small PSRs, not the famous crater floors.**
     Screening every PSR from 87 to 90 S at 40 m (LOLA 5 m heights, Barker
     2021; PSR map, Barker 2023; sun visibility, Mazarico 2011) for a dock
@@ -72,3 +115,65 @@ it comes from. Runs launched by `sim/live_runs.py` carry
     floor (85.428 S 53.64 E) reaches 6.0 km2 of a 138 km2 floor PSR within
     3 km. The 85-87 S sun map is 120 m, so a small lit rise could be missed.
     Nothing here says these PSRs hold ice.
+    **Status: stands.** Site screening, no navigation.
+
+## New findings, provisional
+
+Provisional means measured before the detector calibration. All runs
+named here are `sim/live_runs.py` runs (`paper_statistics: false`), and all
+include the filter step fix and the stored bound.
+
+11. **A Scout recovers only from errors under about 5 m when its stops are
+    planned from belief.** The Scout plans each photo stop and points its
+    camera from where it believes it is. Once its error before a fix passes
+    about 5 m, the photos miss the landmark, no fix lands, and the error
+    grows until the next check misses too. Share of checks that saw no
+    rim, by the true error before the check (`fix-e95-cal`):
+
+    | error before the check | haynes | s89_134e |
+    |---|---|---|
+    | under 5 m | 15% | 12% |
+    | 5-10 m | 31% | 47% |
+    | 10 m or more | 75% | 75% |
+
+    A24 did not test this. Its simulated images are rendered along the true
+    path, with drift added only to the estimate (sec. III-E, eq. 3-4), so
+    the camera faces the landmark however wrong the estimate is. Its
+    simulated trajectories were 536-1,211 m with two or three landmarks
+    (sec. IV-A), and in the field the rig was pointed at large craters by
+    hand at each stop (sec. IV-B).
+12. **The dock's registration error sets a site's navigation.** The dock's
+    true offset from its mapped position, never seen by the Scouts, was
+    1.9 m on haynes, 5.1 m on s89_134e and 2.3 m on s89_014e
+    (`fix-e95-cal`). On s89_134e the Scouts start near the 5 m limit of
+    finding 11: their first fixes were 3.4-4.1 m off, and three of four
+    sorties ran up to 20-28 m. Under 5 m before a check, every site misses
+    about 12-17% of checks.
+13. **e_fix differs by site and by outcome.** 95th percentile of the true
+    error just after a fix, preplanned checks, 2 Scouts x 2 sorties at 56 m
+    spacing (`fix-e95-cal`):
+
+    | site | seed | e_fix | fixes | checks with no rim |
+    |---|---|---|---|---|
+    | haynes | 3 | 6.61 m | 131 | 18% |
+    | s89_134e | 6 | 17.47 m | 95 | 48% |
+    | s89_014e | 9 | 3.24 m | 153 | 19% |
+
+    By outcome, all three sites pooled: a good match 6.20 m (346 fixes), a
+    false match 20.38 m (33), any fix 10.47 m (379); checks with no fix end
+    23.03 m off (154). The pooled 10.47 m hides the spread, so the sim uses
+    each site's own value. On haynes at its own spacing of 169.5 m,
+    `nav-after-haynes` measured 4.54 m over 63 fixes.
+14. **The stored bound holds where the filter's bound did not.** Share of
+    a sortie's steps whose true error lies inside the logged bound:
+
+    | runs | stored bound e(d) | filter's bound |
+    |---|---|---|
+    | `proof-2x2-fix` (before; it logged the filter's bound) | - | 28-56% |
+    | `nav-after-haynes`, 3 sorties | 84-100% | 68-92% |
+    | `fix-e95-cal`, 12 sorties | 57-100% | 12-93% |
+
+    The filter step fix alone raised the filter's own coverage from 49% to
+    93% in a check of the filter by itself (94% with real 10 m steps; no
+    campaign run). The stored bound's low sorties are on s89_134e, where
+    finding 11's runaway error outgrows e(d).

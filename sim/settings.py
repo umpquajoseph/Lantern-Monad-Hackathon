@@ -429,10 +429,11 @@ class Settings:
                               "'false_match' (C23 Table 2 trajectory 1 through fix_z95: 79 m at 10 m), 'best' "
                               "(C23 trajectories 2 and 3: 358 m), 'a24_growth' (spacing = "
                               "a24_growth_m / drift_frac: 250 m)")
-    fix_e95_own_m: float = S(8.88, "PROVISIONAL, to be replaced by calibration (python -m sim.fix_e95): 95th pct "
-                                   "of true_err_m over the 153 preplanned check events with fixed true in the "
-                                   "camera runs check-2026-11-28, nav-pre-s3a and proof-2x2-fix, all made with "
-                                   "the filter before pf_step_ref_m")
+    fix_e95_own_m: float = S(10.47, "Calibration batch fix-e95-cal (python -m sim.fix_e95 "
+                                    "data/campaigns/fix-e95-cal): 95th pct of true_err_m over the 379 "
+                                    "preplanned check events with fixed true, false matches included, 2 Scouts "
+                                    "x 2 sorties at the three live_runs sites, run at 56 m spacing. At or above "
+                                    "drill_limit_m: no spacing keeps the limit (spacing_status)")
     a24_growth_m: float = S(5.0, "A24 sec. V-C: error growth between landmarks 'no more than 5 m-6 m'; the low "
                                  "end. Used by fixed_row 'a24_growth' only")
     check_min_spacing_m: float = S(20.0, ASSUMED + "; floor on fix spacing when the limit is not "

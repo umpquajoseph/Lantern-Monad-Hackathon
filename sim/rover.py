@@ -597,7 +597,7 @@ class Rover:
         tgt = self._waypoint_target()
         x, y = self.true[0], self.true[1]
         local = self.slope.plan((x, y), tgt, max_expand=LOCAL_PLAN_MAX_CELLS, blocked=self.haz_2m, cost=self.cost_2m)
-        self.local_plan = [(x, y)] + list(local) if local else [(x, y), tgt]   # true frame, for drawing
+        self.local_plan = self._shortcut([(x, y)] + list(local) if local else [(x, y), tgt])   # true frame
         aim = self._aim_along(self.local_plan, self.aim_m)
         d = min(STEP_M, math.hypot(self.goal[0] - est[0], self.goal[1] - est[1]))
         if d < 1e-6:
@@ -857,6 +857,41 @@ class Rover:
             self.pingpong_blocks += 1
             self._check_due = True    # rocking: is every way out closed? (next step)
             self._moves = []
+
+    def _shortcut(self, pts):
+        """The local plan with its grid corners cut: from each kept point, the
+        farthest later point a straight line reaches through open 2 m cells
+        only (open to all eight planning moves, SlopeMap._base_ok; not a
+        hazard cell; no crater cost). A grid plan takes only 0, 45 and 90 deg
+        legs, and toward a goal between them many cell sequences cost the
+        same; A* picks among them afresh from each cell the rover enters, so
+        an unsmoothed plan shifts sideways by a cell from step to step and the
+        heading follows it. Where a line is not clear the grid plan is kept."""
+        if len(pts) < 3:
+            return pts
+        sm = self.slope
+        if getattr(sm, "_ok_all", None) is None:
+            sm._ok_all = sm._base_ok().all(axis=0)
+        free = sm._ok_all & ~self.haz_2m & (self.cost_2m <= 0)
+        ny, nx = free.shape
+
+        def clear(a, b):
+            n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / (0.25 * sm.b))))
+            f = np.arange(n + 1) / n
+            j = np.floor((a[0] + f * (b[0] - a[0]) - sm.x0) / sm.b).astype(int)
+            i = np.floor((a[1] + f * (b[1] - a[1]) - sm.y0) / sm.b).astype(int)
+            if i.min() < 0 or j.min() < 0 or i.max() >= ny or j.max() >= nx:
+                return False
+            return bool(free[i, j].all())
+
+        out, k = [pts[0]], 0
+        while k < len(pts) - 1:
+            m = len(pts) - 1
+            while m > k + 1 and not clear(pts[k], pts[m]):
+                m -= 1
+            out.append(pts[m])
+            k = m
+        return out
 
     @staticmethod
     def _aim_along(pts, dist_m):

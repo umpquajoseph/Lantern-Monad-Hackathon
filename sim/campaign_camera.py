@@ -402,7 +402,7 @@ class CameraSortie(Sortie):
                       "steep_flagged_by": {}}
         self._orb_sum = 0.0
         self.goal_xy = (float(wx), float(wy))
-        self.st = {k: [] for k in ("step", "particles", "rims", "rim_map", "rim_map_m", "rim_true", "rim_wrong", "lidar",
+        self.st = {k: [] for k in ("step", "bound_stored", "particles", "rims", "rim_map", "rim_map_m", "rim_true", "rim_wrong", "lidar",
                                    "haz", "haz_kind", "plan", "map_ij", "map_v", "steep", "steep_why")}
         self.st_o = {k: [0] for k in ("rim", "haz", "plan", "map")}
         self.pass_ = None
@@ -446,7 +446,13 @@ class CameraSortie(Sortie):
     # ------------------------------------------------------------ state
     @property
     def bound(self):
+        """The filter's own 95th-pct spread. Drives the Scout's own decisions
+        (homing); readings, finds and searches store bound_stored (draft 4.4)."""
         return K95_2D * float(self.rover.sigma)
+
+    @property
+    def bound_filter(self):
+        return self.bound
 
     def _sync(self):
         r = self.rover
@@ -678,6 +684,7 @@ class CameraSortie(Sortie):
         # Whether an update was a false match it cannot know.
         self.d_chk = 0.0
         if fixed:
+            self.b_fix = self.s.fix_e95_own_m   # draft 4.2 e_fix: the Scouts' own 95th pct after a fix
             self.d_fix = 0.0
             self.t_fix = self.t
             self.n_fixes += 1
@@ -1257,6 +1264,7 @@ class CameraSortie(Sortie):
         part = np.column_stack([nav.p[:, 0] - self.ex, nav.p[:, 1] - self.ey, w]).astype(np.float16)
         self.st["step"].append([self.t, pose[0], pose[1], pose[2], self.ex, self.ey, est_h, self.bound,
                                 self.energy, self.act, self.goal_xy[0], self.goal_xy[1]])
+        self.st["bound_stored"].append(self.bound_stored)
         self.st["particles"].append(part)
         self.st["rims"].append(np.asarray(rims, np.float16).reshape(-1, 2))
         self.st["rim_map"].append(rig.map_index(mrow))
@@ -1349,6 +1357,7 @@ class CameraSortie(Sortie):
         cause = self._wrong_cause(p["wrong"]) if wrong else None
         self.n_checks += 1
         if fixed:
+            self.b_fix, self.d_fix = self.s.fix_e95_own_m, 0.0   # draft 4.2 e(d) restarts at e_fix
             self.n_fixes += 1
             self.n_wrong += int(wrong)
         self.event("check", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
@@ -1399,6 +1408,7 @@ class CameraSortie(Sortie):
             return np.concatenate(st[key]).astype(dtype) if st[key] else np.zeros((0,) + cols, dtype)
         return {
             f"{sid}.step": np.asarray(st["step"], np.float32).reshape(-1, 12),
+            f"{sid}.bound_stored": np.asarray(st["bound_stored"], np.float32),
             f"{sid}.particles": np.stack(st["particles"]).astype(np.float16),
             f"{sid}.rim_o": np.asarray(o["rim"], np.int32),
             f"{sid}.rims": cat("rims", np.float16, (2,)),

@@ -362,7 +362,10 @@ class Settings:
                                     "particle's odometer scale error")
     pf_step_noise_frac: float = S(0.02, "A24 sec. III-E1 eqs. (3)-(6): additive noise w_k, zero mean, "
                                         "'standard deviation based on p', p = 2% (A24 Table 2 '2% added error'). "
-                                        "Per axis, in x and y, times the step length")
+                                        "Per axis, in x and y, of a pf_step_ref_m step")
+    pf_step_ref_m: float = S(10.0, "A24 sec. V-C1 'stops every 10 m' and sec. V-D Endurance-A 'every 10 m': "
+                                   "the translation between captures that w_k is applied once per. A sim step "
+                                   "of d m gets sd pf_step_noise_frac * sqrt(10 d), A24's variance per metre")
     pf_heading_walk_rad: float = S(0.0, "A24 sec. III-A: heading from the star tracker, the filter "
                                         "estimates '2D position' only; so no heading spread")
     pf_scale_walk: float = S(0.0, "A24 sec. III-E1 eqs. (3)-(6): particles move by the odometry plus zero-mean "
@@ -394,8 +397,19 @@ class Settings:
                               "C23 Table 2 Uncertainty column, trajectories 2 and 3 (mean, s.d.) m")
     fix_sigma_wrong_match: tuple = S((1.84, 1.12), "C23 Table 2 Uncertainty column, trajectory 1 (mean, s.d.) m")
     fix_z95: float = S(1.645, "draft 4.2 '95th percentile ... mean plus 1.645 standard deviations'")
-    fixed_row: str = S("false_match", "draft 4.2 / Table 1: 'fixed' policy spacing from the false-match row "
-                                      "(80 m at 10 m) or 'best' (358 m)")
+    # 'fixed' policy spacing, by draft 4.2's rule e(d) = e_fix + drift_frac * d
+    # against drill_limit_m: (drill_limit_m - e_fix) / drift_frac.
+    fixed_row: str = S("own", "Which e_fix the 'fixed' spacing uses. 'own' (default): fix_e95_own_m, the "
+                              "Scouts' own 95th-pct true error just after a fix. Labelled cases: "
+                              "'false_match' (C23 Table 2 trajectory 1 through fix_z95: 79 m at 10 m), 'best' "
+                              "(C23 trajectories 2 and 3: 358 m), 'a24_growth' (spacing = "
+                              "a24_growth_m / drift_frac: 250 m)")
+    fix_e95_own_m: float = S(8.88, "PROVISIONAL, to be replaced by calibration (python -m sim.fix_e95): 95th pct "
+                                   "of true_err_m over the 153 preplanned check events with fixed true in the "
+                                   "camera runs check-2026-11-28, nav-pre-s3a and proof-2x2-fix, all made with "
+                                   "the filter before pf_step_ref_m")
+    a24_growth_m: float = S(5.0, "A24 sec. V-C: error growth between landmarks 'no more than 5 m-6 m'; the low "
+                                 "end. Used by fixed_row 'a24_growth' only")
     check_min_spacing_m: float = S(20.0, ASSUMED + "; floor on fix spacing when the limit is not "
                                                    "achievable (Table 1 'not achievable' cells)")
     bound_model: str = S("mixture", ASSUMED + "; what a Scout believes its 95th-pct error is just after a fix: "

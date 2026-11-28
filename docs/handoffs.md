@@ -15,6 +15,12 @@ file in the same commit.
 - `sigma`: the filter's 1-sigma radial spread in metres,
   `sqrt(trace(cov) / 2)` of the particle cloud. `bound95` is `K95_2D * sigma`
   (sim/nav.py `belief`): the bound the Scout believes, not its true error.
+  In camera runs it is `bound95` on steps, checks, sightings and losses.
+- Stored bound: readings, finds and searches store the draft's
+  e(d) = e_fix + `drift_frac` * d (draft 4.2, 4.4; `Sortie.bound_stored`),
+  d metres since the last fix, e_fix `dock_reg_bound95_m` at launch and
+  `fix_e95_own_m` after a fix. Their `bound95` is this; camera runs add the
+  filter's own as `pf_bound95` (null in fast runs).
 
 ## Terrain (`sim/terrain.py`)
 
@@ -170,8 +176,8 @@ Events:
 | `launch`, `dock_arrive` | `energy_kwh` |
 | `check` | one position fix: `est`, `bound95`, `wrong_match`, `wrong_match_cause` (`base` / `missing` / `misplaced:<id>`), `craters_in_view`, `matched`, `fixed`, `reason`, `mode`, `d_since_fix_m`, `due_m`, `points`, `wrong_points`; truth `true_err_before_m`, `true_err_m`. Scheduled and preplanned fixes add `landmark` `[x, y, d]`, `landmark_row`, `stops`, `stops_planned`, `frames_used`, `stop_s`, `detour_m`, `fix_h`; preplanned adds `late`, `detour_planned_m`, `depart_at_m`, `due_at_m`. In `opportunistic` a check is one crater pass and adds `steps` |
 | `fix_unavailable` | a fix was due and no landmark was in reach: `est`, `bound95`, `reason` (`no_landmark`, `no_landmark_on_leg`), `reach_m`, `d_since_fix_m`, truth `true_err_m` |
-| `reading` | only above `find_threshold_wt`: `reading_wt`, `est`, `bound95`, `anchor` |
-| `find` | `find_id`, `est`, `bound95`, `reading_wt`, `anchor` |
+| `reading` | only above `find_threshold_wt`: `reading_wt`, `est`, `bound95` (stored bound), `pf_bound95`, `anchor` |
+| `find` | `find_id`, `est`, `bound95` (stored bound), `pf_bound95`, `reading_wt`, `anchor` |
 | `search_start`, `search_end` | `find_id`, `radius_m`; end adds `result` (`confirmed` / `unconfirmed`), `reason` (`match` / `no_readings` / `no_match` / `bound_too_large`), `truth_has_deposit`, `false_confirmed`, `missed` |
 | `search_abandoned` | `find_id`, `reason` (`unreached` / `energy` / `time` / `fault` / `lost`), `dist_m`, `radius_m`, `points_done`, `points_planned`, `partial`, `combined_bound95`. The find stays `find`. Old records call the unreached case `search_unreached` |
 | `drill` | `find_id`, `est`, `true_err_m`; truth `miss_m`, `hit` |
@@ -206,7 +212,8 @@ offset array `o` of length K+1 (step k owns rows `o[k]:o[k+1]`).
 
 | key | dtype, shape | meaning |
 |---|---|---|
-| `<sid>.step` | float32 (K, 12) | `t, true_x, true_y, true_heading, est_x, est_y, est_heading, bound95, energy_kwh, activity, goal_x, goal_y` (goal in map frame) |
+| `<sid>.step` | float32 (K, 12) | `t, true_x, true_y, true_heading, est_x, est_y, est_heading, bound95, energy_kwh, activity, goal_x, goal_y` (goal in map frame; `bound95` the filter's) |
+| `<sid>.bound_stored` | float32 (K) | the stored bound e(d) at each step. Absent in older runs |
 | `<sid>.particles` | float16 (K, 100, 3) | `dx, dy` from `est`, and weight |
 | `<sid>.rim_o`, `<sid>.rims` | int32 (K+1), float16 (R, 2) | rim points `[x_forward, y_left]`, rover frame |
 | `<sid>.rim_map`, `<sid>.rim_map_m` | int32 (R), float16 (R) | paired map crater (row of `map_craters`) and distance to its edge |
@@ -248,7 +255,7 @@ World side, truth, for scoring only: `crater_view`, `wrong_match_cause`,
 `make_sighting`, `deposit_at`, `score_search`, `score_added`.
 
 A find is `{"find_id", "scout", "sortie_id", "est": [x, y], "bound95",
-"reading_wt", "anchor", "status"}`, `status` one of `find`, `confirmed`,
+"pf_bound95", "reading_wt", "anchor", "status"}` (`bound95` the stored bound), `status` one of `find`, `confirmed`,
 `unconfirmed`, `drilled`.
 
 ### Mission Control (`web/`)

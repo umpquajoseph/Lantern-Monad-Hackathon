@@ -357,12 +357,29 @@ def e95_mix(p: float, s: Settings) -> float:
 
 
 def fixed_spacing(s: Settings) -> float:
-    """'fixed' policy: one spacing for the whole campaign, by draft 4.2's rule
-    e(d) = e_fix + drift_frac * d against drill_limit_m. Settings.fixed_row
-    picks e_fix (or, for 'a24_growth', the growth allowed between fixes)."""
+    """'fixed' policy: one spacing for the whole campaign (spacing_status)."""
+    return spacing_status(s)["spacing_m"]
+
+
+def spacing_status(s: Settings) -> dict:
+    """The 'fixed' spacing, by draft 4.2's rule e(d) = e_fix + drift_frac * d
+    against drill_limit_m, and how it was reached. Settings.fixed_row picks
+    e_fix (or, for 'a24_growth', the growth allowed between fixes). Below
+    check_min_spacing_m the spacing is that floor (spacing_floored); when
+    e_fix is at or above drill_limit_m no spacing keeps the limit
+    (no_achievable_spacing) and the run goes on at the floor."""
     if s.fixed_row == "a24_growth":
-        sp = s.a24_growth_m / s.drift_frac
-        return sp if sp > s.check_min_spacing_m else s.check_min_spacing_m
+        sp, e95 = s.a24_growth_m / s.drift_frac, None
+    else:
+        e95 = _fixed_e_fix(s)
+        sp = (s.drill_limit_m - e95) / s.drift_frac
+    floored = not sp > s.check_min_spacing_m
+    return {"fixed_row": s.fixed_row, "e_fix_m": rnd(e95, 3), "rule_spacing_m": rnd(sp, 2),
+            "spacing_m": s.check_min_spacing_m if floored else sp, "spacing_floored": bool(floored),
+            "no_achievable_spacing": bool(e95 is not None and e95 >= s.drill_limit_m)}
+
+
+def _fixed_e_fix(s: Settings) -> float:
     if s.fixed_row == "own":
         e95 = s.fix_e95_own_m
     elif s.fixed_row == "best":
@@ -371,8 +388,7 @@ def fixed_spacing(s: Settings) -> float:
         e95 = e95_rows([s.fix_err_wrong_match], s.fix_z95)[0]
     else:
         raise ValueError(f"fixed_row {s.fixed_row!r}: one of own, false_match, best, a24_growth")
-    sp = (s.drill_limit_m - e95) / s.drift_frac
-    return sp if sp > s.check_min_spacing_m else s.check_min_spacing_m
+    return e95
 
 
 def energy_model(s: Settings) -> dict:
@@ -1571,6 +1587,7 @@ class Campaign:
             "run_id": self.run_id, "seed": self.seed,
             "made_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "nav": s.nav,
+            **({"fix_spacing": spacing_status(s)} if s.check_policy == "fixed" else {}),
             **({"pipeline": self.rig.pipeline, "ground": self.rig.ground,
                 "timing": {"wall_s": rnd(getattr(self, "wall_s", 0.0), 1), "setup_s": rnd(self.rig.t_setup, 1),
                            "scout_steps": self.rig.steps, "s_per_step": self.rig.s_per_step(),

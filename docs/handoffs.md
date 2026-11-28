@@ -109,6 +109,8 @@ One folder per run, `data/campaigns/<batch_id>/<run_id>/` (git-ignored).
   "format": "campaign-record/1",
   "run_id": "w00042-6e3f2e33", "seed": 42, "made_at": "2026-11-16T15:00:00-08:00",
   "nav": "camera",
+  "fix_spacing": {"fixed_row": "own", "e_fix_m": 8.88, "rule_spacing_m": 56.0, "spacing_m": 56.0,
+                  "spacing_floored": false, "no_achievable_spacing": false},
   "settings": {"n_scouts": 3, "...": "every Settings field"},
   "world": {"crater_n_ge10_per_km2": 640.0, "drift_frac": 0.021,
             "dock_reg_err": [1.2, -0.4], "...": "every WorldRanges draw"},
@@ -135,6 +137,15 @@ One folder per run, `data/campaigns/<batch_id>/<run_id>/` (git-ignored).
   "summary": {"...": "the summary row, for this run"}
 }
 ```
+
+`fix_spacing` (only when `check_policy` is `fixed`; `sim/campaign.py`
+`spacing_status`): the draft 4.2 spacing (`drill_limit_m` - `e_fix_m`) /
+`drift_frac` as `rule_spacing_m`, and `spacing_m` the one used.
+`spacing_floored`: the rule gave `check_min_spacing_m` or less, so the run
+used that floor. `no_achievable_spacing`: `e_fix_m` is at or above
+`drill_limit_m`, so no spacing keeps the limit; the run still goes on at the
+floor. `e_fix_m` is null for `fixed_row` `a24_growth`. `sim.live_runs`
+prints the same line in `launch.log`.
 
 Also top level: `world_ranges`, `corridor` (descent waypoints, map frame),
 `energy`, `standins`, `finds` (each find as the dock holds it at the end,

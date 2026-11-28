@@ -322,7 +322,9 @@ class SlopeMap:
         """A* over the 2 m grid, 8-connected, through cells under the slope limit.
 
         Returns world (x, y) waypoints from start to goal, [goal] if no path
-        exists, or None if max_expand cells were searched without reaching it. The rover follows them by its estimate, so drift still
+        exists, or None if max_expand cells were searched without reaching it.
+        The global route (no max_expand) is straightened (straighten) and
+        resampled every 4 m; a local plan is every other cell. The rover follows them by its estimate, so drift still
         moves its real path off the planned one.
         cost: optional extra cost per 2 m cell (0 = plain ground), paid on
         entering it; the straight-line heuristic stays admissible.
@@ -410,7 +412,57 @@ class SlopeMap:
         path.reverse()
         path = [divmod(v, nx) for v in path]
         pts = [(self.x0 + (j + 0.5) * self.b, self.y0 + (i + 0.5) * self.b) for i, j in path[1:-1]]
+        if max_expand is None and len(pts) >= 2:
+            # The global route: grid corners cut, then waypoints every 2 cells (4 m).
+            free = base8.all(axis=0)
+            free[s[0], s[1]] = free[g[0], g[1]] = True
+            line = self.straighten([tuple(start_xy)] + pts + [tuple(goal_xy)], free)
+            return self.resample(line, 2 * self.b)
         return pts[::2] + [tuple(goal_xy)]  # every other cell: waypoints 4 m apart
+
+    def clear(self, a, b, free):
+        """True when the straight line a-b crosses only cells of `free`
+        (2 m grid, sampled every quarter cell)."""
+        ny, nx = free.shape
+        n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / (0.25 * self.b))))
+        f = np.arange(n + 1) / n
+        j = np.floor((a[0] + f * (b[0] - a[0]) - self.x0) / self.b).astype(int)
+        i = np.floor((a[1] + f * (b[1] - a[1]) - self.y0) / self.b).astype(int)
+        if i.min() < 0 or j.min() < 0 or i.max() >= ny or j.max() >= nx:
+            return False
+        return bool(free[i, j].all())
+
+    def straighten(self, pts, free):
+        """A grid route with its corners cut. From each kept point the line
+        is extended along the route while it crosses only `free` cells; the
+        last point it reached is kept and the next line starts there. A grid
+        route takes only 0, 45 and 90 deg legs, so toward a goal between them
+        it staircases; the cut route keeps its ends and only crosses cells
+        open to every planning move."""
+        out, k = [pts[0]], 0
+        while k < len(pts) - 1:
+            m = k + 1
+            while m + 1 < len(pts) and self.clear(pts[k], pts[m + 1], free):
+                m += 1
+            out.append(pts[m])
+            k = m
+        return out
+
+    @staticmethod
+    def resample(line, step_m):
+        """Waypoints along the polyline `line` after its first point, ending
+        at its last: each straight piece split evenly into parts about
+        step_m long, so every leg between waypoints lies on the line; at
+        least two waypoints."""
+        out = []
+        for k in range(len(line) - 1):
+            a, b = line[k], line[k + 1]
+            m = max(1, int(round(math.dist(a, b) / step_m)))
+            if len(line) == 2:
+                m = max(m, 2)
+            out += [(a[0] + q / m * (b[0] - a[0]), a[1] + q / m * (b[1] - a[1])) for q in range(1, m)]
+            out.append(tuple(b))
+        return out
 
 
 class Rover:
@@ -874,21 +926,11 @@ class Rover:
         if getattr(sm, "_ok_all", None) is None:
             sm._ok_all = sm._base_ok().all(axis=0)
         free = sm._ok_all & ~self.haz_2m & (self.cost_2m <= 0)
-        ny, nx = free.shape
-
-        def clear(a, b):
-            n = max(1, int(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / (0.25 * sm.b))))
-            f = np.arange(n + 1) / n
-            j = np.floor((a[0] + f * (b[0] - a[0]) - sm.x0) / sm.b).astype(int)
-            i = np.floor((a[1] + f * (b[1] - a[1]) - sm.y0) / sm.b).astype(int)
-            if i.min() < 0 or j.min() < 0 or i.max() >= ny or j.max() >= nx:
-                return False
-            return bool(free[i, j].all())
 
         out, k = [pts[0]], 0
         while k < len(pts) - 1:
             m = len(pts) - 1
-            while m > k + 1 and not clear(pts[k], pts[m]):
+            while m > k + 1 and not sm.clear(pts[k], pts[m], free):
                 m -= 1
             out.append(pts[m])
             k = m

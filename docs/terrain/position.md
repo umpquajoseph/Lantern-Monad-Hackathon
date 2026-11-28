@@ -153,6 +153,6 @@ direct precedent.
 - No campaign was run with any recommended value.
 - Not read: Hiesinger 2012 and Cai and Fa 2020 (blocked by publisher bot
   checks), Boazman 2022, the VIPER Environmental Specification (not
-  public), and the full DLES paper. ShadowCam's 1.7 m pixel scale comes
-  from a search summary of its factsheet and is UNVERIFIED. No row's
+  public), and the full DLES paper. ShadowCam's 1.7 m pixel scale is
+  verified in its factsheet (docs/sources/ShadowCam-factsheet.pdf). No row's
   recommendation rests on any of these.

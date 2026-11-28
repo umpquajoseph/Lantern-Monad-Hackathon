@@ -26,7 +26,10 @@ plain dead reckoning and sigma grows with the 2% drift model.
 The filter's motion model is its own (sim/settings.py pf_*), from ShadowNav,
 not the truth's odometer (sim/rover.py, drift_frac and odom_*): each particle
 carries an odometer scale error (C23 sec. 6B, 2%) and every step adds 2D
-noise of 2% of the step per axis (A24 sec. III-E1, eqs. 3-6). PFNoise holds
+noise per axis (A24 sec. III-E1, eqs. 3-6). A24 applies w_k, sd 2% of the
+translation, once per 10 m step between image captures (sec. V-C1, V-D);
+the sim steps 2 m, so the noise is scaled to keep A24's variance per metre:
+sd = p * sqrt(step_ref_m * d) for a step of d metres. PFNoise holds
 it; sim/calibrate.py also runs the old model that copied the truth.
 """
 from __future__ import annotations
@@ -58,6 +61,7 @@ SIGMA0_M = _S.pf_sigma0_m
 Q_EPS = 1e-6
 
 STEP_NOISE_FRAC = _S.pf_step_noise_frac     # A24 eqs. 3-6: 2D noise per axis, fraction of the step
+STEP_REF_M = _S.pf_step_ref_m               # A24 sec. V-C1, V-D: the 10 m step that fraction applies to
 HEADING_WALK_RAD = _S.pf_heading_walk_rad    # A24 sec. III-A: position-only filter, heading known (0)
 SCALE_WALK = _S.pf_scale_walk                # assumed: per-step jitter of each particle's scale error
 CRATER_NEIGHBOURS = 6       # assumed: nearest mapped craters checked per rim point (enough within 15 m)
@@ -86,9 +90,13 @@ def rim_distance(px, py, cx, cy, r, hx=None, hy=None):
 @dataclass(frozen=True)
 class PFNoise:
     """The filter's motion model. Defaults: sim/settings.py pf_* (sourced there).
-    isotropic: step noise in x and y (A24 eq. 3) rather than along the track only."""
+    isotropic: step noise in x and y (A24 eq. 3) rather than along the track only.
+    step_ref_m: the step length step_noise_frac is a fraction of; the noise on a
+    step of d metres has sd step_noise_frac * sqrt(step_ref_m * d). None: sd
+    step_noise_frac * d on every step, whatever its length."""
     drift_sigma: float = ODOM_DRIFT
     step_noise_frac: float = STEP_NOISE_FRAC
+    step_ref_m: float | None = STEP_REF_M
     heading_walk_rad: float = HEADING_WALK_RAD
     scale_walk: float = SCALE_WALK
     sigma0_m: float = SIGMA0_M
@@ -100,7 +108,14 @@ class PFNoise:
 # track only. For sim/calibrate.py; never a default.
 PF_NOISE_COPIED_TRUTH = PFNoise(drift_sigma=_S.drift_frac, step_noise_frac=_S.odom_noise_frac,
                                 heading_walk_rad=_S.odom_heading_noise_rad, scale_walk=0.001,
-                                isotropic=False)
+                                isotropic=False, step_ref_m=None)
+
+
+def step_noise_sd(nz: PFNoise, d: float) -> float:
+    """1-sigma of the additive noise w_k on a step of d metres (A24 eq. 3)."""
+    if nz.step_ref_m is None:
+        return nz.step_noise_frac * d
+    return nz.step_noise_frac * math.sqrt(nz.step_ref_m * d)
 
 STANDIN = None  # this is the real step 3, not a stand-in
 
@@ -190,12 +205,12 @@ class ParticleNav:
         self.s = self.s + np.concatenate([w_s, -w_s])
         a = self.heading + self.th
         if nz.isotropic:
-            # A24 eq. 3: b_k+1 = b_k + s_k+1 + w_k, w_k ~ N(0, (p |s|)^2) in x and y.
+            # A24 eq. 3: b_k+1 = b_k + s_k+1 + w_k, w_k zero mean in x and y (step_noise_sd).
             d = sign * d_odom * (1.0 - self.s)
-            w = self.rng.normal(0.0, nz.step_noise_frac * d_odom, (h, 2))
+            w = self.rng.normal(0.0, step_noise_sd(nz, d_odom), (h, 2))
             self.p = self.p + np.column_stack([d * np.cos(a), d * np.sin(a)]) + np.concatenate([w, -w])
         else:
-            w_d = self.rng.normal(0.0, nz.step_noise_frac * d_odom, h)
+            w_d = self.rng.normal(0.0, step_noise_sd(nz, d_odom), h)
             d = sign * (d_odom * (1.0 - self.s) + np.concatenate([w_d, -w_d]))
             self.p = self.p + np.column_stack([d * np.cos(a), d * np.sin(a)])
 
@@ -216,7 +231,7 @@ class ParticleNav:
         self.s = self.s + np.concatenate([w_s, -w_s])
         a = math.atan2(dy, dx) + self.th
         d = d_odom * (1.0 - self.s)
-        w = self.rng.normal(0.0, nz.step_noise_frac * d_odom, (h, 2))
+        w = self.rng.normal(0.0, step_noise_sd(nz, d_odom), (h, 2))
         self.p = self.p + np.column_stack([d * np.cos(a), d * np.sin(a)]) + np.concatenate([w, -w])
 
     def q_score_log(self, rims):

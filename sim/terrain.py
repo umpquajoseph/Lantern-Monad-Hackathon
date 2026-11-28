@@ -91,7 +91,8 @@ class Params:
     # (_toterr.tif). toterr bounds what the 5 m map can get wrong, so it is an
     # upper scale for unresolved relief, not a measurement of it.
     rough_frac_of_toterr: float = 0.3
-    # ASSUMED. Spectral slope of the roughness, PSD ~ k^-beta (fractal surface).
+    # Spectral slope of the roughness, 2D PSD ~ k^-beta: beta 4 is a Hurst
+    # exponent H = 1 (beta = 2H + 2), Barker 2021 sec. 4 / Fig. 10 fit H ~ 1.
     rough_beta: float = 4.0
     # ASSUMED. toterr for the synthetic base, metres. Median of the chosen
     # Shoemaker window (measured: 0.234 m).
@@ -126,8 +127,9 @@ class Params:
     # ASSUMED. Rim crest height above the surrounding ground, as a fraction of
     # rim-to-floor depth. Table 1 depth is read as rim-to-floor.
     rim_frac: float = 0.2
-    # ASSUMED. Ejecta apron decays as (r/R)^-3 and is tapered to zero by
-    # this many radii.
+    # Ejecta apron decays as (r/R)^-3 and is tapered to zero by this many
+    # radii: Minton 2019 sec. 1.4.2, a continuous blanket within 2-3 radii,
+    # thickness as (r/R)^-3 (McGetchin 1973).
     ejecta_extent_r: float = 3.0
     # ASSUMED. Craters keep this margin from the map edge, metres.
     edge_margin_m: float = 0.0

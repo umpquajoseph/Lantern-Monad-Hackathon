@@ -357,13 +357,38 @@ def e95_mix(p: float, s: Settings) -> float:
 
 
 def fixed_spacing(s: Settings) -> float:
-    """'fixed' policy: one spacing for the whole campaign, from draft Table 1."""
-    if s.fixed_row == "best":
-        e95 = min(e95_rows(s.fix_err_good, s.fix_z95))
+    """'fixed' policy: one spacing for the whole campaign (spacing_status)."""
+    return spacing_status(s)["spacing_m"]
+
+
+def spacing_status(s: Settings) -> dict:
+    """The 'fixed' spacing, by draft 4.2's rule e(d) = e_fix + drift_frac * d
+    against drill_limit_m, and how it was reached. Settings.fixed_row picks
+    e_fix (or, for 'a24_growth', the growth allowed between fixes). Below
+    check_min_spacing_m the spacing is that floor (spacing_floored); when
+    e_fix is at or above drill_limit_m no spacing keeps the limit
+    (no_achievable_spacing) and the run goes on at the floor."""
+    if s.fixed_row == "a24_growth":
+        sp, e95 = s.a24_growth_m / s.drift_frac, None
     else:
+        e95 = _fixed_e_fix(s)
+        sp = (s.drill_limit_m - e95) / s.drift_frac
+    floored = not sp > s.check_min_spacing_m
+    return {"fixed_row": s.fixed_row, "e_fix_m": rnd(e95, 3), "rule_spacing_m": rnd(sp, 2),
+            "spacing_m": s.check_min_spacing_m if floored else sp, "spacing_floored": bool(floored),
+            "no_achievable_spacing": bool(e95 is not None and e95 >= s.drill_limit_m)}
+
+
+def _fixed_e_fix(s: Settings) -> float:
+    if s.fixed_row == "own":
+        e95 = s.fix_e95_own_m
+    elif s.fixed_row == "best":
+        e95 = min(e95_rows(s.fix_err_good, s.fix_z95))
+    elif s.fixed_row == "false_match":
         e95 = e95_rows([s.fix_err_wrong_match], s.fix_z95)[0]
-    sp = (s.drill_limit_m - e95) / s.drift_frac
-    return sp if sp > s.check_min_spacing_m else s.check_min_spacing_m
+    else:
+        raise ValueError(f"fixed_row {s.fixed_row!r}: one of own, false_match, best, a24_growth")
+    return e95
 
 
 def energy_model(s: Settings) -> dict:
@@ -393,7 +418,8 @@ def energy_model(s: Settings) -> dict:
 
 def concentration(x, y, ice, threshold) -> float:
     """Each deposit is peak * (threshold/peak)^(r^2/R^2),
-    equal to the threshold at its radius R. The same field crossing.deposit_at
+    equal to the threshold at its radius R. The shape is assumed
+    (Settings WorldRanges.deposit_radius_m). The same field crossing.deposit_at
     scores against."""
     c = 0.0
     for d in ice:
@@ -403,9 +429,8 @@ def concentration(x, y, ice, threshold) -> float:
 
 
 def footprint(s):
-    """The ice sensor footprint: the centre plus six points at half the footprint radius."""
-    r = s.footprint_radius_m / 2
-    return [(0.0, 0.0)] + [(r * math.cos(a), r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 6, endpoint=False)]
+    """The ice sensor footprint: equal-area points over its disc (crossing.footprint_points)."""
+    return X.footprint_points(s)
 
 
 # ===================================================================== sortie
@@ -487,6 +512,17 @@ class Sortie:
         if not s.star_tracker:
             b += 0.5 * s.heading_drift_rad_per_m * self.d_fix ** 2
         return b
+
+    @property
+    def bound_stored(self):
+        """The 95th-pct position bound stored with readings and finds and used for
+        search radii (draft 4.4): the draft's e(d) (draft 4.2)."""
+        return Sortie.bound.fget(self)
+
+    @property
+    def bound_filter(self):
+        """The particle filter's own 95th-pct spread, where there is a filter."""
+        return None
 
     def p_est(self):
         share = (sum(self.rims) / len(self.rims)) if self.rims else self.s.missing_share_prior
@@ -771,22 +807,24 @@ class Sortie:
         if wt < s.find_threshold_wt:
             return
         self.event("reading", reading_wt=rnd(wt, 3), est=[rnd(self.ex, 2), rnd(self.ey, 2)],
-                   bound95=rnd(self.bound, 2), anchor=self.anchor)
+                   bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound_filter, 2), anchor=self.anchor)
         near = self._nearest_find(self.ex, self.ey)
         if near is not None:
             if near in self.new_finds and wt > near["reading_wt"]:
-                near.update(est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
+                near.update(est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound_stored, 2),
                             reading_wt=rnd(wt, 3), anchor=self.anchor)
                 self.true_find_xy[near["find_id"]] = (self.tx, self.ty)
             return
         self.work_check("find")
         fid = self.c.next_find_id()
         f = {"find_id": fid, "scout": self.scout, "sortie_id": self.sid,
-             "est": [rnd(self.ex, 2), rnd(self.ey, 2)], "bound95": rnd(self.bound, 2),
+             "est": [rnd(self.ex, 2), rnd(self.ey, 2)], "bound95": rnd(self.bound_stored, 2),
+             "pf_bound95": rnd(self.bound_filter, 2),
              "reading_wt": rnd(wt, 3), "status": "find", "anchor": self.anchor}
         self.true_find_xy[fid] = (self.tx, self.ty)
         self.new_finds.append(f)
-        self.event("find", find_id=fid, est=f["est"], bound95=f["bound95"], reading_wt=f["reading_wt"],
+        self.event("find", find_id=fid, est=f["est"], bound95=f["bound95"], pf_bound95=f["pf_bound95"],
+                   reading_wt=f["reading_wt"],
                    anchor=self.anchor)
 
     def _nearest_find(self, x, y):
@@ -810,7 +848,7 @@ class Sortie:
         # estimate, outside the search circle is not at the find: log it and
         # leave the find open for another sortie.
         gap = math.hypot(f["est"][0] - self.ex, f["est"][1] - self.ey)
-        reach = X.search_area(f, self.bound, s)
+        reach = X.search_area(f, self.bound_stored, s)
         if gap > reach:
             self.event("search_abandoned", find_id=f["find_id"], reason="unreached", dist_m=rnd(gap, 2),
                        radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None)
@@ -819,11 +857,11 @@ class Sortie:
         if self.anchor == "dock":
             # crossing brief: a search is fix-anchored, never on the dock's error alone.
             self.work_check("search", force=True)
-        radius = X.search_area(f, self.bound, s)
+        radius = X.search_area(f, self.bound_stored, s)
         pts = X.search_points(f, radius, s)
-        comb = math.hypot(f["bound95"], self.bound)
+        comb = math.hypot(f["bound95"], self.bound_stored)
         self.event("search_start", find_id=f["find_id"], radius_m=rnd(radius, 2),
-                   find_bound95=f["bound95"], searcher_bound95=rnd(self.bound, 2), combined_bound95=rnd(comb, 2))
+                   find_bound95=f["bound95"], searcher_bound95=rnd(self.bound_stored, 2), combined_bound95=rnd(comb, 2))
         readings, true_xy = [], []
         for px, py in pts:
             stop = None
@@ -845,11 +883,12 @@ class Sortie:
                            partial=det["reason"], combined_bound95=rnd(comb, 2))
                 return False
             wt = self.read_here()
-            readings.append((self.ex, self.ey, self.bound, wt, self.anchor))
+            readings.append((self.ex, self.ey, self.bound_stored, wt, self.anchor))
             true_xy.append((self.tx, self.ty))
             if wt >= s.find_threshold_wt:
                 self.event("reading", reading_wt=rnd(wt, 3), est=[rnd(self.ex, 2), rnd(self.ey, 2)],
-                           bound95=rnd(self.bound, 2), anchor=self.anchor)
+                           bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound_filter, 2),
+                           anchor=self.anchor)
         det = X.judge_search_detail(f, readings, s)
         match_xy = true_xy[det["match"]] if det.get("match") is not None else None
         sc = X.score_search(self.true_find_xy[f["find_id"]], det["result"], self.w.ice, s, match_xy)
@@ -1575,6 +1614,7 @@ class Campaign:
             "run_id": self.run_id, "seed": self.seed,
             "made_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "nav": s.nav,
+            **({"fix_spacing": spacing_status(s)} if s.check_policy == "fixed" else {}),
             **({"pipeline": self.rig.pipeline, "ground": self.rig.ground,
                 "timing": {"wall_s": rnd(getattr(self, "wall_s", 0.0), 1), "setup_s": rnd(self.rig.t_setup, 1),
                            "scout_steps": self.rig.steps, "s_per_step": self.rig.s_per_step(),

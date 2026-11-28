@@ -13,8 +13,9 @@ crater interiors (ground below the local surface), rocks (ground above it)
 and slopes over the planner's limit. Craters count from the moment the lidar
 sees them, so the rover diverts as soon as one comes into view.
 
-Every number below is ASSUMED unless it names a source: no source in
-docs/sources/ specifies a lidar for this rover.
+Every number below is ASSUMED unless it names a source. The team brief
+(p.5, p.9) and the area 3 draft (sec. 4.6) give the Scout a lidar but no
+lidar's numbers: range, field of view, resolution and noise are assumed.
 """
 from __future__ import annotations
 
@@ -25,8 +26,9 @@ import numpy as np
 
 import cv2
 
-# --- mounting and scan pattern (ASSUMED: a forward-looking solid-state
-# lidar, like the wedge scanners used on planetary rover testbeds)
+# --- mounting and scan pattern. Every number in this file is ASSUMED unless
+# it names a source (a forward-looking solid-state lidar, like the wedge
+# scanners used on planetary rover testbeds)
 LIDAR_RIGHT_OF_CAMERA_M = 0.25   # beside the camera on the mast head
 try:
     from sim.settings import Settings as _Settings

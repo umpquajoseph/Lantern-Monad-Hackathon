@@ -23,7 +23,11 @@ alone, from any step of a finished run:
   arrived within cam_arrive_m, or within BLOCKED_ARRIVE_M of a goal on no-go
   ground; skipped as "hazard" when the back-and-forth guard fires with the
   goal on no-go ground; skipped as "blocked" after cam_stuck_steps without
-  getting PROGRESS_M closer.
+  getting PROGRESS_M closer; skipped as "crater" when the goal lies inside a
+  crater of the run's starting map or on a crater floor the lidar found;
+- the planner keeps out of the starting map's craters (SlopeMap.block_craters)
+  and the retrace's enclosure check reads the lidar map's judged cells, as
+  CameraRig and CameraSortie set them.
 
 For steering and planning only. It says nothing about navigation error,
 energy or time, and its estimate does not move as the run's did, so a
@@ -103,6 +107,18 @@ def main(argv=None):
         site = load_site(rec["summary"]["site"])
         slope.use_orbital(site["slope"], site["x0"], site["y0"], site["cell"], height=site["height"])
         del site
+    from sim.campaign import crater_keepout_m, make_world
+    from sim.settings import WorldRanges
+    rn = {f.name for f in __import__("dataclasses").fields(WorldRanges)}
+    ranges = WorldRanges(**{k: tuple(v) if isinstance(v, list) else v for k, v in rec["world_ranges"].items() if k in rn})
+    map_rows = np.asarray(make_world(rec["seed"], s, ranges, rec["summary"]["site"]).map_start, float)
+    slope.block_craters(map_rows, crater_keepout_m(s, ranges))
+    from scipy.spatial import cKDTree
+    map_tree = cKDTree(map_rows[:, :2])
+
+    def in_mapped_crater(gx, gy):
+        ks = map_tree.query_ball_point((gx, gy), r=float(map_rows[:, 2].max()) / 2)
+        return any(math.hypot(gx - map_rows[k, 0], gy - map_rows[k, 1]) < map_rows[k, 2] / 2 for k in ks)
 
     tx, ty, th, ex, ey = steps[k0, 1:6]
     err = (ex - tx, ey - ty)
@@ -112,6 +128,7 @@ def main(argv=None):
     r.set_steering(s)
     lid = Lidar(scene, np.random.default_rng(1))
     lid.slope_mode = "footprint" if s.slope_test == "footprint" else "2m"
+    r.known_fn = lid.memory.known_grid
     t_setup = time.perf_counter() - t0
 
     def sense():
@@ -143,14 +160,18 @@ def main(argv=None):
         if math.hypot(gx - ex_, gy - ey_) < s.cam_arrive_m:
             log["arrived"] += 1
             continue
-        r.set_goal((gx, gy))
+        why = "crater" if in_mapped_crater(gx, gy) else None
+        if why is None:
+            r.set_goal((gx, gy))
         best, since, pp = math.hypot(gx - ex_, gy - ey_), 0, r.pingpong_blocks
-        why = None
-        while log["steps"] < a.steps:
+        while why is None and log["steps"] < a.steps:
             ex_, ey_ = est()
             dist = math.hypot(gx - ex_, gy - ey_)
             if dist < s.cam_arrive_m or (dist < CC.BLOCKED_ARRIVE_M and r.goal_blocked()):
                 why = "arrived"
+                break
+            if r.goal_on_crater():
+                why = "crater"
                 break
             rev0, rt0 = r.reversals, r.retrace_steps
             d, dh = r.follow()

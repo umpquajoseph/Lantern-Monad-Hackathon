@@ -660,7 +660,13 @@ class DriveModel:
     local_plan_max_cells: int = S(3000, NUMERICS + "; local A* search budget, 2 m cells")
     steep_cell_frac: float = S(0.01, ASSUMED + "; a 2 m planning cell is closed when this share of it is "
                                                "steep: any steep point, as the fine check would refuse it")
-    crater_cost: float = S(4.0, ASSUMED + "; a crater cell costs 1 + this x its crater share to cross")
+    crater_cost: float = S(4.0, ASSUMED + "; a crater cell costs 1 + this x its crater share to cross. Lidar "
+                                          "crater cells are also no-go (sim/rover.py add_hazards), so this "
+                                          "only ranks a step off one")
+    crater_keepout_sigma: float = S(2.0, ASSUMED + "; routes keep out of a mapped crater to its mapped radius "
+                                                   "plus this many 1-sigma map position errors "
+                                                   "(WorldRanges.orbital_pos_err_px x orbital_dem_px_m) plus "
+                                                   "half the Scout's width (crater_keepout_m)")
     enclose_half_m: float = S(30.0, ASSUMED + "; the enclosure check floods a box this far each side "
                                               "(about twice a 14 m trap crater)")
     enclose_every: int = S(5, ASSUMED + "; steps between enclosure checks")
@@ -733,9 +739,12 @@ class CameraModel:
     camera_pitch_deg: float = S(15.0, ASSUMED + "; camera axis this far below level: ground in view from ~3 m "
                                                 "out to the horizon")
     lamp_pitch_deg: float = S(15.0, ASSUMED + "; lamp aimed along the camera axis")
-    lamp_inner_deg: float = S(15.0, ASSUMED + "; full lamp brightness within this angle of the lamp axis")
-    lamp_outer_deg: float = S(32.0, ASSUMED + "; no lamp light beyond this angle: a lit pool inside the 60 deg "
-                                              "view that falls off to dark at the sides")
+    lamp_inner_deg: float = S(30.0, "A24 sec. IV-B 'a 50 W, 5000 lm LED flood light' and VIPER Colaprete PIP "
+                                    "p.10, flood luminaires giving 360 deg from six (~60 deg each): full brightness "
+                                    "across the camera's 60 deg view. The exact angle is assumed; no beam angle "
+                                    "for that lamp is in docs/sources")
+    lamp_outer_deg: float = S(45.0, ASSUMED + "; no lamp light beyond this angle: the flood's edge falls off "
+                                              "past the 60 deg view (see lamp_inner_deg)")
     lamp_fade_start_m: float = S(60.0, ASSUMED + "; the lit region ends smoothly between this range")
     lamp_fade_end_m: float = S(80.0, ASSUMED + "; and this one; by 60 m 1/r^2 has made the ground near-black")
     exposure_ref_range_m: float = S(5.0, ASSUMED + "; flat ground this far ahead renders at exposure_ref_level")
@@ -759,8 +768,8 @@ class CameraModel:
     horizon_dr_near_m: float = S(0.05, NUMERICS + "; near sample spacing along each horizon ray")
     camera_horizon_half_deg: float = S(32.0, NUMERICS + "; camera horizon span each side of the heading (ground "
                                                         "in view lies within +-28 deg)")
-    lamp_horizon_half_deg: float = S(40.0, NUMERICS + "; lamp horizon span each side of the heading (the cone "
-                                                      "reaches 33.3 deg)")
+    lamp_horizon_half_deg: float = S(48.0, NUMERICS + "; lamp horizon span each side of the heading (the cone "
+                                                      "reaches 47.1 deg: asin(sin 45 / cos 15))")
     near_res_m: float = S(0.05, NUMERICS + "; near height field for shadows: resolves lip widths of craters "
                                            "down to ~2 m across")
     near_half_m: float = S(42.0, NUMERICS + "; near square half-width; past ~40 m a rim arc is a pixel or two")

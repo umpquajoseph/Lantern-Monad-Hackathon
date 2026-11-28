@@ -208,16 +208,20 @@ def make_world(seed: int, s: Settings, ranges: WorldRanges, site: str | None = N
 _ROUTE_CACHE: dict = {}
 
 
-def descent_route_cached(z, slope, floor, x0, y0, cell, dock, pitch_deg, roll_deg):
+def descent_route_cached(z, slope, floor, x0, y0, cell, dock, pitch_deg, roll_deg, blocked=None):
     """Route per (terrain, dock), cached in memory and on disk so batch
     workers load it instead of each building the grid graph (a few hundred
-    MB at its peak on a 6 km window)."""
+    MB at its peak on a 6 km window). blocked: cells it may not enter
+    (crater_block)."""
     import hashlib
     h = hashlib.sha1()
     for arr in (slope, floor, z):
         h.update(np.ascontiguousarray(arr).tobytes())
     h.update(json.dumps(["by_heading", float(x0), float(y0), float(cell), list(map(float, dock)),
                          float(pitch_deg), float(roll_deg)]).encode())
+    if blocked is not None:
+        h.update(b"blocked")
+        h.update(np.packbits(blocked).tobytes())
     key = h.hexdigest()[:16]
     if key in _ROUTE_CACHE:
         return _ROUTE_CACHE[key]
@@ -225,7 +229,7 @@ def descent_route_cached(z, slope, floor, x0, y0, cell, dock, pitch_deg, roll_de
     if path.exists():
         route = [tuple(p) for p in json.loads(path.read_text(encoding="utf-8"))]
     else:
-        route = descent_route(slope, z, floor, x0, y0, cell, dock, pitch_deg, roll_deg)
+        route = descent_route(slope, z, floor, x0, y0, cell, dock, pitch_deg, roll_deg, blocked)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps(route), encoding="utf-8")
@@ -234,12 +238,13 @@ def descent_route_cached(z, slope, floor, x0, y0, cell, dock, pitch_deg, roll_de
     return route
 
 
-def _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=None):
+def _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=None, blocked=None):
     """8-neighbour grid graph (CSR): an edge joins two cells when both are
     within the Scout's slope limits along it (pitch along the edge, roll
     across it; sim/footprint.py severity). The slope is the product's (LOLA
     5 m), its direction the height grid's. Pitch and roll are the same both
-    ways along an edge, so the graph stays undirected."""
+    ways along an edge, so the graph stays undirected. blocked: cells no
+    edge enters (crater_block), except force."""
     from scipy.sparse import coo_matrix
     h, w = slope.shape
     gx, gy = grad_from_slope(slope, height, cell)
@@ -248,6 +253,8 @@ def _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=None):
     rows, cols, wts = [], [], []
     for oi, oj in ((0, 1), (1, 0), (1, 1), (1, -1)):
         ok = severity(gx, gy, math.atan2(oi, oj), tp, tr) <= 1.0   # rows y, columns x
+        if blocked is not None:
+            ok &= ~blocked
         if force is not None:
             ok[force] = True
         a = idx[max(0, -oi):h - max(0, oi), max(0, -oj):w - max(0, oj)]
@@ -263,16 +270,19 @@ def _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=None):
     return coo_matrix((wt, (r, c)), shape=(h * w, h * w)).tocsr()
 
 
-def entry_tree_cached(slope, height, x0, y0, cell, entry, pitch_deg, roll_deg):
+def entry_tree_cached(slope, height, x0, y0, cell, entry, pitch_deg, roll_deg, blocked=None):
     """Driving distance (m) and shortest-path predecessor of every cell from
-    the floor entry, within the slope limits by heading. Cached on disk like
-    the route."""
+    the floor entry, within the slope limits by heading, entering no blocked
+    cell (crater_block). Cached on disk like the route."""
     import hashlib
     from scipy.sparse.csgraph import dijkstra
     hs = hashlib.sha1(np.ascontiguousarray(slope).tobytes())
     hs.update(np.ascontiguousarray(height).tobytes())
     hs.update(json.dumps(["entry_tree_by_heading", float(x0), float(y0), float(cell), list(map(float, entry)),
                           float(pitch_deg), float(roll_deg)]).encode())
+    if blocked is not None:
+        hs.update(b"blocked")
+        hs.update(np.packbits(blocked).tobytes())
     key = hs.hexdigest()[:16]
     if key in _ROUTE_CACHE:
         return _ROUTE_CACHE[key]
@@ -284,7 +294,7 @@ def entry_tree_cached(slope, height, x0, y0, cell, entry, pitch_deg, roll_deg):
         h, w = slope.shape
         ei = min(max(int(round((entry[1] - y0) / cell)), 0), h - 1)
         ej = min(max(int(round((entry[0] - x0) / cell)), 0), w - 1)
-        g = _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=(ei, ej))
+        g = _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=(ei, ej), blocked=blocked)
         dist, pred = dijkstra(g, directed=False, indices=ei * w + ej, return_predecessors=True)
         del g
         out = (dist.astype(np.float32).reshape(h, w), pred.astype(np.int32))
@@ -296,7 +306,7 @@ def entry_tree_cached(slope, height, x0, y0, cell, entry, pitch_deg, roll_deg):
     return out
 
 
-def descent_route(slope, height, floor, x0, y0, cell, dock, pitch_deg, roll_deg):
+def descent_route(slope, height, floor, x0, y0, cell, dock, pitch_deg, roll_deg, blocked=None):
     """Shortest path on the 5 m grid from the dock to the nearest floor cell,
     within the slope limits by heading (8-neighbour Dijkstra, _slope_graph).
     Returns the waypoints [(x, y), ...], about every 25 m, dock first, floor
@@ -305,7 +315,7 @@ def descent_route(slope, height, floor, x0, y0, cell, dock, pitch_deg, roll_deg)
     h, w = slope.shape
     di, dj = int(round((dock[1] - y0) / cell)), int(round((dock[0] - x0) / cell))
     idx = np.arange(h * w).reshape(h, w)
-    g = _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=(di, dj))
+    g = _slope_graph(slope, height, cell, pitch_deg, roll_deg, force=(di, dj), blocked=blocked)
     dist, pred = dijkstra(g, directed=False, indices=idx[di, dj], return_predecessors=True)
     del g
     dist_f = np.where(floor.ravel() & np.isfinite(dist), dist, np.inf)
@@ -322,6 +332,32 @@ def descent_route(slope, height, floor, x0, y0, cell, dock, pitch_deg, roll_deg)
         keep.append(pts[-1])
     keep[0] = (float(dock[0]), float(dock[1]))
     return [(float(x), float(y)) for x, y in keep]
+
+
+def crater_keepout_m(s: Settings, ranges: WorldRanges) -> float:
+    """How far outside a mapped crater's rim routes stay: crater_keepout_sigma
+    1-sigma map position errors plus half the Scout's width (sim/settings.py
+    DriveModel.crater_keepout_sigma)."""
+    from sim.settings import DriveModel
+    d = DriveModel()
+    return (d.crater_keepout_sigma * ranges.orbital_pos_err_px * ranges.orbital_dem_px_m
+            + s.track_m / 2 + d.wheel_width_m / 2)
+
+
+def crater_block(rows, xc, yc, margin):
+    """Bool grid over cell centres xc (columns, ascending) x yc (rows,
+    ascending): within a mapped crater's radius plus margin of its centre.
+    rows: (N, 3) x, y, diameter."""
+    xc, yc = np.asarray(xc, float), np.asarray(yc, float)
+    out = np.zeros((len(yc), len(xc)), bool)
+    for x, y, d in np.asarray(rows, float).reshape(-1, 3):
+        r = d / 2 + margin
+        j0, j1 = np.searchsorted(xc, x - r, side="left"), np.searchsorted(xc, x + r, side="right")
+        i0, i1 = np.searchsorted(yc, y - r, side="left"), np.searchsorted(yc, y + r, side="right")
+        if j1 <= j0 or i1 <= i0:
+            continue
+        out[i0:i1, j0:j1] |= np.hypot(xc[None, j0:j1] - x, yc[i0:i1, None] - y) <= r
+    return out
 
 
 # =================================================================== the model
@@ -1077,8 +1113,14 @@ class Campaign:
         self.energy = energy_model(s)
         self.scouts = [f"S{i + 1}" for i in range(s.n_scouts)]
         self.dock_reg = (w.dock[0] + w.draws["dock_reg_err"][0], w.dock[1] + w.draws["dock_reg_err"][1])
+        # Routes keep out of the starting map's craters (the map the Scouts
+        # localize with). Craters missing from it are the lidar's job.
+        self.keepout_m = crater_keepout_m(s, self.ranges)
+        hh, ww = w.slope.shape
+        self.crater_block = crater_block(w.map_start, w.x0 + np.arange(ww) * w.cell,
+                                         w.y0 + np.arange(hh) * w.cell, self.keepout_m)
         route = descent_route_cached(w.height, w.slope, w.floor, w.x0, w.y0, w.cell, w.dock,
-                                     s.pitch_limit_deg, s.roll_limit_deg)
+                                     s.pitch_limit_deg, s.roll_limit_deg, self.crater_block)
         off = np.array(self.dock_reg) - np.array(w.dock)
         # The dock plans in the map frame from its registered position.
         self.corridor = [(float(x + off[0] * (1 - i / max(len(route) - 1, 1))),
@@ -1088,7 +1130,7 @@ class Campaign:
         self.corridor_len = float(sum(math.hypot(b[0] - a[0], b[1] - a[1])
                                       for a, b in zip(self.corridor, self.corridor[1:])))
         self.entry_dist, self.entry_pred = entry_tree_cached(w.slope, w.height, w.x0, w.y0, w.cell, self.entry,
-                                                             s.pitch_limit_deg, s.roll_limit_deg)
+                                                             s.pitch_limit_deg, s.roll_limit_deg, self.crater_block)
         # The orbital slope's gradient, for straight legs judged by heading (straight_ok).
         self._grad = grad_from_slope(w.slope, w.height, w.cell)
         self._tan_lim = (math.tan(math.radians(s.pitch_limit_deg)), math.tan(math.radians(s.roll_limit_deg)))
@@ -1145,24 +1187,46 @@ class Campaign:
         return float(self.entry_dist[self._cell(x, y)])
 
     def straight_ok(self, a, b) -> bool:
+        """The line a-b stays under the slope limit and out of mapped craters
+        (crater_block; the cells of a and b themselves excepted)."""
         w = self.world
         n = max(int(math.hypot(b[0] - a[0], b[1] - a[1]) / w.cell), 1)
         cells = [self._cell(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])) for f in np.linspace(0.0, 1.0, n + 1)]
         ii = [c[0] for c in cells]
         jj = [c[1] for c in cells]
         hd = math.atan2(b[1] - a[1], b[0] - a[0])
+        ends = {cells[0], cells[-1]}
+        if any(self.crater_block[c] for c in cells if c not in ends):
+            return False
         return bool((severity(self._grad[0][ii, jj], self._grad[1][ii, jj], hd, *self._tan_lim) <= 1.0).all())
+
+    def _tree_cell(self, p):
+        """The cell of p, or when that cell is off the entry tree (inside a
+        mapped crater's keep-out) the nearest tree cell within 3 cells."""
+        i, j = self._cell(*p)
+        if np.isfinite(self.entry_dist[i, j]):
+            return i, j
+        w = self.world
+        h, wd = self.entry_dist.shape
+        best = None
+        for a in range(max(i - 3, 0), min(i + 4, h)):
+            for b in range(max(j - 3, 0), min(j + 4, wd)):
+                if np.isfinite(self.entry_dist[a, b]):
+                    dd = math.hypot(w.x0 + b * w.cell - p[0], w.y0 + a * w.cell - p[1])
+                    if best is None or dd < best[0]:
+                        best = (dd, (a, b))
+        return best[1] if best else (i, j)
 
     def route(self, a, b):
         """Waypoints from a to b: straight if that line stays under the slope
-        limit, else along the shortest-path tree from the floor entry (up
+        limit and out of mapped craters (straight_ok), else along the shortest-path tree from the floor entry (up
         from a to the first shared node, down to b). Ends at b."""
         b = (float(b[0]), float(b[1]))
         if self.straight_ok(a, b):
             return [b]
         w = self.world
         wd = w.floor.shape[1]
-        ia, ib = self._cell(*a), self._cell(*b)
+        ia, ib = self._tree_cell(a), self._tree_cell(b)
         if not (np.isfinite(self.entry_dist[ia]) and np.isfinite(self.entry_dist[ib])):
             return [b]
 
@@ -1334,6 +1398,7 @@ class Campaign:
                                          "reversals": so.rover.reversals,
                                          "retraces": so.rover.retraces,
                                          "retrace_steps": so.rover.retrace_steps,
+                                         "stuck_events": so.stuck_events,
                                          "drive_overhead": rnd(so.overhead(), 3),
                                          "rim_points": so.n_rim_pts, "rim_matched": so.n_rim_matched,
                                          "rim_wrong": so.n_rim_wrong, "rim_unpaired": so.n_rim_unpaired,

@@ -169,7 +169,7 @@ Sortie fields beyond the example: `fixes`, `survey_m`, `map_craters`,
 `turn_back`, `survey_end` (`lanes`, `budget`, `turned_back` or `lost`;
 `survey_done` is true for the first two), `steps`, `point_turns`,
 `waypoints_skipped`, `pingpong_blocks`, `reversals`, `retraces`,
-`retrace_steps`, `drive_overhead`, `plan_slope`, `rim_points`, `rim_wrong`,
+`retrace_steps`, `stuck_events` (camera runs: `stuck` events in the sortie), `drive_overhead`, `plan_slope`, `rim_points`, `rim_wrong`,
 `rim_unpaired`, `rim_matched`, and the steep-step counts: steps onto ground
 truly over the pitch or roll limit for the heading driven
 (sim/rover.py `_note_true_steep`), `steep_unflagged` with
@@ -194,7 +194,8 @@ Events:
 | `drill` | `find_id`, `est`, `true_err_m`; truth `miss_m`, `hit` |
 | `sighting` | an unmatched rim arc fitted with a circle: `est`, `d_est`, `bound95`, `anchor`, `points`, `fit_rms_m` |
 | `crater_added` | `crater_id` (at the dock) |
-| `waypoint_skipped` | `reason` (`blocked`, `off_ground`, `hazard`, `passed_by_fix`), `goal` |
+| `waypoint_skipped` | `reason` (`blocked`, `off_ground`, `hazard`, `passed_by_fix`, `crater`: the goal lies inside a crater of the Scout's map or on a crater floor its lidar found), `goal` |
+| `stuck` | camera runs: the Scout drove `STUCK_MIN_H` (drive time) without leaving `STUCK_RADIUS_M` of where that stay began; once per stay, changes nothing it does. `since_t` (the stay's start), `held_h`, `radius_m`; `x`, `y` are where it is |
 | `turn_back` | `reason`: `energy` / `fault` / `time` |
 | `fault`, `swap` | `module` (`camera` / `lamp` / `neutron`); swap adds `downtime_h` |
 | `contact_lost`, `contact_regained` | none |

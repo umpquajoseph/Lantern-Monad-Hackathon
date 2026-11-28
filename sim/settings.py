@@ -158,7 +158,12 @@ class Settings:
 
     # ---------------------------------------------------------- survey, ice
     reading_spacing_m: float = S(5.0, ASSUMED)
-    footprint_radius_m: float = S(1.0, ASSUMED)
+    # A reading is the mean of the deposits' field over a disc of this radius
+    # (sim/crossing.py footprint_points), equal weight across the disc.
+    footprint_radius_m: float = S(2.5, "Colaprete et al., VIPER PIP (NTRS 20210015009) Table 2-2 L2-SPL-5: WEH "
+                                       "at 'a horizontal spatial resolution of no greater than 5 m'; read as a "
+                                       "5 m footprint diameter (assumed). Equal weight over the disc is assumed")
+    footprint_points: int = S(19, ASSUMED + " (sampling of the footprint disc, not physics): equal-area points")
     # Reading noise of the neutron spectrometer, from VIPER's NSS (the draft names
     # no instrument): 0.5 wt% WEH at 3-sigma while roving at 10 cm/s, over the 5 m
     # its WEH map resolves. Counting noise falls as 1/sqrt(integration time), and a
@@ -179,8 +184,9 @@ class Settings:
     # ground reads zero.
     background_weh_wt: float = S(0.13, "Livengood et al., LEND polar hydrogen (NTRS 20180004020), abstract "
                                        "p.2: 'Above 88 deg north or south, the concentration increases to "
-                                       "~140 ppmw, or 0.13+/-0.02 wt% water-equivalent hydrogen'; every "
-                                       "Lantern site is poleward of 88 S (sim/psr_sites.py). An orbital average "
+                                       "~140 ppmw, or 0.13+/-0.02 wt% water-equivalent hydrogen'. The 89 S sites and Haynes "
+                                       "(88.9 S) are poleward of 88 S; Nobile (85.4 S) is not, and the same "
+                                       "abstract gives 0.095+/-0.01 wt% above 80 deg there. An orbital average "
                                        "over km-scale footprints; a PSR floor's own background is not measured")
     find_threshold_wt: float = S(1.0, "brief p.9 '~1 wt% ice threshold we assumed'")
     rich_peak_wt: float = S(5.6, "brief p.12 LCROSS ~5.6% at Cabeus")
@@ -235,7 +241,8 @@ class Settings:
                                                     "deposit radii are WorldRanges.deposit_radius_m")
     confirm_bound_max_m: float = S(6.0, ASSUMED + "; a check is meaningful only when the combined bound is "
                                                   "'well below the deposit radius and the spectrometer "
-                                                  "footprint' (draft 4.4); draft item 14 open")
+                                                  "footprint' (draft 4.4); draft item 14 open. Labelled cases: "
+                                                  "6 m (default), 10 m, none (math.inf)")
     dock_reg_bound95_m: float = S(6.0, ASSUMED + "; the 95th-pct registration bound the Scouts believe "
                                                  "(draft 4.2, item 15). The world's actual error is "
                                                  "WorldRanges.dock_reg_sigma_m and stays hidden")
@@ -472,7 +479,9 @@ class WorldRanges:
     """What the world seed draws, uniform over each range unless noted."""
     crater_n_ge10_per_km2: tuple = S((106.0, 1540.0),
                                      "Minton 2019 sec. 1.2: small-crater equilibrium is 0.69-10% of geometric "
-                                     "saturation (0.385 r^-2), so 106 to 1,540 per km^2 of 10 m and up; drawn "
+                                     "saturation (0.385 r^-2), the low end from Xiao and Werner (0.69-3.9%) "
+                                     "and the high end from Gault (1-10%) as Minton reports them, so 106 to "
+                                     "1,540 per km^2 of 10 m and up; drawn "
                                      "log-uniform. Sweep axis of Figure 1a. Replaces A24 sec. I's 100-10,000, "
                                      "whose top is 65% of saturation (docs/terrain/position.md row 4)")
     # The Scouts' starting map is what the orbital product resolves
@@ -514,21 +523,30 @@ class WorldRanges:
     shadowcam_image_m: float = S(5200.0, "ShadowCam factsheet (docs/sources/ShadowCam-factsheet.pdf): 'Image "
                                          "Footprint (100 km alt.) 5.2 km x 144 km'; the cross-track width as the "
                                          "side of a square patch that shares one offset (square " + ASSUMED + ")")
+    # Deposits (sim/campaign.py concentration): each a bell curve in r that
+    # equals find_threshold_wt at its radius, placed uniformly. The shape is
+    # ASSUMED: no source in docs/sources/ gives one.
     n_deposits: tuple = S((3, 12), ASSUMED)
-    deposit_radius_m: tuple = S((3.0, 12.0), ASSUMED)
+    deposit_radius_m: tuple = S((3.0, 12.0), ASSUMED + ". Labelled case (10.0, 50.0), deposits tens of metres "
+                                                       "across: VIPER PIP sec. 1.1, the 'ore body' at 'scales of "
+                                                       "10s to 100s of meters' (bounds assumed)")
     deposit_peak_wt: tuple = S((1.0, 5.6), "upper end brief p.12 (LCROSS); lower end the find threshold")
     drift_frac: tuple = S((0.01, 0.04), "draft 4.6 'odometry drift from 1 to 4%'")
-    dock_reg_sigma_m: tuple = S((0.5, 5.0), ASSUMED + "; draft item 15")
+    dock_reg_sigma_m: tuple = S((0.5, 5.0), ASSUMED + "; draft item 15. No source gives the dock "
+                                                       "registration error")
     # ---- part 3 (sim/terrain.py campaign_world). The true crater list holds
     # the sizes ShadowNav can use, so the share missing from the starting map
     # is a share of craters a Scout could have matched.
-    crater_d_m: tuple = S((7.5, 20.0), "A24 sec. V-B 'craters of diameters between 7.5 m and 20 m can be "
-                                       "detected reliably'")
+    crater_d_m: tuple = S((7.5, 20.0), ASSUMED + " that the ground holds only these: A24 sec. V-B gives the "
+                                       "sizes ShadowNav detects, 'craters of diameters between 7.5 m and 20 m "
+                                       "can be detected reliably', not the sizes on the ground. Labelled cases "
+                                       "(2.3, 20.0), down to C23 Table 1's smallest crater, and (7.5, 50.0), up "
+                                       "to the sizes LOLA resolves poorly")
     crater_sfd_b: float = S(2.0, "Minton 2019 sec. 1.2: cumulative N(>D) ~ D^-b, equilibrium slope about 2 "
                                   "(Fit 2 gives 1.8); docs/terrain/position.md row 5")
     ice_reach_m: float = S(3000.0, ASSUMED + "; hidden deposits lie on PSR floor within this driving "
-                                            "distance of the dock (1.5 km descent + half the 4 km survey, "
-                                            "brief p.6)")
+                                            "distance of the dock. Not derived from the brief: its 1.5 km "
+                                            "descent plus half its 4 km survey (p.6) is 3.5 km")
     dock_clear_m: float = S(10.0, ASSUMED + "; the lander sets the dock down on ground clear of craters: no "
                                            "seeded crater's rim comes this close to the dock (uniform draws "
                                            "put one within 5 m on about 1 seed in 5, and a Scout docked in a "
@@ -554,8 +572,9 @@ class SiteBuild:
     slope_limit_deg: float = S(15.0, "brief p.7 '15 deg slope limit for routes (VIPER's own design limit)'; "
                                      "VIPER: Bluethmann, LSIC 2024 (NTRS 20240013903) p.4 'Slopes up to "
                                      "15 deg (reqt)'. Site choice only, heading-free")
-    reach_m: float = S(3000.0, ASSUMED + "; driving distance from the dock to PSR floor counted as "
-                                        "surveyable (1.5 km descent + half the 4 km survey, brief p.6)")
+    reach_m: float = S(3000.0, ASSUMED + "; site screening threshold: driving distance from the dock to PSR "
+                                        "floor counted as surveyable. Not derived from the brief: its 1.5 km "
+                                        "descent plus half its 4 km survey (p.6) is 3.5 km")
     dock_max_from_psr_m: float = S(1500.0, "brief p.6 '1.5 km descent'")
     dock_min_sun: float = S(0.30, ASSUMED + "; average sunlit fraction at the ground (Mazarico, "
                                           "AVGVISIB_85S_060M) the dock site must reach. The 20 m Power "

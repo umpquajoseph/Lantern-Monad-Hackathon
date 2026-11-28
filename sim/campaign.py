@@ -396,7 +396,8 @@ def energy_model(s: Settings) -> dict:
 
 def concentration(x, y, ice, threshold) -> float:
     """Each deposit is peak * (threshold/peak)^(r^2/R^2),
-    equal to the threshold at its radius R. The same field crossing.deposit_at
+    equal to the threshold at its radius R. The shape is assumed
+    (Settings WorldRanges.deposit_radius_m). The same field crossing.deposit_at
     scores against."""
     c = 0.0
     for d in ice:
@@ -406,9 +407,8 @@ def concentration(x, y, ice, threshold) -> float:
 
 
 def footprint(s):
-    """The ice sensor footprint: the centre plus six points at half the footprint radius."""
-    r = s.footprint_radius_m / 2
-    return [(0.0, 0.0)] + [(r * math.cos(a), r * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 6, endpoint=False)]
+    """The ice sensor footprint: equal-area points over its disc (crossing.footprint_points)."""
+    return X.footprint_points(s)
 
 
 # ===================================================================== sortie

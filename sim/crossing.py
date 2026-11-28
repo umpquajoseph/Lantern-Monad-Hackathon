@@ -394,24 +394,34 @@ def make_sighting(true_crater, scout_true_xy, scout_err_xy, scout_bound95: float
             "anchor": anchor}
 
 
+def footprint_points(s: Settings) -> list:
+    """Offsets (dx, dy) that sample the ice sensor's footprint disc
+    (Settings.footprint_radius_m) at equal area each: Settings.footprint_points
+    points on a sunflower spiral, the first near the centre."""
+    n, rf = s.footprint_points, s.footprint_radius_m
+    g = math.pi * (3.0 - math.sqrt(5.0))
+    return [(rf * math.sqrt((i + 0.5) / n) * math.cos(i * g), rf * math.sqrt((i + 0.5) / n) * math.sin(i * g))
+            for i in range(n)]
+
+
 def deposit_at(true_xy, truth_ice, s: Settings) -> int | None:
     """Index of the deposit really at this true position, or None. The one rule every
     ice truth is scored by: the deposits alone, since the regolith's background
     hydrogen (Settings.background_weh_wt), in every reading, is not ice to be found.
 
-    "Really there" means the noise-free concentration is at or above the
-    find threshold somewhere under the sensor footprint: each deposit is
-    evaluated at the footprint point nearest its centre. Same field as
-    campaign.concentration: each deposit is Gaussian in r, equal to the threshold at its
-    radius. Returns the largest contributor.
+    "Really there" means the noise-free reading is at or above the find
+    threshold: the deposits' field averaged over the sensor footprint
+    (footprint_points), as campaign.Sortie.read_here averages it. Same field
+    as campaign.concentration: each deposit is Gaussian in r, equal to the
+    threshold at its radius. Returns the largest contributor.
     """
     p = _xy(true_xy)
+    foot = footprint_points(s)
     best, total, conc = None, 0.0, 0.0
     th = s.find_threshold_wt
     for k, dep in enumerate(truth_ice):
-        r = max(0.0, math.hypot(p[0] - dep["x"], p[1] - dep["y"]) - s.footprint_radius_m)
-        r2 = r ** 2 / dep["radius"] ** 2
-        c = dep["peak"] * (th / dep["peak"]) ** r2
+        c = sum(dep["peak"] * (th / dep["peak"]) ** (((p[0] + ox - dep["x"]) ** 2 + (p[1] + oy - dep["y"]) ** 2)
+                                                     / dep["radius"] ** 2) for ox, oy in foot) / len(foot)
         total += c
         if c > conc:
             best, conc = k, c

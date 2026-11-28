@@ -379,9 +379,19 @@ def spacing_status(s: Settings) -> dict:
             "no_achievable_spacing": bool(e95 is not None and e95 >= s.drill_limit_m)}
 
 
+def e_fix_own(s: Settings) -> float:
+    """The site's own 95th-pct error just after a fix (Settings.fix_e95_own_m).
+    No default: a site without a calibrated value raises."""
+    v = dict(s.fix_e95_own_m).get(s.site)
+    if v is None:
+        raise ValueError(f"no fix_e95_own_m for site {s.site!r}: calibrate it (python -m sim.fix_e95 on that "
+                         f"site's camera runs) before a 'fixed' run with fixed_row 'own'")
+    return float(v)
+
+
 def _fixed_e_fix(s: Settings) -> float:
     if s.fixed_row == "own":
-        e95 = s.fix_e95_own_m
+        e95 = e_fix_own(s)
     elif s.fixed_row == "best":
         e95 = min(e95_rows(s.fix_err_good, s.fix_z95))
     elif s.fixed_row == "false_match":

@@ -19,7 +19,7 @@ file in the same commit.
 - Stored bound: readings, finds and searches store the draft's
   e(d) = e_fix + `drift_frac` * d (draft 4.2, 4.4; `Sortie.bound_stored`),
   d metres since the last fix, e_fix `dock_reg_bound95_m` at launch and
-  `fix_e95_own_m` after a fix. Their `bound95` is this; camera runs add the
+  the site's `fix_e95_own_m` after a fix (a run at a site without one refuses to start). Their `bound95` is this; camera runs add the
   filter's own as `pf_bound95` (null in fast runs).
 
 ## Terrain (`sim/terrain.py`)

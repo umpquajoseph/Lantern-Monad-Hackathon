@@ -1,4 +1,4 @@
-"""The Scouts' own error just after a fix: Settings.fix_e95_own_m.
+"""The Scouts' own error just after a fix, per site: Settings.fix_e95_own_m.
 
 Reads the check events of camera runs (data/campaigns/<batch>/<run>/record.json)
 and prints the 95th percentile of true_err_m over the fixes that updated the
@@ -25,7 +25,7 @@ def checks(batches, modes):
         for rec in sorted(Path(b).glob("*/record.json")):
             r = json.loads(rec.read_text(encoding="utf-8"))
             ev = r.get("events") or [e for so in r.get("sorties", []) for e in so.get("events", [])]
-            out[f"{Path(b).name}/{rec.parent.name}"] = [
+            out[f"{r.get('terrain', {}).get('site')} {Path(b).name}/{rec.parent.name}"] = [
                 e for e in ev if e.get("type") == "check" and e.get("mode") in modes
                 and e.get("true_err_m") is not None]
     return out
@@ -59,7 +59,12 @@ def main():
         print("no fixed checks found")
         return
     print(f"all: {len(allv)} fixes, p50 {np.percentile(allv, 50):.2f} m, "
-          f"fix_e95_own_m = {np.percentile(allv, 95):.2f} m")
+          f"p95 {np.percentile(allv, 95):.2f} m (pooled over sites; not used)")
+    site = {}
+    for k, vs in per.items():
+        site.setdefault(k.split(" ")[0], []).extend(vs)
+    print("per site, for Settings.fix_e95_own_m (draft 4.5: e_fix is the site's): " + repr(tuple(
+        (k, round(float(np.percentile(v, 95)), 2)) for k, v in site.items() if v)))
     ev = [e for cs in checks(a.batches, set(a.mode)).values() for e in cs]
     print(f"\n| {', '.join(a.mode)} checks | count | median true error | 95th pct |\n|---|---|---|---|")
     for label, keep in TABLE:

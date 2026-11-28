@@ -237,11 +237,17 @@ def main():
     nav = settings_for(sites[0], a.scouts, a.sorties, a.set).nav
     print(f"{len(sites)} runs, {a.scouts} Scouts x {a.sorties} sorties each, {nav} navigation, map refinement on, "
           f"seeds {seed}, batch {a.batch_id}")
-    s0 = settings_for(sites[0], a.scouts, a.sorties, a.set)
-    if s0.check_policy == "fixed":
-        from sim.campaign import spacing_status
-        sp = spacing_status(s0)
-        print(f"fix spacing {sp['spacing_m']:.1f} m (fixed_row {sp['fixed_row']}, e_fix {sp['e_fix_m']} m, "
+    from sim.campaign import spacing_status
+    for site in sites:
+        s0 = settings_for(site, a.scouts, a.sorties, a.set)
+        if s0.check_policy != "fixed":
+            continue
+        try:
+            sp = spacing_status(s0)
+        except ValueError as e:
+            print(f"refused: {e}")
+            raise SystemExit(1)
+        print(f"  {site:9} fix spacing {sp['spacing_m']:.1f} m (fixed_row {sp['fixed_row']}, e_fix {sp['e_fix_m']} m, "
               f"rule {sp['rule_spacing_m']} m), spacing_floored {sp['spacing_floored']}, "
               f"no_achievable_spacing {sp['no_achievable_spacing']}")
     worst = 0.0

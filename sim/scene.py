@@ -731,8 +731,12 @@ def _rover_polydata():
     box(-0.2, 0, 1.05, 1.2, 1.0, 0.08)       # deck
     box(0, 0, 1.75, 0.10, 0.10, 1.5)         # mast
     box(0.02, 0, CAMERA_HEIGHT_M, 0.18, 0.40, 0.14)  # camera head
-    for x in (0.45, -0.85):
-        for y in (0.72, -0.72):
+    # Wheel centres from Settings.wheelbase_m and track_m, about the body's
+    # middle at x = -0.2 (the steering model in sim/rover.py uses the same two).
+    from sim.settings import Settings
+    st = Settings()
+    for x in (-0.2 + st.wheelbase_m / 2, -0.2 - st.wheelbase_m / 2):
+        for y in (st.track_m / 2, -st.track_m / 2):
             c = vtk.vtkCylinderSource()
             c.SetRadius(0.3)
             c.SetHeight(0.22)

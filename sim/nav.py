@@ -160,7 +160,19 @@ class ParticleNav:
         self.logw = np.zeros(N_PARTICLES)
 
     # -- Alg. 2 ---------------------------------------------------------------
-    def predict(self, d_odom, dh_odom):
+    def predict(self, d_odom, dh_odom, arc=False):
+        """predict_step(), or with arc=True a step driven as one arc that turns
+        the heading by dh_odom: the move is the arc's chord, d sin(dh/2) / (dh/2),
+        on the mean heading (sim/rover.py Rover._arc_end moves the truth the
+        same way)."""
+        if arc and d_odom != 0 and abs(dh_odom) > 1e-9:
+            half = 0.5 * dh_odom
+            self.predict_step(d_odom * math.sin(half) / half, half)
+            self.heading += half
+            return
+        self.predict_step(d_odom, dh_odom)
+
+    def predict_step(self, d_odom, dh_odom):
         """Move every particle by the odometry, through its own error model.
         d_odom < 0: a step driven backwards (sim/rover.py, out of a dead end):
         the particles move against their heading by |d_odom|, with the same

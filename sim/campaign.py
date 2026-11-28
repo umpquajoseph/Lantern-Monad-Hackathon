@@ -446,6 +446,7 @@ class Sortie:
         self.faults = []
         self.returning = False
         self.turn_reason = None
+        self.corridor_k = 0           # last descent-corridor waypoint reached (len - 1: on the floor)
         self.lost = False
         self.survey_used = 0.0
         self.transit = False
@@ -609,11 +610,30 @@ class Sortie:
         else:
             self.neutron_ok = False
 
+    def _on_floor(self):
+        return self.corridor_k >= len(self.c.corridor) - 1
+
+    def _return_to_corridor(self):
+        """The return's waypoints up to the corridor: from the floor, the route
+        to the floor entry; still on the descent, none (it turns round where it is)."""
+        return self.c.route((self.ex, self.ey), self.c.entry) if self._on_floor() else []
+
+    def _corridor_home(self):
+        """The corridor's waypoints back to the dock, from the last one reached."""
+        k = self.corridor_k
+        return self.c.corridor[k - 1::-1] if self._on_floor() else self.c.corridor[k::-1]
+
     def _return_dist(self):
-        d = self.c.drive_dist(self.ex, self.ey)
+        """Driving distance home: to the floor entry and up the corridor, or,
+        still on the descent, back along the corridor from where it is."""
+        c = self.c
+        if not self._on_floor():
+            pts = [(self.ex, self.ey)] + [tuple(p) for p in self._corridor_home()]
+            return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        d = c.drive_dist(self.ex, self.ey)
         if not math.isfinite(d):
-            d = math.hypot(self.ex - self.c.entry[0], self.ey - self.c.entry[1])
-        return d + self.c.corridor_len
+            d = math.hypot(self.ex - c.entry[0], self.ey - c.entry[1])
+        return d + c.corridor_len
 
     def _return_energy(self):
         d = self._return_dist()
@@ -895,9 +915,10 @@ class Sortie:
         self.t_launch = self.t
         self.row(ACT["descent"])
         self.event("launch", energy_kwh=rnd(self.energy, 4))
-        for wx, wy in c.corridor[1:]:
+        for k, (wx, wy) in enumerate(c.corridor[1:], 1):
             if not self.drive_to(wx, wy, ACT["descent"]):
                 break
+            self.corridor_k = k
         items = [("search", f) for f in searches] + [("drill", f) for f in drills]
         # Visit work items nearest-first, then the lanes reserved at launch.
         while items and not self.returning and not self.lost:
@@ -939,10 +960,10 @@ class Sortie:
         self.survey_back = math.hypot(self.ex - ex, self.ey - ey)
         if not self.lost:
             self.returning = True
-            for wx, wy in c.route((self.ex, self.ey), c.entry):
+            for wx, wy in self._return_to_corridor():
                 if not self.drive_to(wx, wy, ACT["return"]):
                     break
-        for wx, wy in c.corridor[::-1][1:]:
+        for wx, wy in self._corridor_home():
             if self.lost:
                 break
             self.drive_to(wx, wy, ACT["return"])

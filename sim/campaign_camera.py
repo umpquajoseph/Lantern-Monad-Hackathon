@@ -379,6 +379,7 @@ class CameraSortie(Sortie):
         self.rover = r = Rover(scout, (w.dock[0], w.dock[1], h0), nav, rig.slope, rng_for(camp.seed, 9, si, n))
         r.sensing = True
         r.retrace_m = s.retrace_track_m
+        r.set_steering(s)
         # The filter's start belief: the dock's registered position, spread to
         # the registration bound the Scouts believe (Settings.dock_reg_bound95_m),
         # not sim/nav.py's 1 m landing sigma. Particles are scaled about their mean.
@@ -986,7 +987,7 @@ class CameraSortie(Sortie):
         elif act == ACT["return"]:
             if self._return_leg is None:
                 # Sortie.run's own list, from the same estimate (its first drive_to is this call).
-                self._return_leg = [tuple(map(float, p)) for p in c.route((self.ex, self.ey), c.entry)] +                     [tuple(map(float, p)) for p in c.corridor[::-1][1:]]
+                self._return_leg = [tuple(map(float, p)) for p in self._return_to_corridor()] +                     [tuple(map(float, p)) for p in self._corridor_home()]
             lst = self._return_leg
         else:
             lst = self._phase or []
@@ -1198,7 +1199,7 @@ class CameraSortie(Sortie):
         # only landmark craters are labelled); every rim point pairs with it.
         nav = r.nav
         if odo is not None:
-            nav.predict(*odo)
+            nav.predict(*odo, arc=True)     # a step is one arc (sim/rover.py Rover._arc_end)
         mu, _ = nav.belief()
         hd = float(nav.heading + nav._normalised() @ nav.th)
         fix = self._fix if self._fix_frame else None

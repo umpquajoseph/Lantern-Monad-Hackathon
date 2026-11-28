@@ -109,6 +109,7 @@ def main(argv=None):
     r = Rover("S", (tx, ty, th), _FixedOffsetNav(err), slope, np.random.default_rng(0))
     r.sensing = True
     r.retrace_m = s.retrace_track_m
+    r.set_steering(s)
     lid = Lidar(scene, np.random.default_rng(1))
     lid.slope_mode = "footprint" if s.slope_test == "footprint" else "2m"
     t_setup = time.perf_counter() - t0

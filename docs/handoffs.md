@@ -202,7 +202,7 @@ Events:
 | `drill` | `find_id`, `est`, `true_err_m`; truth `miss_m`, `hit` |
 | `sighting` | an unmatched rim arc fitted with a circle: `est`, `d_est`, `bound95`, `anchor`, `points`, `fit_rms_m` |
 | `crater_added` | `crater_id` (at the dock) |
-| `waypoint_skipped` | `reason` (`blocked`, `off_ground`, `hazard`, `passed_by_fix`: a check carried the Scout past the waypoint on its own stretch of the leg, within `cam_arrive_m` of that stretch's line; never a waypoint of another leg, `crater`: the goal lies inside a crater of the Scout's map or on a crater floor its lidar found), `goal` |
+| `waypoint_skipped` | `reason` (`blocked`, `off_ground`, `hazard`, `passed_by_fix`: a check carried the Scout past the waypoint along its own stretch of the leg; never a waypoint of another leg, `crater`: the goal lies inside a crater of the Scout's map or on a crater floor its lidar found), `goal` |
 | `stuck` | camera runs: the Scout drove `STUCK_MIN_H` (drive time) without leaving `STUCK_RADIUS_M` of where that stay began; once per stay, changes nothing it does. `since_t` (the stay's start), `held_h`, `radius_m`; `x`, `y` are where it is |
 | `turn_back` | `reason`: `energy` / `fault` / `time` |
 | `fault`, `swap` | `module` (`camera` / `lamp` / `neutron`); swap adds `downtime_h` |

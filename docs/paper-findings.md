@@ -240,31 +240,34 @@ include the filter step fix and the stored bound.
     on 0.25 m DEMs; camera height, field of view and lamp differ.
     **Status: stands.**
 
-17. **At 79 m fix spacing, half of all driving is landmark checks.** Each
-    check is A24 sec. V-C1's half survey: observation points on a half
-    circle 10 m outside a mapped crater's rim, about 10 m apart (sim/settings.py
-    fix_survey_offset_m, fix_survey_spacing_m), one check falling due
-    every 79.3 m driven (the draft 4.2 spacing rule with each site's e_fix,
-    false-match row). Batch drive-believed (lantern-drive after the
-    believed-frame map fix, 4920eaf; runs
-    w00003-8af5641f haynes, w00006-8d3a37ce s89_134e, w00009-f8cb98b8
-    s89_014e; 2 Scouts x 2 sorties each), distance and time logged as
-    check (driving to the observation points and the stops there):
+17. **At 79 m fix spacing, about half of all driving is landmark checks.**
+    Each check is A24 sec. V-C1's half survey: observation points on a
+    half circle 10 m outside a mapped crater's rim, about 10 m apart
+    (sim/settings.py fix_survey_offset_m, fix_survey_spacing_m), one check
+    falling due every 79.3 m driven (the draft 4.2 spacing rule with each
+    site's e_fix, false-match row). Runs w00003-8af5641f haynes,
+    w00006-8d3a37ce s89_134e and w00009-f8cb98b8 s89_014e, 2 Scouts x 2
+    sorties each, drift 2.0%; distance and time logged as check (driving to
+    the observation points and the stops there). drive-believed ran on
+    4920eaf; drive-believed3 on 927da51, after the driving fixes (3deacb7,
+    93a0d3a, 43a7d70) and the rule that a check closes only waypoints of
+    its own leg (176ec2b, 927da51):
 
-    | site | share of distance driven in checks | km driven | checks | detour a check adds, mean (median) | check hours per sortie, of sortie hours |
-    |---|---|---|---|---|---|
-    | haynes | 50% | 27.9 | 179 | 78 m (78) | 12.5 of 20.2 h (62%) |
-    | s89_134e | 42% | 29.1 | 167 | 74 m (70) | 10.8 of 20.1 h (54%) |
-    | s89_014e | 51% | 28.9 | 182 | 82 m (79) | 12.8 of 20.6 h (62%) |
+    | site | batch | share of distance driven in checks | km driven | checks | detour a check adds, mean (median) | check hours per sortie, of sortie hours |
+    |---|---|---|---|---|---|---|
+    | haynes | drive-believed | 50% | 27.9 | 179 | 78 m (78) | 12.5 of 20.2 h (62%) |
+    | haynes | drive-believed3 | 44% | 29.3 | 167 | 78 m (80) | 11.5 of 20.5 h (56%) |
+    | s89_134e | drive-believed | 42% | 29.1 | 167 | 74 m (70) | 10.8 of 20.1 h (54%) |
+    | s89_134e | drive-believed3 | 42% | 29.4 | 164 | 76 m (71) | 10.8 of 20.1 h (54%) |
+    | s89_014e | drive-believed | 51% | 28.9 | 182 | 82 m (79) | 12.8 of 20.6 h (62%) |
+    | s89_014e | drive-believed3 | 48% | 30.5 | 177 | 83 m (80) | 12.5 of 21.1 h (59%) |
 
-    Survey (the mapping the sortie is for) is 18-22% of the distance; a
-    check's detour (74-82 m) is about as long as the spacing (79 m).
-    Uncertain: this batch ran
-    before three driving fixes (3deacb7, 93a0d3a, 43a7d70), one of which
-    changes where check points may fall; the time share includes the
-    stops, 1 min at each observation point (A24 sec. V-D, sim/settings.py
-    fix_stop_model 'exposure'); one batch, 12 sorties.
-    **Status: provisional,** until drive-believed2 repeats it.
+    Survey (the mapping the sortie is for) is 20-23% of the distance in
+    drive-believed3; a check's detour (76-83 m) is about as long as the
+    spacing (79 m). Uncertain: the time share includes the stops, 1 min at
+    each observation point (A24 sec. V-D, sim/settings.py fix_stop_model
+    'exposure'); two batches of 12 sorties on the same three worlds.
+    **Status: provisional,** two batches on the same three worlds.
 
 18. **A drift draw above 2% loses position after one long stretch with no
     landmark.** On haynes, world 3, every sortie's route meets a check on a

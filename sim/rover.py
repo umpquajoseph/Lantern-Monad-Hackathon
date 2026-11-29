@@ -317,6 +317,15 @@ class SlopeMap:
                                       self.y0 + (np.arange(ny) + 0.5) * self.b, margin_m)
         self._ok_base = self._labels = self._astar_buf = self._ok_all = None   # caches built on _base_ok
 
+    def kept_out(self, x, y):
+        """True where (x, y), map frame, lies in a mapped crater's keep-out
+        (block_craters): the 2 m cell that holds it is closed."""
+        keep = getattr(self, "crater_2m", None)
+        if keep is None:
+            return False
+        return bool(keep[int(np.clip((y - self.y0) // self.b, 0, keep.shape[0] - 1)),
+                         int(np.clip((x - self.x0) // self.b, 0, keep.shape[1] - 1))])
+
     def _base_ok(self):
         """(8, ny, nx) bool, cached: planning move t may enter 2 m cell [i, j]
         (_move_ok), off the MAP_MARGIN_M margin. The slope map never changes
@@ -1141,10 +1150,7 @@ class Rover:
         # The orbital slope blocks the goal only when no heading may enter it.
         ox, oy = self._map_off()    # the map is read where the Scout believes the goal is
         sm = self.slope
-        keep = getattr(sm, "crater_2m", None)
-        in_keepout = keep is not None and bool(keep[int(np.clip((gy + oy - sm.y0) // sm.b, 0, keep.shape[0] - 1)),
-                                                    int(np.clip((gx + ox - sm.x0) // sm.b, 0, keep.shape[1] - 1))])
-        return bool(self.haz_fine[i, j]) or not bool(sm.open_any(gx + ox, gy + oy)) or in_keepout
+        return bool(self.haz_fine[i, j]) or not bool(sm.open_any(gx + ox, gy + oy)) or sm.kept_out(gx + ox, gy + oy)
 
     def goal_on_crater(self):
         """True if the goal, placed as goal_blocked places it, is on a crater

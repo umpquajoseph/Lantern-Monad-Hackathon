@@ -576,6 +576,11 @@ class CameraSortie(Sortie):
             if (cx - ex) * (gx - ex) + (cy - ey) * (gy - ey) <= 0:
                 continue
             pts = self._survey_points(cx, cy, d)
+            # Every observation point open on the Scout's own planning map, as
+            # the preplanned survey requires (_plan_leg_fix).
+            if not all(self.rover.slope.inside(x, y) and self.rover.slope.open_any(x, y)
+                       and not self.rover.slope.kept_out(x, y) for x, y in pts):
+                continue
             # From the survey's end, the Scout's own planned route to the goal
             # (sim/rover.py SlopeMap.plan, its believed frame) must run about
             # straight. Ahead in a straight line is not enough: in
@@ -729,7 +734,8 @@ class CameraSortie(Sortie):
         beside it on the way in to the point beside it on the way out (along
         the route's direction there), round the side that adds less driving
         and faces the route; every observation point must be open ground on
-        the Scout's own planning map. The survey leaves the route R (the
+        the Scout's own planning map: its orbital slope open to some heading
+        and outside every mapped crater's keep-out (SlopeMap.kept_out). The survey leaves the route R (the
         survey radius) before the crater.
 
         Chosen: among surveys that leave the route within fix_plan_early_m
@@ -781,7 +787,7 @@ class CameraSortie(Sortie):
             got = None
             for sgn in (1.0, -1.0):
                 pts = self._half_circle(cx, cy, d, a_in, sgn)
-                if not all(r.slope.inside(x, y) and r.slope.open_any(x, y) for x, y in pts):
+                if not all(r.slope.inside(x, y) and r.slope.open_any(x, y) and not r.slope.kept_out(x, y) for x, y in pts):
                     continue
                 arc = sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
                 cost = math.dist(pd, pts[0]) + arc + math.dist(pts[-1], pr) - (sr - max(sd, 0.0))

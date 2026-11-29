@@ -3,7 +3,7 @@
 // Everything drawn comes from the run record and its poses (docs/handoffs.md).
 import {
   CampaignRun, SCOUT_COLOR, STATUS_COLOR, STATUS_WORD, OUTCOME_WORD, OUTCOME_SHORT, TIME_KINDS,
-  fmtNum, fmtDay, fmtHM, timeBar, timeLegend, standinBanner, standinOf, bannersOf, fitPage, windowFor, assetsBase, esc,
+  fmtNum, fmtDay, fmtHM, timeBar, timeLegend, standinBanner, standinOf, bannersOf, fitPage, windowFor, assetsBase, esc, searchWhy,
 } from "./campaign.js";
 import { Terrain } from "./data.js";
 
@@ -475,7 +475,7 @@ function checksHtml(run, s) {
     const st = run.events.find((x) => x.type === "search_start" && x.find_id === e.find_id && x.sortie_id === e.sortie_id) || e;
     const f = finds.get(e.find_id) || {};
     const href = `replay.html?batch=${encodeURIComponent(run.batch)}&run=${encodeURIComponent(run.rec.run_id)}&sortie=${encodeURIComponent(e.sortie_id)}&t=${Math.round(st.t - 120)}&follow=${e.scout}`;
-    return `<li>${e.scout} searched ${f.scout}'s find ${e.find_id}: <span style="color:${STATUS_COLOR[e.result] || "#ccc"}">${e.result === "confirmed" ? "confirmed" : "not confirmed"}</span> · <a href="${href}">watch in 3D</a></li>`;
+    return `<li>${e.scout} searched ${f.scout}'s find ${e.find_id}: <span style="color:${STATUS_COLOR[e.result] || "#ccc"}">${e.result === "confirmed" ? "confirmed" : "not confirmed"}</span> <span style="opacity:.75">${esc(searchWhy(e, run.rec.settings))}</span> · <a href="${href}">watch in 3D</a></li>`;
   }).join("");
   return `<ul class="evlist" style="margin:8px 0 0;padding-left:18px">${li}</ul>`;
 }

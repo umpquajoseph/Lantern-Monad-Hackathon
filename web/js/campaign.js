@@ -125,6 +125,20 @@ export function fmtNum(v, d = 1) {
   return Number.isInteger(v) && d <= 1 ? String(v) : v.toFixed(d);
 }
 
+// Why a search ended (search_end reason, docs/handoffs.md), in words. Records
+// before bound_over_limit carry reason bound_too_large: the search was refused.
+// Newer records never refuse; bound_over_limit flags a combined bound over
+// settings.confirm_bound_max_m, shown after the reason.
+const SEARCH_REASON = { match: "a matching reading inside the search area", no_readings: "no readings in the search area",
+  no_match: "no reading matched", bound_too_large: "the combined position bound was too large to judge" };
+export function searchWhy(e, settings) {
+  const why = SEARCH_REASON[e.reason] || "";
+  if (!e.bound_over_limit) return why;
+  const b = e.match_combined_bound95 ?? e.combined_bound95, lim = settings?.confirm_bound_max_m;
+  const over = `the two Scouts' combined position bound${b != null ? `, ${fmtNum(b, 1)} m,` : ""} is over the ${lim != null ? `${fmtNum(lim, 1)} m ` : ""}limit`;
+  return `${why}; ${over}${e.result === "confirmed" ? ", so the reading may come from another deposit" : ""}`;
+}
+
 // Campaign time as "day 3, 14:05" from the first launch.
 export function fmtDay(t) {
   t = Math.max(0, t);

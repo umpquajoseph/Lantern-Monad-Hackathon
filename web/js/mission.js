@@ -18,7 +18,7 @@ import { MissionPlayer, ensureStyles } from "./mission_player.js";
 import { ScienceRig, VERDICT_COLOR } from "./science_rig.js";
 import {
   CampaignRun, FleetRun, loadPipeline, groundEverywhere, loadIndex, assetsBase, mapCell,
-  SCOUT_COLOR, STATUS_COLOR, STATUS_WORD, ACTIVITY, OUTCOME_WORD, DOCKED, fmtNum, fmtDay, standinOf, esc, isUnreached, sensitivityOf, NO_ROUGH_NOTE,
+  SCOUT_COLOR, STATUS_COLOR, STATUS_WORD, ACTIVITY, OUTCOME_WORD, DOCKED, fmtNum, fmtDay, standinOf, esc, isUnreached, sensitivityOf, NO_ROUGH_NOTE, searchWhy,
 } from "./campaign.js";
 import { reasonsOf, supersededShort, supersededLong } from "./superseded.js";
 
@@ -454,7 +454,7 @@ function checkpointsFor(run) {
     if (e.type === "find") out.push({ t: e.t, label: `${e.scout} logs find ${e.find_id}`, say: `${fmtNum(e.reading_wt, 1)} wt%, within ${fmtNum(e.bound95, 1)} m (95%)` });
     if (isUnreached(e)) out.push({ t: e.t, label: `${e.scout} cannot reach ${finder(e.find_id)}'s find ${e.find_id}`, say: `it gave up ${fmtNum(e.dist_m, 0)} m from it, by its own estimate; no search, the find stays open` });
     if (e.type === "search_start") out.push({ t: e.t, label: `${e.scout} starts searching for ${finder(e.find_id)}'s find ${e.find_id}`, say: `a ${fmtNum(e.radius_m, 0)} m circle round where ${finder(e.find_id)} logged it` });
-    if (e.type === "search_end") out.push({ t: e.t, label: `${e.scout}: ${finder(e.find_id)}'s find ${e.find_id} ${e.result === "confirmed" ? "confirmed" : "not confirmed"}`, say: SEARCH_WHY[e.reason] || "" });
+    if (e.type === "search_end") out.push({ t: e.t, label: `${e.scout}: ${finder(e.find_id)}'s find ${e.find_id} ${e.result === "confirmed" ? "confirmed" : "not confirmed"}`, say: searchWhy(e, S.cr.rec.settings) });
     if (e.type === "drill") out.push({ t: e.t, label: `${e.scout} drills find ${e.find_id}`, say: `its position error ${fmtNum(e.true_err_m, 1)} m` });
   }
   for (const e of S.cr.events) {
@@ -519,9 +519,6 @@ function exitDrill() {
   S.prevView = null;
   if (p) { setRover(p.rover); setCam(p.cam); }
 }
-
-const SEARCH_WHY = { match: "a matching reading inside the search area", no_readings: "no readings in the search area",
-  no_match: "no reading matched", bound_too_large: "the combined position bound was too large to judge" };
 
 // How a search ended. `end`: its search_end (a result). Else `stop`: its
 // search_abandoned (docs/handoffs.md), or in a record without that event the
@@ -1328,7 +1325,7 @@ function renderFinds(t) {
     const rows = starts.map((s) => {
       const end = f.searches.find((e) => e.sortie_id === s.sortie_id);
       const se = searchEnd(s), gaveUp = !end && t >= se.t1;
-      return `<li><i class="dot" style="background:${scol(s.scout)}"></i>${esc(s.scout)} searched within ${fmtNum(s.radius_m, 1)} m on ${esc(s.sortie_id)}: ${end ? `<span class="res ${end.result}">${end.result === "confirmed" ? "confirmed" : "not confirmed"}</span> <span class="hint">${esc(SEARCH_WHY[end.reason] || "")}</span>` : gaveUp ? `<span class="res unconfirmed">no result</span> <span class="hint">${esc(se.why)}</span>` : `<span class="hint">searching now</span>`}` +
+      return `<li><i class="dot" style="background:${scol(s.scout)}"></i>${esc(s.scout)} searched within ${fmtNum(s.radius_m, 1)} m on ${esc(s.sortie_id)}: ${end ? `<span class="res ${end.result}">${end.result === "confirmed" ? "confirmed" : "not confirmed"}</span> <span class="hint">${esc(searchWhy(end, cr.rec.settings))}</span>` : gaveUp ? `<span class="res unconfirmed">no result</span> <span class="hint">${esc(se.why)}</span>` : `<span class="hint">searching now</span>`}` +
         (S.opts.truth && end ? ` <span class="truth">${end.truth_has_deposit ? "a deposit is there" : "no deposit there"}${end.false_confirmed ? ", a false confirmation" : ""}</span>` : "") + `</li>`;
     });
     for (const u of f.unreached) rows.push(`<li><i class="dot" style="background:${scol(u.scout)}"></i>${esc(u.scout)} set out on ${esc(u.sortie_id)} but could not reach it: <span class="res unconfirmed">no search</span> <span class="hint">gave up ${fmtNum(u.dist_m, 0)} m away</span></li>`);

@@ -239,10 +239,12 @@ class Settings:
     search_line_spacing_m: float = S(4.0, ASSUMED + "; grid of search readings. A deposit of radius "
                                                     ">= spacing/sqrt(2) always holds a point; "
                                                     "deposit radii are WorldRanges.deposit_radius_m")
-    confirm_bound_max_m: float = S(6.0, ASSUMED + "; a check is meaningful only when the combined bound is "
-                                                  "'well below the deposit radius and the spectrometer "
-                                                  "footprint' (draft 4.4); draft item 14 open. Labelled cases: "
-                                                  "6 m (default), 10 m, none (math.inf)")
+    confirm_bound_max_m: float = S(6.0, ASSUMED + "; draft 4.4: a check is meaningful only when the combined "
+                                                  "bound is 'well below the deposit radius and the spectrometer "
+                                                  "footprint'; draft item 14 open. A search verdict whose "
+                                                  "combined bound is over it is flagged bound_over_limit, "
+                                                  "never refused (crossing.judge_search_detail). Labelled "
+                                                  "cases: 6 m (default), 10 m, none (math.inf)")
     dock_reg_bound95_m: float = S(6.0, ASSUMED + "; the 95th-pct registration bound the Scouts believe "
                                                  "(draft 4.2, item 15). The world's actual error is "
                                                  "WorldRanges.dock_reg_sigma_m and stays hidden")

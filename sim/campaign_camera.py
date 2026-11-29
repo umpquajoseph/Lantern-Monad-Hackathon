@@ -1138,7 +1138,7 @@ class CameraSortie(Sortie):
             self._skip("crater", gx, gy)
             return True
         r.set_goal((gx, gy))
-        best, since = math.hypot(gx - self.ex, gy - self.ey), 0
+        best, since, rocked = math.hypot(gx - self.ex, gy - self.ey), 0, 0
         pp = r.pingpong_blocks
         while True:
             if self._blocked(act):
@@ -1165,9 +1165,10 @@ class CameraSortie(Sortie):
                 best += self._fix_shift
                 self._fix_shift = None
             if nd < best - PROGRESS_M:
-                best, since = nd, 0
+                best, since, rocked = nd, 0, 0
             else:
                 since += 1
+                rocked += r.pingpong_blocks - pp
             if r.pingpong_blocks > pp and r.goal_blocked():
                 # The Scout drove back to where it was two moves ago (the
                 # back-and-forth guard, Rover._note_move) and its own map puts
@@ -1178,7 +1179,10 @@ class CameraSortie(Sortie):
                 self._skip("hazard", gx, gy)
                 return True
             pp = r.pingpong_blocks
-            if since >= s.cam_stuck_steps:
+            # No way to the goal: rocking between the same spots, a full turn
+            # in place with no route, or cam_stuck_steps without progress.
+            if since >= s.cam_stuck_steps or rocked >= s.cam_rocking_max or r.blind_turned_deg >= 360.0:
+                r.blind_turned_deg = 0.0
                 self._skip("blocked", gx, gy)
                 return True
 

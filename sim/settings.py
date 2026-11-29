@@ -266,6 +266,8 @@ class Settings:
                            "the paper's comparison column only")
     cam_arrive_m: float = S(1.0, ASSUMED + "; a camera Scout has reached a waypoint when its estimate is this close")
     cam_stuck_steps: int = S(40, ASSUMED + "; a waypoint is skipped after this many steps without getting 0.5 m closer")
+    cam_rocking_max: int = S(3, ASSUMED + "; a waypoint is skipped after the back-and-forth guard (Rover._note_move) "
+                                          "fires this many times without getting 0.5 m closer")
     cam_match_tol_m: float = S(1.0, ASSUMED + "; a rim point pairs with a crater whose edge is this close "
                                               "(record labels and sightings only; the filter scores every point)")
     cam_pass_gap_steps: int = S(3, ASSUMED + "; a crater pass (one 'check' event) ends after this many steps "

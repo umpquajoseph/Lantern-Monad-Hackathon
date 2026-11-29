@@ -38,7 +38,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from sim.campaign import ACT, K95_2D, Sortie, e_fix_own, rnd, rng_for
+from sim.campaign import ACT, K95_2D, Sortie, rnd, rng_for, stored_e_fix
 
 
 class _AheadRng:
@@ -692,7 +692,7 @@ class CameraSortie(Sortie):
         # Whether an update was a false match it cannot know.
         self.d_chk = 0.0
         if fixed:
-            self.b_fix = e_fix_own(self.s)   # draft 4.2 e_fix: the site's own 95th pct after a fix
+            self.b_fix = stored_e_fix(self.s)   # draft 4.2 e_fix of the run's fixed_row
             self.d_fix = 0.0
             self.t_fix = self.t
             self.n_fixes += 1
@@ -1403,7 +1403,7 @@ class CameraSortie(Sortie):
         cause = self._wrong_cause(p["wrong"]) if wrong else None
         self.n_checks += 1
         if fixed:
-            self.b_fix, self.d_fix = e_fix_own(self.s), 0.0   # draft 4.2 e(d) restarts at e_fix
+            self.b_fix, self.d_fix = stored_e_fix(self.s), 0.0   # draft 4.2 e(d) restarts at e_fix
             self.n_fixes += 1
             self.n_wrong += int(wrong)
         self.event("check", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),

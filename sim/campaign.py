@@ -410,7 +410,8 @@ def spacing_status(s: Settings) -> dict:
         e95 = _fixed_e_fix(s)
         sp = (s.drill_limit_m - e95) / s.drift_frac
     floored = not sp > s.check_min_spacing_m
-    return {"fixed_row": s.fixed_row, "e_fix_m": rnd(e95, 3), "rule_spacing_m": rnd(sp, 2),
+    return {"fixed_row": s.fixed_row, "e_fix_m": rnd(e95, 3), "e_fix_stored_m": rnd(stored_e_fix(s), 3),
+            "rule_spacing_m": rnd(sp, 2),
             "spacing_m": s.check_min_spacing_m if floored else sp, "spacing_floored": bool(floored),
             "no_achievable_spacing": bool(e95 is not None and e95 >= s.drill_limit_m)}
 
@@ -423,6 +424,15 @@ def e_fix_own(s: Settings) -> float:
         raise ValueError(f"no fix_e95_own_m for site {s.site!r}: calibrate it (python -m sim.fix_e95 on that "
                          f"site's camera runs) before a 'fixed' run with fixed_row 'own'")
     return float(v)
+
+
+def stored_e_fix(s: Settings) -> float:
+    """e_fix of the stored bound e(d) just after a fix (draft 4.2): the e_fix
+    of the run's own fixed_row. 'a24_growth' names no e_fix, so it stores the
+    C23 false-match row's (the draft's e_fix at its 79 m spacing; assumed)."""
+    if s.fixed_row == "a24_growth":
+        return e95_rows([s.fix_err_wrong_match], s.fix_z95)[0]
+    return _fixed_e_fix(s)
 
 
 def _fixed_e_fix(s: Settings) -> float:

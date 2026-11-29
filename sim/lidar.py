@@ -531,6 +531,9 @@ class HazardMemory:
         self.cycle = 0
         self.z0 = None
         self.changes = []   # (cells (N, 2) int, verdicts (N,)) since take_changes(): the replay's record
+        # (gx, gy) -> bool: a slope cell some heading may cross (Rover.add_hazards'
+        # rule, set by the sortie). None: every slope cell is verdict 3.
+        self.open_some = None
 
     def _tile(self, key):
         t = self.tiles.get(key)
@@ -681,7 +684,9 @@ class HazardMemory:
     def judge(self, i0, i1, j0, j1, slope_mode="footprint"):
         """Step 3 for every cell in box [i0, i1) x [j0, j1), from the merged sums of the
         box and the RING_CELLS around it (what a verdict reads); stores the verdicts
-        (0 none, 1 crater, 2 rock, 3 slope)."""
+        (0 none, 1 crater, 2 rock, 3 slope no heading may cross, 4 slope some
+        heading may cross: open_some on the footprint gradient, the rule the
+        rover plans by; 3 for every slope cell without open_some)."""
         m = RING_CELLS
         base, old = self.window(i0 - m, i1 + m, j0 - m, j1 + m)
         g = _judge_moments(base, self.c, slope_mode)
@@ -689,6 +694,10 @@ class HazardMemory:
         code = code.astype(np.int8)
         inner = (slice(m, m + i1 - i0), slice(m, m + j1 - j0))
         grad = np.stack([np.where(code == 3, g["gx"][inner], np.nan), np.where(code == 3, g["gy"][inner], np.nan)])
+        if self.open_some is not None and slope_mode == "footprint":
+            fin = np.isfinite(grad[0]) & np.isfinite(grad[1])
+            some = (code == 3) & fin & self.open_some(np.where(fin, grad[0], 0.0), np.where(fin, grad[1], 0.0))
+            code[some] = 4
         ci, cj = np.nonzero(code != old[m:m + i1 - i0, m:m + j1 - j0])
         if len(ci):
             self.changes.append((np.column_stack([i0 + ci, j0 + cj]), code[ci, cj]))
@@ -723,7 +732,7 @@ class HazardMemory:
             if t is not None:
                 grad[(slice(None),) + dst] = t["g"][(slice(None),) + src]
         hi, hj = np.nonzero(verdict)
-        names = {1: "crater", 2: "rock", 3: "slope"}
+        names = {1: "crater", 2: "rock", 3: "slope", 4: "slope"}
         centres = np.column_stack([(i0 + hi + 0.5) * self.c, (j0 + hj + 0.5) * self.c])
         return centres, [names[int(v)] for v in verdict[hi, hj]], grad[:, hi, hj].T.astype(np.float64)
 

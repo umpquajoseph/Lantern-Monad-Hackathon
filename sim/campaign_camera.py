@@ -78,6 +78,7 @@ class _AheadRng:
         self._settle()
         return getattr(self.g, name)
 from sim.crossing import R95_2D
+from sim.footprint import open_any_heading as _open_any
 from sim.settings import DriveModel as _DriveModel
 _D = _DriveModel()
 
@@ -395,6 +396,9 @@ class CameraSortie(Sortie):
         self.vis.rng = _AheadRng(self.vis.rng)
         self.lid = Lidar(rig.scene, rng_for(camp.seed, 7, si, n))
         self.lid.slope_mode = "footprint" if camp.s.slope_test == "footprint" else "2m"
+        # The map's slope cells split as the rover plans by them (Rover.add_hazards):
+        # verdict 4 where some heading may cross, for the record (steps.npz map_v).
+        self.lid.memory.open_some = lambda gx, gy: _open_any(gx, gy, r.slope.tp, r.slope.tr)
         r.known_fn = self.lid.memory.known_grid     # the retrace's enclosure check (Rover._flood)
         # The stuck watch (_stuck_watch): where the Scout's current stay began
         # (true x, y, t), the drive time since, and whether it was recorded.
@@ -427,6 +431,7 @@ class CameraSortie(Sortie):
         self._fix_frame = False       # True while _observe() takes a fix frame
         self._fix_shift = None        # change in distance to the outer drive_to's goal across a fix
         self.missed = []              # (x, y) of waypoints given up unreached (_skip)
+        self._skip_why = None         # why the last one was given up (_skip's reason)
         self._gave_up = None          # the waypoint the last drive gave up, until another is driven to
         self._passed = None           # 'preplanned': the leg a survey ended on (_passed_by_survey)
         self._phase = None            # 'preplanned': the transit's or lane's waypoints (_leg_ahead)
@@ -638,19 +643,29 @@ class CameraSortie(Sortie):
     def _survey(self, row, cx, cy, d, pts, why, in_step, **extra):
         """A half survey of one landmark crater: drive to each observation
         point, face the crater, take a long exposure, on which the filter
-        updates against that crater alone. in_step: called from inside a
-        drive step ('scheduled'), whose goal and progress this restores."""
+        updates against that crater alone. A point the Scout gives up
+        (_skip: off the ground, a crater, a hazard, blocked) gets no exposure
+        and no stop; the Scout goes on to the next point (ShadowNav's half
+        survey takes its frames at the planned points, A24 sec. V-C1). The
+        check event lists the points reached and those given up, with why.
+        in_step: called from inside a drive step ('scheduled'), whose goal
+        and progress this restores."""
         r = self.rover
         goal0, act0 = self.goal_xy, self.act
         g0 = math.hypot(goal0[0] - self.ex, goal0[1] - self.ey)
         pm, pt, td = self.prog_m, self.prog_t, self.time["drive"]
         each_s, once_s = self._fix_stops_s(len(pts))
         f = self._open_fix(row, cx, cy, d)
-        stops = 0
+        stops, skipped = 0, []
         try:
-            for px, py in pts:
+            for k, (px, py) in enumerate(pts):
+                n_missed = len(self.missed)
                 if not self.nav_ok or not self.drive_to(px, py, ACT["check"]):
                     break
+                if len(self.missed) > n_missed:
+                    # Given up unreached (_skip, or given up by the drive before).
+                    skipped.append({"point": k, "reason": self._skip_why, "at": [rnd(px, 2), rnd(py, 2)]})
+                    continue
                 self._observe(cx, cy)
                 stops += 1
                 self.stop(each_s, "check", self.em["p_stop_w"], ACT["check"])
@@ -672,7 +687,7 @@ class CameraSortie(Sortie):
             if not self.lost:
                 r.set_goal(goal0)
             self._fix_shift = math.hypot(goal0[0] - self.ex, goal0[1] - self.ey) - g0
-        self._close_fix(f, why, stops, len(pts), each_s, once_s, **extra)
+        self._close_fix(f, why, stops, len(pts), each_s, once_s, points_reached=stops, points_skipped=skipped, **extra)
 
     def _open_fix(self, row, cx, cy, d):
         """Start a fix on one landmark (the state _observe and _sense_and_log read)."""
@@ -961,6 +976,7 @@ class CameraSortie(Sortie):
             # lane ends on the lane's start, which the lane then drives to
             # again). Given up already: not driven to again.
             self.missed.append((float(gx), float(gy)))
+            self._skip_why = "given_up_before"
             return True
         self._gave_up = None
         if self.fix_mode != "preplanned" or act == ACT["check"] or self._fix is not None:
@@ -1084,6 +1100,7 @@ class CameraSortie(Sortie):
         self.event("waypoint_skipped", reason=why, goal=[rnd(gx, 2), rnd(gy, 2)])
         self.skipped += 1
         self.missed.append((float(gx), float(gy)))
+        self._skip_why = why
         self._gave_up = (float(gx), float(gy))
 
     def _drive(self, gx, gy, act) -> bool:

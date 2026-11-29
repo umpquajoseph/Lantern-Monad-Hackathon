@@ -62,7 +62,7 @@
       <label class="ck"><input type="checkbox" id="opt-routes" checked> Routes <span class="hint">(paths, estimates, plan)</span></label>
       <label class="ck"><input type="checkbox" id="opt-particles" checked> Particles <span class="hint">(position guesses)</span></label>
       <label class="ck"><input type="checkbox" id="opt-rims" checked> Rim points <span class="hint">(first person)</span></label>
-      <label class="ck"><input type="checkbox" id="opt-hazards" checked> Lidar map <span class="hint">(seen by the lidar: violet no-go, amber crater floor)</span></label>
+      <label class="ck"><input type="checkbox" id="opt-hazards" checked> Lidar map <span class="hint">(seen by the lidar: violet no-go, hatched light violet crossable at some headings, amber crater floor)</span></label>
       <label class="ck"><input type="checkbox" id="opt-nogo" checked> Steep ground <span class="hint">(orbital map: solid red at any heading, hatched at some)</span></label>
       <label class="ck"><input type="checkbox" id="opt-craters" checked> Crater map <span class="hint">(added craters marked)</span></label>
       <label class="ck truth-ck" title="T"><input type="checkbox" id="opt-truth"> Hidden truth <span class="hint">(the Scouts can't see it) (T)</span></label>
@@ -197,7 +197,8 @@
     <ul class="legend">
       <li><i class="sw" style="--c:#5f6268"></i><b>Grey</b><span>Ground the lidar judged safe</span></li>
       <li><i class="sw" style="--c:#f0a028"></i><b>Amber</b><span>Crater floor; the planner avoids it</span></li>
-      <li><i class="sw" style="--c:#966eff"></i><b>Violet</b><span>Seen by the lidar: steeper than 15&deg; or a rock, no-go. The orbital map's red shows in first person too, under the Steep ground switch</span></li>
+      <li><i class="sw" style="--c:#966eff"></i><b>Violet</b><span>Seen by the lidar: too steep at any heading, or a rock: no-go. The orbital map's red shows in first person too, under the Steep ground switch</span></li>
+      <li><i class="sw" style="--c:#c4b2ff"></i><b>Hatched light violet</b><span>Seen by the lidar: steep, but crossable at some headings. The Scout may cross it facing a way that keeps pitch and roll within 15&deg;. Runs before this split show all lidar slope as violet</span></li>
     </ul>
   </section>
 

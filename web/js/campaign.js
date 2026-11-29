@@ -381,10 +381,12 @@ export class FleetRun extends Run {
 // without data is left out.
 // HAZ_GRID: sim/lidar.py's hazard cells (HAZ_CELL_M 0.5, HAZ_RANGE_M 2-25 m,
 // HAZ_HALF_WIDTH_M 15) as one char per cell, row-major (i forward, j left):
-// 0 not seen, 1 seen by the lidar with no hazard, 2 crater floor, 3 slope or rock.
+// 0 not seen, 1 seen by the lidar with no hazard, 2 crater floor, 3 slope no
+// heading may cross or rock, 4 slope some heading may cross (merged map only).
 export const HAZ_GRID = { cell_m: 0.5, fwd0_m: 2, half_width_m: 15, nx: 46, ny: 60 };
 const HAZ_KIND_CELL = { 0: 2, 1: 3, 2: 3 };   // steps.npz haz_kind: 0 crater, 1 slope, 2 rock
-const MAP_VERDICT_CELL = { 1: 2, 2: 3, 3: 3 }; // steps.npz map_v: 1 crater, 2 rock, 3 slope
+// steps.npz map_v: 1 crater, 2 rock, 3 slope no heading may cross, 4 slope some heading may cross.
+const MAP_VERDICT_CELL = { 1: 2, 2: 3, 3: 3, 4: 4 };
 // steps.npz steep_why codes (sim/campaign_camera.py STEEP_WHY).
 export const STEEP_WHY = ["never_in_band", "shadow", "too_sparse", "under_read", "judged", "orbital", "lidar_steep", "lidar_crater"];
 // One number per merged-map cell [i, j] (world cell floor(x / c), floor(y / c)).

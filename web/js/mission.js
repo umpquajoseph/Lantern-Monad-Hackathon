@@ -38,9 +38,23 @@ FP.vfovDeg = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.deg
 // Lidar, copied from sim/lidar.py: 120 x 33 deg (H_FOV_DEG, V_ANGLES_DEG -35..-2), 30 m
 // (MAX_RANGE_M), panel to 25 m (VIEW_RANGE_M), 0.25 m right of the camera (LIDAR_RIGHT_OF_CAMERA_M).
 const LIDAR = { hfov: 120, elLo: -35, elHi: -2, maxR: 30, viewR: 25, right: 0.25 };
-// sim/lidar.py view(): seen, crater floor, no-go. The lidar's no-go is violet
-// so it is never mistaken for the orbital map's red (display only).
-const HAZ_RGB = { 1: [95, 98, 104], 2: [240, 160, 40], 3: [150, 110, 255] };
+// sim/lidar.py view(): seen, crater floor, no-go, and slope some heading may
+// cross (drawn hatched). The lidar's cells are violet so they are never
+// mistaken for the orbital map's red (display only).
+const HAZ_RGB = { 1: [95, 98, 104], 2: [240, 160, 40], 3: [150, 110, 255], 4: [196, 178, 255] };
+const HAZ_SOME = 4;
+// A hatched cell: a faint fill and its rising diagonal in full colour, so
+// neighbouring cells join into lines.
+function hazFill(c, ch, alpha, quad) {
+  const [R_, G_, B_] = HAZ_RGB[ch];
+  c.fillStyle = `rgba(${R_},${G_},${B_},${ch === HAZ_SOME ? alpha * 0.35 : alpha})`;
+  c.beginPath(); c.moveTo(quad[0][0], quad[0][1]); for (const v of quad.slice(1)) c.lineTo(v[0], v[1]); c.closePath(); c.fill();
+  if (ch === HAZ_SOME) {
+    c.strokeStyle = `rgba(${R_},${G_},${B_},${Math.min(1, alpha + 0.3)})`;
+    c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(quad[0][0], quad[0][1]); c.lineTo(quad[2][0], quad[2][1]); c.stroke();
+  }
+}
 const SEARCH_LABEL_AFTER_S = 1800;   // display only: a search's label stays this long after it ends, with its result
 const FIND_VIEW_M = 120;             // display only: finds this near are marked in the first-person box
 
@@ -890,9 +904,7 @@ function drawFpOverlay(cv, k, pose, camZ, small) {
       const f0 = g.fwd0_m + i * g.cell_m, l0 = -g.half_width_m + j * g.cell_m;
       const q = [[f0, l0], [f0 + g.cell_m, l0], [f0 + g.cell_m, l0 + g.cell_m], [f0, l0 + g.cell_m]].map(([f, l]) => P(...toWorld(f, l), 0.03));
       if (q.some((v) => !v)) continue;
-      const [R_, G_, B_] = HAZ_RGB[ch];
-      c.fillStyle = `rgba(${R_},${G_},${B_},0.62)`;   // opaque enough to read as violet over the orbital red
-      c.beginPath(); c.moveTo(q[0][0], q[0][1]); for (const v of q.slice(1)) c.lineTo(v[0], v[1]); c.closePath(); c.fill();
+      hazFill(c, ch, 0.62, q);   // opaque enough to read as violet over the orbital red
     }
   }
   // The planned route as amber dashes on the ground.
@@ -966,7 +978,8 @@ function drawFpOverlay(cv, k, pose, camZ, small) {
 function fpKey(c, K, font, small) {
   const rows = [];
   if (S.opts.nogo && terrain.meta.nogo) rows.push(["#e5574f", "too steep at any heading (orbital map)"], ["#f4a29b", "steep: crossable at some headings (orbital map)"]);
-  if (S.opts.hazards) rows.push([`rgb(${HAZ_RGB[3].join(",")})`, "no-go, seen by the lidar"], [`rgb(${HAZ_RGB[2].join(",")})`, "crater floor, seen by the lidar"]);
+  if (S.opts.hazards) rows.push([`rgb(${HAZ_RGB[3].join(",")})`, "no-go, seen by the lidar"], [`rgb(${HAZ_RGB[4].join(",")})`, "steep: crossable at some headings (lidar)"],
+    [`rgb(${HAZ_RGB[2].join(",")})`, "crater floor, seen by the lidar"]);
   if (!rows.length || small) return;
   c.font = font(12);
   const w = 12 + Math.max(...rows.map(([, t]) => c.measureText(t).width)) + 22, h = rows.length * 18 + 10;
@@ -1011,10 +1024,9 @@ function drawLidar(k) {
   for (let i = 0; i < g.nx; i++) for (let j = 0; j < g.ny; j++) {
     const ch = r.lidar.charCodeAt(i * g.ny + j) - 48;
     if (ch < 1) continue;
-    const [R_, G_, B_] = HAZ_RGB[ch];
-    c.fillStyle = `rgb(${R_},${G_},${B_})`;
     const f0 = g.fwd0_m + i * g.cell_m, l0 = -g.half_width_m + j * g.cell_m;
-    c.fillRect(ox - (l0 + g.cell_m) * pxm, oy - (f0 + g.cell_m) * pxm, g.cell_m * pxm + 0.5, g.cell_m * pxm + 0.5);
+    const x0 = ox - (l0 + g.cell_m) * pxm, y0 = oy - (f0 + g.cell_m) * pxm, e = g.cell_m * pxm + 0.5;
+    hazFill(c, ch, 1, [[x0, y0 + e], [x0 + e, y0 + e], [x0 + e, y0], [x0, y0]]);
   }
   c.strokeStyle = "rgb(150,150,150)"; c.fillStyle = "rgb(150,150,150)"; c.lineWidth = 1;
   c.font = "14px Barlow, sans-serif";
@@ -1029,7 +1041,9 @@ function drawLidar(k) {
   let y = 18;
   c.font = "15px Barlow, sans-serif";
   const src = g.merged ? "lidar map" : "this scan";
-  for (const [label, ch] of [[`no-go, seen by the lidar (${src}): slope over 15° or rock`, 3], [`crater floor, seen by the lidar (${src}): avoided`, 2], ["seen by this scan, no hazard", 1]]) {
+  for (const [label, ch] of [[`no-go, seen by the lidar (${src}): too steep at any heading, or rock`, 3],
+    [`steep, seen by the lidar (${src}): crossable at some headings`, HAZ_SOME],
+    [`crater floor, seen by the lidar (${src}): avoided`, 2], ["seen by this scan, no hazard", 1]]) {
     const [R_, G_, B_] = HAZ_RGB[ch];
     c.fillStyle = `rgb(${R_},${G_},${B_})`; c.fillRect(6, y - 11, 11, 11);
     c.fillStyle = "#e6e6e6"; c.fillText(label, 22, y); y += 20;
@@ -1135,7 +1149,8 @@ class MissionMap extends MapView {
       }
     }
     // The followed Scout's lidar map as it stood at t (sim/lidar.py HazardMemory,
-    // what its planner reads): crater floors amber, slope and rock violet.
+    // what its planner reads): crater floors amber, slope and rock violet,
+    // slope some heading may cross hatched in a lighter violet.
     const k = S.run.stepAt(t), rv = S.run.rover(S.rover, k);
     const mc = (S.run.lidarGrid && S.run.lidarGrid.map_cell_m) || 0.5;
     if (S.opts.hazards && rv.mapAt && mc * s >= 0.6) {
@@ -1144,9 +1159,8 @@ class MissionMap extends MapView {
         const [i, j] = mapCell(key), x = i * mc, y = j * mc;
         const px = X(x), py = Y(y + mc);
         if (px + w < 0 || px > W || py + w < 0 || py > H) continue;
-        const [R_, G_, B_] = HAZ_RGB[v === 1 ? 2 : 3];
-        c.fillStyle = `rgba(${R_},${G_},${B_},0.7)`;
-        c.fillRect(px, py, w + 0.3, w + 0.3);
+        const e = w + 0.3;
+        hazFill(c, v === 1 ? 2 : v === 4 ? HAZ_SOME : 3, 0.7, [[px, py + e], [px + e, py + e], [px + e, py], [px, py]]);
       }
     }
     // Steps onto ground truly over 15 deg (sim/rover.py _note_true_steep), up to t.

@@ -426,14 +426,17 @@ class Settings:
     fix_z95: float = S(1.645, "draft 4.2 '95th percentile ... mean plus 1.645 standard deviations'")
     # 'fixed' policy spacing, by draft 4.2's rule e(d) = e_fix + drift_frac * d
     # against drill_limit_m: (drill_limit_m - e_fix) / drift_frac.
-    fixed_row: str = S("own", "Which e_fix the 'fixed' spacing uses. 'own' (default): fix_e95_own_m, the "
-                              "Scouts' own 95th-pct true error just after a fix. Labelled cases: "
-                              "'false_match' (C23 Table 2 trajectory 1 through fix_z95: 79 m at 10 m), 'best' "
-                              "(C23 trajectories 2 and 3: 358 m), 'a24_growth' (spacing = "
-                              "a24_growth_m / drift_frac: 250 m)")
-    # e_fix is a property of the site (draft 4.5: localizability per site),
-    # measured on the site's own calibration runs. A site with no value has
-    # none: a 'fixed' run with fixed_row 'own' there refuses to start.
+    fixed_row: str = S("false_match", "The 'fixed' spacing policy a run names; its e_fix is also the stored "
+                              "bound's after a fix. 'false_match' (default): draft Table 1 worst traverse, C23 "
+                              "Table 2 trajectory 1 through fix_z95, 79 m at 10 m. 'best': draft Table 1 best "
+                              "traverse, C23 trajectories 2 and 3, 358 m. 'a24_growth': A24 sec. V-C, spacing "
+                              "a24_growth_m / drift_frac, 250 m; it names no e_fix, so its stored bound uses the "
+                              "false_match row's (assumed). Labelled case 'own': fix_e95_own_m, the site's "
+                              "measured e_fix; that e_fix changes with the spacing it sets (fix-e95-cal against "
+                              "fix-e95-cal2), so it is no policy of its own")
+    # The labelled case fixed_row 'own' only: each site's e_fix measured on
+    # its calibration runs. A site with no value has none: an 'own' run there
+    # refuses to start.
     fix_e95_own_m: tuple = S((("haynes", 6.61), ("s89_134e", 17.47), ("s89_014e", 3.24)),
                              "draft 4.2 e_fix and 4.5 per site. Calibration batch fix-e95-cal (python -m "
                              "sim.fix_e95 data/campaigns/fix-e95-cal): per site, 95th pct of true_err_m over "

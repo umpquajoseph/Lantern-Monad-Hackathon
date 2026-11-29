@@ -4,48 +4,56 @@ The paper claims that Lantern tests whether ShadowNav closes a full PROSPECT
 sortie, and a campaign of them, at real candidate sites. ShadowNav 2024
 tested about 1 km with 2 or 3 landmarks. This plan says which runs produce
 each number the paper needs, what they cost in machine time, and what was
-cut to fit 60 hours. No run has been made for it.
+cut to fit 60 hours. Fix spacing is the batch's independent variable. No run has been made for it.
 
 ## Machine time
 
-Measured from the 28 Nov 2026 launch logs and summary rows. The unit is one
-Scout-sortie: one Scout's full 22 h sortie, about 3,800 Scout-steps. The
-measured range is 3,300 to 4,180 per sortie across the 2 Scout x 2 sortie
-runs.
+Measured on `fix-e95-cal2`, the first batch on drive's crater and
+flood-lamp code: three 2 Scout x 2 sortie runs side by side, 48,931
+Scout-steps in 1.83 h.
 
-| how runs share the machine | measured | Scout-sorties per hour |
-|---|---|---|
-| three runs side by side (fix-e95-cal) | 43,307 steps in 1.26 h | 9.0 |
-| one run alone (nav-after-haynes) | 12,706 steps in 1.40 h | 2.4 |
+| run | site, spacing | Scout-steps | hours | Scout-steps per hour |
+|---|---|---|---|---|
+| w00003-4968c9a3 | haynes, 169.5 m | 18,454 | 1.76 | 10,485 |
+| w00006-fd2533ca | s89_134e, 20 m | 12,505 | 1.05 | 11,910 |
+| w00009-4a7953c4 | s89_014e, 338 m | 17,972 | 1.83 | 9,821 |
 
-The plan uses three runs side by side, with a 20% margin: **7.5
-Scout-sorties per hour, 0.133 h each.** One sim at a time on the machine
-still holds. The three runs are one batch process, which is how fix-e95-cal
-ran.
+A Scout-sortie took 2,888 to 5,622 Scout-steps, 4,078 on average. Long
+spacings take more: a check stop costs time on the Moon but few steps.
+drive's flood-lamp calibration runs (`calibration/drive-crater-flood`)
+replay ShadowNav traverses, not Scout-sorties, so they give no rate for
+this plan.
 
-Running four or five side by side may be faster. The machine has 16 threads
-and 15.7 GB, and a run takes about 1 GB. That is not measured.
+**The plan's unit is the slowest run: 1.83 h for a 2 x 2 run, 0.46 h per
+Scout-sortie inside one run, three runs side by side.** A run is one
+process, so a call's wall time is set by its longest chain of runs, not by
+its total Scout-sorties.
 
-Disk: each run builds its own ground, about 90 MB, and keeps about 11 MB per
-Scout-sortie. The cut plan needs about 11 GB; 35.5 GB is free.
+Each `sim.batch` call also makes one hand-check run after its batch
+(`sim/batch.py` hand_checks): one Scout, the call's sorties per Scout. The
+first call of each block keeps it; later calls pass `--no-hand-run`. The
+hours below include it.
+
+Disk: each run builds its own ground, about 90 MB, and keeps about 15 MB
+per Scout-sortie (`fix-e95-cal2`: 59 MB of steps for a haynes 2 x 2).
 
 ## Before any batch run
 
-1. **Merge drive's rim-detector calibration.** drive found the detector
-   weaker than ShadowNav 2024 Fig. 6b and is recalibrating it, so every e_fix
-   measured so far is out of date.
-2. **Smoke test, 0.3 h.** `sim.batch` has never run camera Scouts.
-   Everything else in this plan runs through it: it draws crater density,
-   drift and dock error per world, and `sim.live_runs` pins them. The camera
-   sortie builds its own ground (`sim/campaign_camera.py` build_ground), so
-   it should work. Check with:
-   `python -m sim.batch --batch-id smoke-cam --worlds 1 --jobs 1 --set nav=camera n_scouts=1 sorties_per_scout=1 sortie_h=4`.
-   Then look at the run in Mission Control.
+1. **Fix spacing is a named policy** (`Settings.fixed_row`). Default
+   `false_match`, 79 m; the others are `a24_growth`, 250 m, and `best`,
+   358 m. e_fix measured per site set a spacing at which e_fix changed
+   (paper-findings 15), so the per-site `own` spacing is a labelled case
+   only. The stored bound restarts after a fix at the e_fix of the run's
+   own row (`fix_spacing.e_fix_stored_m`); nothing comes from a
+   calibration batch.
+2. **Smoke test, about 1.4 h.** `sim.batch` has never run camera Scouts.
+   The smallest run that can make a find, a second Scout's search with a
+   verdict, and a drill is 2 Scouts x 1 full sortie (a 4 h sortie ends
+   before a search). haynes, world 3, density 336:
+   `python -m sim.batch --batch-id smoke-cam --worlds 1 --seed0 3 --jobs 1 --world-set crater_n_ge10_per_km2=336 --set site=haynes nav=camera n_scouts=2 sorties_per_scout=1`.
+   A drill needs a confirmation, which no camera run has made yet; if
+   none comes, that is reported, not forced.
 3. **Done (no sim): `sim/figures.py` draws what the draft names.**
-   - Figure 1a's top panel is the share of sorties home with the reserve
-     (`sorties_home_reserve`).
-   - Figure 1b is the rim-point false-match rate and fixes per sortie.
-   - Checked by drawing both from the six existing 2-Scout camera runs.
 
 ## Outputs, sources and runs
 
@@ -124,119 +132,112 @@ over the campaign, not a 20% change.
 
 All runs use camera navigation, 22 h sorties, preplanned fixes, map
 refinement on (except where Figure 1b turns it off) and the paper's
-settings.
+settings. Every call runs `--jobs 3`.
 
-**"own" spacing** means the draft 4.2 rule: the site's measured e_fix plus
-2% of the distance since the last fix, kept under 10 m. A site whose e_fix
-is at or above 10 m runs at the 20 m minimum spacing and is flagged.
-**"draft" spacing** means `fixed_row=false_match`, the draft's own 79 m.
+**Spacings** (`fixed_row`), each with its source:
 
-| | what | sites | worlds | Scouts x sorties | cases | Scout-sorties | hours |
+| spacing | `fixed_row` | source |
+|---|---|---|
+| 79 m | `false_match` (default) | draft Table 1, worst traverse, 10 m limit (C23 Table 2 trajectory 1) |
+| 250 m | `a24_growth` | A24 sec. V-C, 5 m growth between landmarks at 2% drift |
+| 358 m | `best` | draft Table 1, best traverse (C23 trajectories 2 and 3) |
+
+One spacing tighter than 79 m is added only if the first results need it.
+It needs a new `fixed_row` row with its own source.
+
+**Outputs per site and spacing**, all from the records:
+- e_fix: 95th percentile of the true error just after a fix
+  (`python -m sim.fix_e95`, which now splits by site and `fixed_row`)
+- the true error before a fix (`check` `true_err_before_m`)
+- the share of checks that find their landmark (`check` `fixed`)
+- the two spacing flags (`fix_spacing.spacing_floored`,
+  `no_achievable_spacing`)
+- stuck events per run: the sum of by_sortie `stuck_events`, and `lost`
+  events with reason `stuck`, counted apart from navigation losses
+
+#### Version 1: fits 60 h
+
+| | what | sites | worlds | Scouts x sorties | cases | runs | hours |
 |---|---|---|---|---|---|---|---|
-| A | calibration: e_fix per site | haynes, s89_134e, s89_014e, nobile | 1 each, the live_runs seeds (nobile seed 1) | 2 x 2 | density 336 | 16 | 2.1 |
-| B | Figure 1a; also the dock result | haynes, s89_134e, s89_014e | 8 per site, drawn (seeds 1-8) | 2 x 2 | spacing own, draft | 192 | 25.6 |
-| C | dock registration contrast | haynes, s89_134e, s89_014e | the live_runs seed per site | 2 x 2 | `dock_reg_sigma_m` 0.5 and 5 | 24 | 3.2 |
-| D | Figure 1b | haynes, s89_134e, s89_014e | 1 per site, density 336 | 2 x 6 | refinement on, off | 72 | 9.6 |
-| E | fleet table | haynes, s89_014e | 1 per site, density 336 | 1 to 5 x 2 | own spacing | 60 | 8.0 |
-| | smoke test | haynes | 1 | 1 x 1 (4 h) | | | 0.3 |
-| | **total** | | | | | **364** | **48.8** |
+| | smoke test | haynes | 1 (seed 3) | 2 x 1 | | 1 | 1.4 |
+| B | Figure 1a, site table, dock result | haynes, s89_134e, s89_014e | 6 per site, drawn (seeds 1-6) | 2 x 2 | 79, 250, 358 m | 54 | 33.9 |
+| C | dock registration contrast | the three | 1 (seed 1) | 2 x 2 | `dock_reg_sigma_m` 0.5 and 5 | 6 | 4.6 |
+| D | Figure 1b | haynes | 1 (seed 3), density 336 | 2 x 4 | refinement on, off | 2 | 5.5 |
+| E | fleet table | haynes | 1 (seed 3), density 336 | 1 to 5 x 2 | 79 m | 5 | 5.5 |
+| | **total** | | | | | **68** | **50.9** |
 
-That leaves 11.2 h of the 60 h for reruns: drive changes, a failed run, or
-the smoke test sending the batch back to code.
+That leaves 9.1 h of the 60 h for reruns.
 
-**What each output comes from:**
+How the hours come out (0.46 h per Scout-sortie in a run, three runs at a
+time, plus the hand-check run):
 
-- **Figure 1a: B.**
-  - 24 worlds per spacing, about 6 per density bin, so about 24 sorties per
-    bin per spacing: a half-width of about 0.2.
-  - The "own" spacing uses each site's e_fix from A, measured at density
-    336. It is not re-measured per density bin.
-- **Figure 1b: D.** Sortie number 1 to 6 per Scout, refinement on against
-  off, 3 worlds.
-- **Time one fix costs: every run.** From the `check` events: median and
-  95th percentile of `fix_h`, `stop_s` and `detour_m` over fixed checks, per
-  site. No runs of its own.
-- **Fleet table: E.** 1, 2, 3, 4 and 5 Scouts, 2 sorties each, at 2 sites.
-  It reports area surveyed, finds, searches, confirmations, dock wait hours
-  and returns with reserve.
-- **Site table: A plus B.** Per site:
-  - e_fix, spacing and flags (from A)
-  - the share of checks that saw no rim
-  - return with reserve and survey error at its own worlds (from B)
+- B: 54 runs of 1.83 h in 18 rounds of three, 32.9 h, plus 0.9 h.
+- C: two calls (one per dock level), each three runs at once, 1.83 h;
+  the first adds 0.9 h.
+- D: two runs of 8 Scout-sorties side by side, 3.7 h, plus 1.8 h.
+- E: runs of 2 to 10 Scout-sorties packed on three processes, 4.6 h, plus
+  0.9 h.
 
-  nobile has calibration runs only.
-- **Dock registration: B and C.**
-  - B draws `dock_reg_sigma_m` from 0.5 to 5 m per world, so its 48 runs
-    give return and survey error against `dock_reg_err_m`, stratified by
-    density bin.
-  - C is the direct test of the explanation for s89_134e. Each site's own
-    world runs twice: once with dock error drawn from sigma 0.5 m, once from
-    5 m. Everything else stays the same.
+**Spread.** B runs every spacing on the same 18 worlds. Per spacing that
+is 72 sorties, about 18 per density bin: a half-width of about 0.23 on the
+return share at p = 0.5. Per site and spacing it is 24 sorties, about
+0.20. The comparison between spacings is paired, world by world, so their
+difference is tighter than either.
 
-**The commands.** Each is one `sim.batch` call with `--jobs 3`. Settings
-common to all: `--set nav=camera sorties_per_scout=<k> n_scouts=<n>
-map_refinement=True`. Sweeps:
+#### Version 2: a half-width of 0.15
 
-- A: `--sweep site=haynes,s89_134e,s89_014e,nobile` with density pinned by
-  `--world-set crater_n_ge10_per_km2=336`.
-- B: `--worlds 8 --sweep site=... --sweep fixed_row=own,false_match`.
-- C: `--world-set dock_reg_sigma_m=0.5` and then `=5`.
-- D: `--sweep map_refinement=True,False`.
-- E: `--sweep n_scouts=1,2,3,4,5`.
+0.15 needs 43 sorties per density bin per spacing, so 172 per spacing: 45
+worlds, 15 per site. B becomes 135 runs, 45 rounds of 1.83 h, **83.3 h**.
+With the smoke test, C, D and E as in version 1, the total is **100.3 h**,
+40.3 h over the budget.
 
-Seeds for A, C, D and E are the live_runs seeds (haynes 3, s89_134e 6,
-s89_014e 9), so they repeat the worlds already studied.
+**The commands.** Common to all: `--jobs 3 --set nav=camera
+map_refinement=True n_scouts=<n> sorties_per_scout=<k>`.
+
+- B: `--batch-id paper-b --worlds 6 --seed0 1 --sweep site=haynes,s89_134e,s89_014e --sweep fixed_row=false_match,a24_growth,best`.
+- C: `--batch-id paper-c05 --worlds 1 --seed0 1 --world-set dock_reg_sigma_m=0.5 --sweep site=haynes,s89_134e,s89_014e`,
+  then `paper-c5` with `dock_reg_sigma_m=5 --no-hand-run`.
+- D: `--batch-id paper-d --worlds 1 --seed0 3 --world-set crater_n_ge10_per_km2=336 --set site=haynes sorties_per_scout=4 --sweep map_refinement=True,False`.
+- E: `--batch-id paper-e --worlds 1 --seed0 3 --world-set crater_n_ge10_per_km2=336 --set site=haynes sorties_per_scout=2 --sweep n_scouts=1,2,3,4,5`.
 
 ## What was cut, and what it would cost
 
-The uncut plan gives a 0.15 half-width in Figure 1a, three fix policies and
-the full fleet table:
+Version 1 against what each output would want, at the same unit:
 
-| | uncut | Scout-sorties | hours |
-|---|---|---|---|
-| Figure 1a | 3 spacings (own, draft, straight-through fixes) x 44 worlds x 4 | 528 | 70.4 |
-| Figure 1b | 4 worlds x 2 (refinement on, off) x 2 Scouts x 16 sorties (a month) | 256 | 34.1 |
-| Fleet | 3 sites x (1+2+3+4+5) x 2 | 90 | 12.0 |
-| Dock contrast | 3 sites x 2 levels x 2 seeds x 4 | 48 | 6.4 |
-| Calibration, smoke | | 16 | 2.4 |
-| **total** | | **938** | **125.3** |
-
-Cut to 48.8 h (the five savings below add to 76.5 h):
-
-1. **Figure 1a: 44 worlds to 24 per spacing, half-width 0.15 to about 0.2.**
-   Saves 32.0 h over the three spacings.
-2. **Figure 1a: straight-through fixes dropped,** the HANDOFF's comparison
-   case. Saves 12.8 h at 24 worlds. It remains a single run at haynes
-   (proof-2x2 has one).
-3. **Figure 1b: 16 sorties per Scout to 6, 4 worlds to 3.** A month of
-   sorties shows the whole refinement curve; 6 shows its start. Saves 24.5 h.
-4. **Fleet: 3 sites to 2.** s89_134e is out; its fixes fail on their own,
-   which would swamp the fleet effect. Saves 4 h.
-5. **Dock contrast: 2 seeds per site to 1.** Saves 3.2 h.
-6. **e_fix per density bin: not measured.** "Own" spacing at low density
-   uses the e_fix measured at 336. It would cost 6.4 h, for 4 bins x 3
-   sites.
-7. **Labelled cases, none run.**
-   - Confirm limit 10 m or none: no longer needed for drills; the limit
-     now only flags verdicts, and the flag's threshold can be changed after
-     the runs from `match_combined_bound95`.
-   - Crater sizes 2.3 m and 50 m: these change false matches, so they touch
-     Figure 1b, but no planned output asks for them.
+1. **Figure 1a: 15 worlds per site and spacing to 6.** Half-width about
+   0.23 instead of 0.15. Version 2 restores it for 49.4 h more.
+2. **Figure 1b: one site, 4 sorties per Scout,** instead of three sites
+   at 6. Four sorties show the start of the refinement curve only. Three
+   sites at 6 would cost 13.8 h, 8.3 h more.
+3. **Fleet: haynes only,** instead of haynes and s89_014e. Both would cost
+   about 10.1 h, 4.6 h more.
+4. **Straight-through fixes dropped,** the HANDOFF's comparison case. It
+   remains a single run at haynes (proof-2x2 has one).
+5. **No calibration block.** e_fix per site is now an output of B, at
+   every spacing and across B's densities, so it costs nothing extra.
+6. **Labelled cases, none run.**
+   - Spacing `own`: its e_fix moves with the spacing it sets
+     (paper-findings 15).
+   - Confirm limit 10 m or none: the limit only flags verdicts, and the
+     flag's threshold can be changed after the runs from
+     `match_combined_bound95`.
+   - Crater sizes 2.3 m and 50 m: these change false matches, so they
+     touch Figure 1b, but no planned output asks for them.
    - Deposits tens of metres across, map cut, roughness: no Figure 1
      quantity depends on them.
 
 ## Risks
 
-- **drive's detector change can move every e_fix.** A, then everything that
-  uses "own" spacing, waits for it.
-- **s89_134e's e_fix may stay above 10 m.** Then all its "own" runs fix
-  every 20 m. That is a result, not a fault to tune.
-- **Stuck Scouts end sorties.** One in four sorties at haynes was lost stuck
-  today. drive has it. Until fixed, losses from being stuck should be
-  counted separately from losses from navigation (the `lost` event's
-  `reason`).
-- **The 7.5 per hour rate is from one parallel batch.** If B runs slower,
+- **drive's detector calibration is still in progress.** Runs made before
+  it are provisional. If it lands mid-batch, B restarts.
+- **Stuck Scouts end sorties.** In `fix-e95-cal2` one of 12 sorties was
+  lost stuck inside a mapped crater (s89_014e, S2-02), with its estimate
+  18 to 30 m off. drive has the step-off rule. Stuck losses are counted
+  apart from navigation losses (the `lost` event's `reason`, by_sortie
+  `stuck_events`).
+- **Long spacings make long runs.** The unit is the slowest measured run,
+  s89_014e at 338 m. A 358 m run may take a little longer. If B runs slow,
   cut B's worlds before anything else.
 - **Searches now always reach a verdict, and confirmed finds are drilled.**
   Each drill is a 1 h stop. Machine time follows Scout-steps, and a stop
-  takes few, so the hours above should hold. Not measured.
+  takes few, so the hours above should hold. The smoke test checks it.

@@ -695,7 +695,7 @@ class Sortie:
         if why:
             self.returning = True
             self.turn_reason = why
-            self.event("turn_back", reason=why)
+            self.event("turn_back", reason=why, **self._turn_back_forecast())
 
     def _fault(self, mod):
         self.faults.append(mod)
@@ -705,7 +705,7 @@ class Sortie:
             if not self.returning:
                 self.returning = True
                 self.turn_reason = "fault"
-                self.event("turn_back", reason="fault")
+                self.event("turn_back", reason="fault", **self._turn_back_forecast())
         else:
             self.neutron_ok = False
 
@@ -741,16 +741,36 @@ class Sortie:
             e += d / self.spacing_nominal * self.s.check_stop_s * self.em["p_stop_w"] / 3.6e6
         return e
 
+    def _return_time_s(self, d):
+        """Forecast seconds to drive d metres home: top speed, plus the check
+        stops on the way."""
+        return d / self.v + (d / self.spacing_nominal * self.s.check_stop_s if self.nav_ok else 0.0)
+
+    def overhead(self):
+        """Drive time per straight-line drive time the forecast uses: 1 here."""
+        return 1.0
+
     def _must_turn_back(self):
         """'energy' or 'time' when the Scout must head home, else None."""
         s = self.s
         if self.energy - s.reserve_frac * s.battery_kwh <= self._return_energy():
             return "energy"
-        d = self._return_dist()
-        t_back = d / self.v + (d / self.spacing_nominal * s.check_stop_s if self.nav_ok else 0.0)
-        if self.t - self.t_launch + t_back >= s.sortie_h * 3600:
+        if self.t - self.t_launch + self._return_time_s(self._return_dist()) >= s.sortie_h * 3600:
             return "time"
         return None
+
+    def _turn_back_forecast(self):
+        """What _must_turn_back weighs at this moment, for the turn_back event:
+        the return distance, the overhead used, the forecast hours and
+        energy, and the limits they are held to."""
+        s = self.s
+        d = self._return_dist()
+        t_back = self._return_time_s(d)
+        return dict(return_m=round(d, 1), overhead=round(float(self.overhead()), 4),
+                    return_h=round(t_back / 3600, 3), elapsed_h=round((self.t - self.t_launch) / 3600, 3),
+                    forecast_h=round((self.t - self.t_launch + t_back) / 3600, 3), limit_h=s.sortie_h,
+                    return_kwh=round(self._return_energy(), 4), energy_kwh=round(self.energy, 4),
+                    reserve_kwh=round(s.reserve_frac * s.battery_kwh, 4))
 
     # ------------------------------------------------------------ checks
     def _check_due(self):

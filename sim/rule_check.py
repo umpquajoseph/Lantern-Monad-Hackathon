@@ -9,10 +9,12 @@ broken, and the worst broken case. The paper batch gets this check before any
 of its numbers is used.
 
 Each rule is judged as the Scout must judge it: the map read where it believed
-it was (est - true), the lidar map as it stood before the step (steps.npz map_*
-replayed from empty), the path actually driven. Not tested, because the record
-lacks what they need: the orbital slope on curved steps (sampled on the chord,
-a known fault, judged apart), lidar slope cells (no gradient recorded), the
+it was when it chose the step (est - true at the row before the move), the
+lidar map as it stood before the step (steps.npz map_* replayed from empty),
+the arc actually driven, sampled as Rover._feasible_many samples it. The record
+keeps positions in float32, so a sample within that rounding of a cell edge is
+given the benefit of the doubt. Not tested, because the record lacks what they
+need: lidar slope cells some heading may cross (no gradient recorded), the
 time and energy forecasts' inputs, retrace steps (not marked per step) and the
 neutron reading spacing (readings under the threshold are not recorded).
 
@@ -21,7 +23,9 @@ t, true_x, true_y, true_heading, est_x, est_y, est_heading, bound95, energy,
 activity, goal_x, goal_y. A row's t is the time before that step's own
 duration, so step k's duration is t[k + 1] - t[k] and its move is row k-1 to
 row k. Lidar map cells are 0.5 m (LidarModel.haz_cell_m), index i along x and j
-along y, centre ((i + 0.5) c, (j + 0.5) c), verdict 1 crater, 2 rock, 3 slope.
+along y, centre ((i + 0.5) c, (j + 0.5) c), verdict 1 crater, 2 rock, 3 slope
+no heading may cross, 4 slope some heading may cross (older records: 3 for
+every slope cell).
 """
 from __future__ import annotations
 
@@ -34,9 +38,9 @@ from pathlib import Path
 
 import numpy as np
 
-from sim.campaign import crater_keepout_m
+from sim.campaign import crater_block, crater_keepout_m, make_world
 from sim.lidar import HAZ_CELL_M
-from sim.rover import ROVER_HALF_WIDTH_M, STEP_M, SlopeMap
+from sim.rover import ROVER_HALF_WIDTH_M, STEP_M, SlopeMap, arc_points
 from sim.settings import DriveModel, Settings, WorldRanges
 from sim.terrain import DATA
 
@@ -64,18 +68,6 @@ def _step_d(chord, dh):
     position puts it a hair over (the sample count depends on it)."""
     d = chord * ((abs(dh) / 2) / math.sin(abs(dh) / 2) if abs(dh) > 1e-6 else 1.0)
     return STEP_M if abs(d - STEP_M) < 0.01 else d
-
-
-def _arc(x, y, x1, y1, h0, h1, f):
-    """Points at fractions f along the arc from (x, y) to (x1, y1), the body turning h0 -> h1."""
-    c = math.hypot(x1 - x, y1 - y)
-    dh = _wrap(h1 - h0)
-    if abs(dh) < 1e-6:
-        return x + f * (x1 - x), y + f * (y1 - y)
-    d = c * (dh / 2) / math.sin(dh / 2)
-    t0 = math.atan2(y1 - y, x1 - x) - dh / 2
-    k = dh / d
-    return x + (np.sin(t0 + k * f * d) - math.sin(t0)) / k, y - (np.cos(t0 + k * f * d) - math.cos(t0)) / k
 
 
 class Tally:
@@ -156,135 +148,172 @@ def sortie_rules(T, s, so, es, st, case):
           case, len(drills))
 
 
-def keepout_rule(T, rows, keep, x0, y0, st, case):
-    """Mapped-crater keep-out (SlopeMap.block_craters, crater_keepout_m): no step
-    ends in a closed 2 m cell, read where the Scout believes it is (base_ok_at:
-    the true cell shifted by round(offset / b)). Exceptions: it stood in that
-    crater's closed cells already, or its goal is there. Also: never inside a
-    mapped rim at the believed position."""
+def _step_arc(st, k, c):
+    """The move from row k-1 to row k as Rover._feasible_many samples it: the
+    arc driven (sim/rover.py arc_points), every half cell from where it stands.
+    Returns (px, py, phi, held offset (ox, oy), body heading at the start), or
+    None for a turn in place. The offset is the estimate minus the truth at row
+    k-1: what the Scout held when it chose the step."""
+    xa, ya, ha = st[k - 1, 1:4]
+    xb, yb = st[k, 1], st[k, 2]
+    cl = math.hypot(xb - xa, yb - ya)
+    if cl < 1e-3:
+        return None
+    dh = float(_wrap(st[k, 3] - ha))
+    d = _step_d(cl, dh)
+    n = max(1, int(math.ceil(d / (0.5 * c) - 1e-6)))
+    f = np.arange(0, n + 1) / n
+    # Direction of travel at the start: the body heading, plus pi when backed
+    # (the chord points behind the body). Taken from the heading, not the float32
+    # chord, so the first sample is judged at the heading it stands at, as in the code.
+    back = abs(_wrap(math.atan2(yb - ya, xb - xa) - dh / 2 - ha)) > math.pi / 2
+    phi0 = ha + (math.pi if back else 0.0)
+    px, py, phi = arc_points(xa, ya, phi0, d, dh, f)
+    return px, py, phi, (st[k - 1, 4] - xa, st[k - 1, 5] - ya), ha
+
+
+def _leaves(mask):
+    """_feasible_many's rule for a step that starts on closed ground: it may cross
+    closed samples only in one run from where it stands and must end clear.
+    'obeyed' (never on closed ground), 'exception' (stepped off), 'broken'."""
+    if not mask.any():
+        return "obeyed"
+    if mask[0]:
+        lead = np.logical_and.accumulate(mask)
+        return "broken" if ((mask & ~lead).any() or mask[-1]) else "exception"
+    return "broken"
+
+
+def keepout_rule(T, keep2m, keep, x0, y0, rows, st, c, eps, case):
+    """Mapped-crater keep-out (SlopeMap.block_craters on the start map,
+    crater_keepout_m): no sample of the arc driven lies in a closed 2 m cell,
+    the map read where the Scout believed it was when it chose the step
+    (base_ok_at: true cell [i, j] takes map cell [i + di, j + dj], (di, dj) the
+    held offset rounded to whole cells). The Scout cannot know the estimate
+    after the step, so that one is not used. Exceptions (_feasible_many):
+    stepping off a keep-out it stands in, in one run, ending clear; the goal's
+    own cell is open. Also: the believed position never inside a mapped rim."""
     b = PLAN_CELL_M
-    tx, ty, ex, ey, gx, gy = st[:, 1], st[:, 2], st[:, 4], st[:, 5], st[:, 10], st[:, 11]
-    ci = np.floor((ty - y0) / b).astype(int) + np.rint((ey - ty) / b).astype(int)
-    cj = np.floor((tx - x0) / b).astype(int) + np.rint((ex - tx) / b).astype(int)
-    cx, cy = x0 + (cj + 0.5) * b, y0 + (ci + 0.5) * b
-    gcx, gcy = x0 + (np.floor((gx - x0) / b) + 0.5) * b, y0 + (np.floor((gy - y0) / b) + 0.5) * b
-
-    def inside(px, py, margin):
-        out, which = np.zeros(len(px), bool), np.full(len(px), -1)
-        for k, (x, y, d) in enumerate(rows):
-            m = np.hypot(px - x, py - y) <= d / 2 + margin
-            which[m & ~out] = k
-            out |= m
-        return out, which
-    cl, wk = inside(cx, cy, keep)
-    rim, _ = inside(ex, ey, 0.0)
     for k in range(1, len(st)):
-        if math.hypot(tx[k] - tx[k - 1], ty[k] - ty[k - 1]) < 1e-3:
+        a = _step_arc(st, k, c)
+        if a is None:
             continue
-        T.add("never inside a mapped crater's rim (believed)", "broken" if rim[k] else "obeyed",
-              f"{case} step {k - 1}", 1)
-        if not cl[k]:
-            T.add("no step ends in a mapped crater's keep-out", "obeyed")
-        elif cl[k - 1] and wk[k - 1] == wk[k]:
-            T.add("no step ends in a mapped crater's keep-out", "exception")
-        else:
-            x, y, d = rows[wk[k]]
-            if min(math.hypot(gcx[k] - x, gcy[k] - y), math.hypot(gx[k] - x, gy[k] - y)) <= d / 2 + keep:
-                T.add("no step ends in a mapped crater's keep-out", "exception")
-            else:
-                T.add("no step ends in a mapped crater's keep-out", "broken",
-                      f"{case} step {k - 1} act {int(st[k, 9])}", d / 2 + keep - math.hypot(ex[k] - x, ey[k] - y))
+        px, py, _, (ox, oy), _ = a
+        where = f"{case} step {k - 1} act {int(st[k, 9])}"
+        di, dj = int(round(oy / b)), int(round(ox / b))
+        ti, tj = np.floor((py - y0) / b).astype(int), np.floor((px - x0) / b).astype(int)
+        # A sample within the record's float32 rounding (eps) of a cell edge
+        # counts as closed only if the cells on both sides are.
+        kept = np.ones(len(px), bool)
+        for ey_ in (-eps, eps):
+            for ex_ in (-eps, eps):
+                ki = np.floor((py + ey_ - y0) / b).astype(int) + di
+                kj = np.floor((px + ex_ - x0) / b).astype(int) + dj
+                ins = (ki >= 0) & (ki < keep2m.shape[0]) & (kj >= 0) & (kj < keep2m.shape[1])
+                cell = np.zeros(len(px), bool)
+                cell[ins] = keep2m[ki[ins], kj[ins]]
+                kept &= cell
+        gi, gj = int(math.floor((st[k, 11] - oy - y0) / b)), int(math.floor((st[k, 10] - ox - x0) / b))
+        goal = (ti == gi) & (tj == gj)
+        verdict = _leaves(kept & ~goal)
+        if verdict == "obeyed" and (kept & goal).any():
+            verdict = "exception"
+        depth = 0.0
+        if verdict == "broken" and len(rows):
+            bx, by = px + ox, py + oy
+            depth = float(max(r[2] / 2 + keep - np.hypot(bx - r[0], by - r[1]).min() for r in rows))
+        T.add("no step crosses a mapped crater's keep-out (offset held when chosen)", verdict, where, depth)
+        ex, ey = st[k, 4], st[k, 5]
+        rim = bool(len(rows)) and bool((np.hypot(rows[:, 0] - ex, rows[:, 1] - ey) < rows[:, 2] / 2).any())
+        T.add("never inside a mapped crater's rim (believed)", "broken" if rim else "obeyed", where, 1)
 
 
-def lidar_rule(T, z, sid, st, x0, y0, c, case):
-    """Lidar crater and rock cells (Rover.add_hazards, _mark: marked within
-    ceil(ROVER_HALF_WIDTH_M / cell) grid cells), the map as it stood before
-    the step, sampled every half cell as _feasible_many samples it: on the
-    chord (the code's check) and on the arc driven. Standing on a mark, a step
-    may leave it in one run and must end clear. The arc is broken only when its
-    centre comes within ROVER_HALF_WIDTH_M of a crater or rock cell."""
+def lidar_rule(T, z, sid, st, x0, y0, c, eps, case):
+    """Lidar no-go cells on the arc driven, the map as it stood before the step
+    (steps.npz map_* replayed), marked on the SlopeMap grid as Rover.add_hazards
+    marks them: crater and rock within ceil(ROVER_HALF_WIDTH_M / cell) cells;
+    slope cells no heading may cross (map_v 3) their own cell only. Slope cells
+    some heading may cross (map_v 4) are judged by heading on a gradient the
+    record does not keep: a step that crosses one is not judged on it, and one
+    that starts on one and breaks the other marks is unsettled (standing on it
+    over the limits would excuse the step). Records before map_v 4 call every
+    slope cell 3: there every slope cell is treated as 4. Standing on a mark, a
+    step may leave it in one run and must end clear."""
     rr = int(math.ceil(ROVER_HALF_WIDTH_M / c))
     mo, mij, mv = z[f"{sid}.map_o"], z[f"{sid}.map_ij"], z[f"{sid}.map_v"]
-    ver, blocks = {}, {}
+    nogo3 = 3 if bool((mv == 4).any()) else -1
+    blocks = {}
     for k in range(len(st)):
         if k >= 1:
-            xa, ya, ha = st[k - 1, 1:4]
-            xb, yb, hb = st[k, 1:4]
-            cl = math.hypot(xb - xa, yb - ya)
-            if cl > 1e-3:
-                dh = float(_wrap(hb - ha))
-                d = _step_d(cl, dh)
-                n = max(1, int(math.ceil(d / (0.5 * c) - 1e-6)))
-                f = np.arange(0, n + 1) / n
+            a = _step_arc(st, k, c)
+            if a is not None:
+                px, py = a[0], a[1]
                 cen = []
-                i0, j0 = int(min(xa, xb) // HAZ_CELL_M) - 12, int(min(ya, yb) // HAZ_CELL_M) - 12
-                i1, j1 = int(max(xa, xb) // HAZ_CELL_M) + 12, int(max(ya, yb) // HAZ_CELL_M) + 12
+                i0, j0 = int(px.min() // HAZ_CELL_M) - 6, int(py.min() // HAZ_CELL_M) - 6
+                i1, j1 = int(px.max() // HAZ_CELL_M) + 6, int(py.max() // HAZ_CELL_M) + 6
                 for bi in range(i0 // 16, i1 // 16 + 1):
                     for bj in range(j0 // 16, j1 // 16 + 1):
-                        cen += list(blocks.get((bi, bj), ()))
-                where = f"{case} step {k - 1}"
+                        cen += [(i, j, v) for (i, j), v in blocks.get((bi, bj), {}).items()]
+                where = f"{case} step {k - 1} act {int(st[k, 9])}"
                 if not cen:
-                    T.add("lidar crater/rock marks: the code's chord check", "obeyed")
-                    T.add("lidar crater/rock cells: the arc driven, body clear", "obeyed")
+                    T.add("lidar no-go cells, the arc driven", "obeyed")
                 else:
-                    C = (np.asarray(cen, float) + 0.5) * HAZ_CELL_M
-                    hx = np.rint((C[:, 0] - x0) / c).astype(int)
-                    hy = np.rint((C[:, 1] - y0) / c).astype(int)
-                    px, py = xa + f * (xb - xa) * (d / cl), ya + f * (yb - ya) * (d / cl)
-                    haz = ((np.abs(np.rint((px - x0) / c).astype(int)[:, None] - hx[None]) <= rr)
-                           & (np.abs(np.rint((py - y0) / c).astype(int)[:, None] - hy[None]) <= rr)).any(axis=1)
-                    if haz[0]:
-                        lead = np.logical_and.accumulate(haz)
-                        bad = bool((haz & ~lead).any() or haz[-1])
-                        T.add("lidar crater/rock marks: the code's chord check", "broken" if bad else "exception",
-                              where + " (a lidar slope cell at the start may excuse it: not recorded)", 1)
+                    C = np.asarray(cen, float)
+                    hx = np.rint(((C[:, 0] + 0.5) * HAZ_CELL_M - x0) / c).astype(int)
+                    hy = np.rint(((C[:, 1] + 0.5) * HAZ_CELL_M - y0) / c).astype(int)
+                    r = np.where(np.isin(C[:, 2], (1, 2)), rr, 0)
+                    go = np.isin(C[:, 2], (1, 2, nogo3))
+                    # A sample within the record's float32 rounding (eps) of a
+                    # cell edge hits a mark only if it does on both sides.
+                    hit = np.ones((len(px), len(C)), bool)
+                    for ex_, ey_ in [(sx_ * eps, sy_ * eps) for sx_ in (-1, 1) for sy_ in (-1, 1)]:
+                        sx = np.rint((px + ex_ - x0) / c).astype(int)[:, None]
+                        sy = np.rint((py + ey_ - y0) / c).astype(int)[:, None]
+                        hit &= (np.abs(sx - hx[None]) <= r[None]) & (np.abs(sy - hy[None]) <= r[None])
+                    haz = (hit & go[None]).any(axis=1)
+                    soft = (hit & ~go[None]).any(axis=1)      # slope cells judged by heading, gradient not recorded
+                    verdict = _leaves(haz)
+                    if verdict == "broken" and soft[0] and not haz[0]:
+                        T.add("lidar no-go cells: unsettled (starts on a slope cell judged by heading)", "broken", where, 1)
                     else:
-                        T.add("lidar crater/rock marks: the code's chord check", "broken" if haz.any() else "obeyed",
-                              where + " (a lidar slope cell at the start may excuse it: not recorded)", 1)
-                    ax, ay = _arc(xa, ya, xb, yb, ha, hb, np.linspace(0, 1, 100))
-                    gx = np.maximum(np.abs(ax[:, None] - C[None, :, 0]) - HAZ_CELL_M / 2, 0)
-                    gy = np.maximum(np.abs(ay[:, None] - C[None, :, 1]) - HAZ_CELL_M / 2, 0)
-                    near = float(np.hypot(gx, gy).min())
-                    T.add("lidar crater/rock cells: the arc driven, body clear",
-                          "broken" if near < ROVER_HALF_WIDTH_M else "obeyed", where, ROVER_HALF_WIDTH_M - near)
+                        T.add("lidar no-go cells, the arc driven", verdict, where, int(haz.sum()))
+                    if soft.any():
+                        T.note("lidar slope cells some heading may cross: crossed, heading not judged", "exception", 1)
         for (i, j), v in zip(mij[mo[k]:mo[k + 1]], mv[mo[k]:mo[k + 1]]):
             i, j, v = int(i), int(j), int(v)
-            key = (i // 16, j // 16)
-            if ver.get((i, j), 0) in (1, 2):
-                blocks[key].discard((i, j))
-            if v in (1, 2):
-                blocks.setdefault(key, set()).add((i, j))
-            ver[(i, j)] = v
+            blk = blocks.setdefault((i // 16, j // 16), {})
+            if v:
+                blk[(i, j)] = v
+            else:
+                blk.pop((i, j), None)
 
 
-def slope_rule(T, sm, st, case):
-    """Pitch and roll by heading on the orbital map (_feasible_many), straight
-    steps only, read where the Scout believed it was. Standing over the limits
-    it may move onto ground no steeper, ending less steep (stated exception)."""
+def slope_rule(T, sm, st, eps, case):
+    """Pitch and roll by heading on the orbital map (_feasible_many), every
+    step, straight or curved, sampled on the arc driven at the direction of
+    travel there, the map read where the Scout believed it was when it chose
+    the step. Standing over the limits it may move onto ground no steeper,
+    ending less steep (stated exception)."""
     c = sm.cell
-    for k in range(len(st) - 1):
-        x, y, h = st[k, 1:4]
-        x1, y1, h1 = st[k + 1, 1:4]
-        cl = math.hypot(x1 - x, y1 - y)
-        if cl < 1e-3:
+    for k in range(1, len(st)):
+        a = _step_arc(st, k, c)
+        if a is None:
             continue
-        if abs(_wrap(h1 - h)) > 1e-4:
-            T.note("orbital pitch and roll: curved steps (not tested here)", "exception", 1)
-            continue
-        tr = math.atan2(y1 - y, x1 - x)
-        d = _step_d(cl, 0.0)
-        n = max(1, int(math.ceil(d / (0.5 * c) - 1e-6)))
-        f = np.arange(0, n + 1) / n
-        ox, oy = st[k, 4] - x, st[k, 5] - y
-        sv = sm.sev(x + f * d * math.cos(tr) + ox, y + f * d * math.sin(tr) + oy, np.full(n + 1, h))
-        here = float(sm.sev(np.array([x + ox]), np.array([y + oy]), np.array([h]))[0])
+        px, py, phi, (ox, oy), body = a
+        # Within the record's float32 rounding (eps) a sample may lie on either
+        # side of a LOLA cell edge: each sample is judged at its least severe
+        # reading, where it stands at its most severe.
+        box = [(sx * eps, sy * eps) for sx in (-1, 1) for sy in (-1, 1)]
+        sv = np.min([sm.sev(px + ox + ex_, py + oy + ey_, phi) for ex_, ey_ in box], axis=0)
+        here = max(float(sm.sev(np.array([px[0] + ox + ex_]), np.array([py[0] + oy + ey_]), np.array([body]))[0])
+                   for ex_, ey_ in box)
+        curved = abs(_wrap(st[k, 3] - st[k - 1, 3])) > 1e-4
+        rule = "orbital pitch and roll, curved steps (arc)" if curved else "orbital pitch and roll, straight steps"
         if here > 1.0:
             ok = bool(np.all(sv <= here) and sv[-1] < here)
-            T.add("orbital pitch and roll, straight steps", "exception" if ok else "broken",
-                  f"{case} step {k}", float(sv.max()))
+            T.add(rule, "exception" if ok else "broken", f"{case} step {k - 1}", float(sv.max()))
         else:
-            T.add("orbital pitch and roll, straight steps", "obeyed" if np.all(sv <= 1.0) else "broken",
-                  f"{case} step {k}", float(sv.max()))
+            T.add(rule, "obeyed" if np.all(sv <= 1.0) else "broken", f"{case} step {k - 1}", float(sv.max()))
 
 
 def guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, case):
@@ -364,10 +393,20 @@ def check_batch(bdir: Path, slope=True) -> Tally:
             continue
         s = _settings(r)
         keep = crater_keepout_m(s, _ranges(r))
-        rows = np.asarray(r["crater_map"]["start"], float).reshape(-1, 3)
+        # The start map the Scouts plan round (campaign_camera: block_craters on
+        # w.map_start; sim/drive_check.py reads it the same way). The record's
+        # crater_map.start is cut to the driven neighbourhood.
+        rows = np.asarray(make_world(r["seed"], s, _ranges(r), r["summary"]["site"]).map_start, float).reshape(-1, 3)
         g = r["ground"]
         x0, y0 = g["x0"], g["y0"]
+        # The record keeps positions in float32: two of its steps at these coordinates.
+        eps = 2.0 * float(np.spacing(np.float32(max(abs(v) for v in g["bounds"]))))
         z = np.load(rec.parent / "steps.npz")
+        # SlopeMap.block_craters: the 2 m cells (centres x0 + (j + 0.5) b) within a mapped crater's radius plus keep
+        nx2 = int(math.ceil((g["bounds"][2] - x0) / PLAN_CELL_M)) + 2
+        ny2 = int(math.ceil((g["bounds"][3] - y0) / PLAN_CELL_M)) + 2
+        keep2m = crater_block(rows, x0 + (np.arange(nx2) + 0.5) * PLAN_CELL_M,
+                              y0 + (np.arange(ny2) + 0.5) * PLAN_CELL_M, keep)
         sm = None
         if slope and r["settings"].get("plan_slope") == "orbital":
             from sim.psr_sites import load_site
@@ -388,10 +427,14 @@ def check_batch(bdir: Path, slope=True) -> Tally:
             case = f"{r['run_id']} {r['terrain']['site']} {sid}"
             motion_rules(T, s, st, case)
             sortie_rules(T, s, so, es, st, case)
-            keepout_rule(T, rows, keep, x0, y0, st, case)
-            lidar_rule(T, z, sid, st, x0, y0, float(g["cell"]), case)
+            # The craters whose keep-out could reach this sortie's believed track.
+            reach = float(rows[:, 2].max()) / 2 + keep + STEP_M if len(rows) else 0.0
+            near = ((rows[:, 0] > st[:, 4].min() - reach) & (rows[:, 0] < st[:, 4].max() + reach)
+                    & (rows[:, 1] > st[:, 5].min() - reach) & (rows[:, 1] < st[:, 5].max() + reach))
+            keepout_rule(T, keep2m, keep, x0, y0, rows[near], st, float(g["cell"]), eps, case)
+            lidar_rule(T, z, sid, st, x0, y0, float(g["cell"]), eps, case)
             if sm is not None:
-                slope_rule(T, sm, st, case)
+                slope_rule(T, sm, st, eps, case)
             guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, case)
         del sm
     return T

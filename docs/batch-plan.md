@@ -60,22 +60,22 @@ per Scout-sortie (`fix-e95-cal2`: 59 MB of steps for a haynes 2 x 2).
 Every batch's records go through `python -m sim.rule_check <batch>`
 before any of its numbers is used. It tests every recorded step and event
 against the rules the Scout claims to follow. Each rule is judged as the
-Scout judges it: the map where the Scout believed it was, the lidar map as
-it stood, the path actually driven. It prints one table, rules down the
-side, most broken first, with each rule's worst case. Records only, no sim;
-about 10 s a batch.
+Scout judges it: the map where the Scout believed it was when it chose the
+step, the lidar map as it stood, the arc actually driven. A sample within
+the record's float32 rounding of a cell edge gets the benefit of the doubt.
+It prints one table, rules down the side, most broken first, with each
+rule's worst case. Records only, no sim; about a minute a batch.
 
 **What to do with a broken rule.** The batch's numbers wait until the
 broken rule is fixed in the code and the batch rerun, or until the rule is
 written down as a stated exception.
 
 **What it cannot test.** The record lacks what these rules need:
-- lidar slope cells (no gradient is recorded)
+- lidar slope cells some heading may cross (no gradient is recorded; the
+  table counts the steps that cross one)
 - the turn-back forecasts' inputs
 - which steps are retrace steps
 - the spacing of neutron readings
-- the orbital slope on curved steps, which are sampled on the chord, a
-  known fault (the table counts these steps apart)
 
 ## Outputs, sources and runs
 

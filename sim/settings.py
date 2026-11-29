@@ -663,6 +663,9 @@ class DriveModel:
     lookahead_waypoints: int = S(4, ASSUMED + "; the Scout steers for the global waypoint this many ahead "
                                               "(about 16 m)")
     local_plan_max_cells: int = S(3000, NUMERICS + "; local A* search budget, 2 m cells")
+    turn_sample_deg: float = S(1.0, NUMERICS + "; the step check samples a turning step at least this often "
+                                              "in body heading: it bounds the heading change between "
+                                              "samples, since pitch and roll on one slope change with heading")
     steep_cell_frac: float = S(0.01, ASSUMED + "; a 2 m planning cell is closed when this share of it is "
                                                "steep: any steep point, as the fine check would refuse it")
     crater_cost: float = S(4.0, ASSUMED + "; a crater cell costs 1 + this x its crater share to cross. Lidar "

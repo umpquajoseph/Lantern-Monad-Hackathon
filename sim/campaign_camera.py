@@ -725,6 +725,9 @@ class CameraSortie(Sortie):
                    stop_s=rnd(stops * each_s + (once_s if stops else 0.0), 1),
                    detour_m=rnd(r.distance - f["dist0"], 1), fix_h=rnd((self.t - f["t0"]) / 3600, 3),
                    d_since_fix_m=rnd(f["d_since"], 1), due_m=rnd(self.spacing_nominal, 1),
+                   # Driven past the spacing before the check began, whatever
+                   # the plan said (a preplanned `late` is the plan's own verdict).
+                   past_due=bool(f["d_since"] > self.spacing_nominal),
                    true_err_before_m=rnd(f["err_before"], 3), true_err_m=rnd(math.hypot(self.errx, self.erry), 3),
                    **extra)
 

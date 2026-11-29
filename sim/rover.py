@@ -54,12 +54,12 @@ LOCAL_PLAN_MAX_CELLS = _D.local_plan_max_cells   # sim/settings.py DriveModel.lo
 # - "slope": ground over the slope limit. No-go: never driven onto (checked
 #   on the 0.25 m grid by _feasible), and a 2 m planning cell is closed when
 #   at least STEEP_CELL_FRAC of it is steep (the fine check handles the rest).
-# - "crater": a crater floor under gentle slopes. Drivable, but avoided: the
-#   planner pays CRATER_COST extra per crater-covered cell, so it detours
-#   round small craters and still reaches its goal when no detour exists.
-# The earlier rule closed a whole 2 m cell for any one hazard point of either
-# kind (fraction 0.01), which fenced rover A in among the small craters near
-# its start on run 1 (it turned back at step 42).
+# - "crater": a crater floor. No-go as well: a crater is a negative obstacle
+#   (Cauligi et al. 2023, sec. 4, "the leading edge of a negative obstacle";
+#   sec. 5-D "Real Data of Negative Obstacles at Night"). Crater points are
+#   marked in haz_steep as well as haz_crater (kept for the step record), so
+#   the planner, the fine check and the enclosure check all close them; a
+#   rover standing on one may still step off it (_feasible_many).
 STEEP_CELL_FRAC = _D.steep_cell_frac   # sim/settings.py DriveModel.steep_cell_frac
 CRATER_COST = _D.crater_cost   # sim/settings.py DriveModel.crater_cost
 
@@ -306,6 +306,17 @@ class SlopeMap:
             return set(blk[blk > 0].ravel().tolist())
         return bool(around(s) & around(g))
 
+    def block_craters(self, rows, margin_m):
+        """Close the 2 m cells within a mapped crater's radius plus margin_m
+        of its centre (sim/campaign.py crater_block, crater_keepout_m): the
+        Scout plans round the craters of the map it localizes with. rows:
+        (N, 3) x, y, diameter, map frame."""
+        from sim.campaign import crater_block
+        ny, nx = self.deg.shape
+        self.crater_2m = crater_block(rows, self.x0 + (np.arange(nx) + 0.5) * self.b,
+                                      self.y0 + (np.arange(ny) + 0.5) * self.b, margin_m)
+        self._ok_base = self._labels = self._astar_buf = self._ok_all = None   # caches built on _base_ok
+
     def _base_ok(self):
         """(8, ny, nx) bool, cached: planning move t may enter 2 m cell [i, j]
         (_move_ok), off the MAP_MARGIN_M margin. The slope map never changes
@@ -313,6 +324,8 @@ class SlopeMap:
         if getattr(self, "_ok_base", None) is None:
             m = int(math.ceil(MAP_MARGIN_M / self.b))
             base = self._move_ok()
+            if getattr(self, "crater_2m", None) is not None:
+                base &= ~self.crater_2m[None]     # mapped craters' keep-out (block_craters)
             base[:, :m, :] = base[:, -m:, :] = False
             base[:, :, :m] = base[:, :, -m:] = False
             self._ok_base = base
@@ -485,7 +498,7 @@ class Rover:
         # relative geometry from depth, placed around where the rover really is.
         self.haz_fine = np.zeros(slope.fine_deg.shape, dtype=bool)    # either kind (goal_blocked)
         self.haz_steep = np.zeros(slope.fine_deg.shape, dtype=bool)   # no-go, widened by half width
-        self.haz_crater = np.zeros(slope.fine_deg.shape, dtype=bool)  # avoided, widened by half width
+        self.haz_crater = np.zeros(slope.fine_deg.shape, dtype=bool)  # crater floors (also in haz_steep)
         self.haz_2m = np.zeros(slope.deg.shape, dtype=bool)           # closed planning cells
         # Lidar slope cells open to some heading (sim/lidar.py: the footprint
         # plane's gradient, world frame): (gx, gy), NaN where none. A step
@@ -512,6 +525,9 @@ class Rover:
         self._track = []
         self._retrace = []
         self._retrace_failed = None   # where a retrace ran out of track still enclosed
+        # known_fn(xs, ys) -> (len(ys), len(xs)) bool: the lidar map has judged the
+        # cell at each (x, y) (sim/lidar.py HazardMemory.known_grid). Set by camera runs.
+        self.known_fn = None
         self._steps = 0
         self._check_due = False
         self._checked_at = -ENCLOSE_EVERY
@@ -637,7 +653,7 @@ class Rover:
 
     def _follow_sensing(self):
         """One step for a rover on its own sensors: local A* around what the
-        lidar found (steep = closed, crater = costly), then an arc toward the
+        lidar found (every hazard closed), then an arc toward the
         plan aim_m ahead no tighter than the steering allows, or a turn in
         place (the note at the top)."""
         est = self.estimate
@@ -752,7 +768,8 @@ class Rover:
         its map lets it drive into, each judged for the heading it is entered
         on as _feasible_many judges a step
         (lidar no-go cells, lidar slope cells and the planner's slope, both
-        by heading), never reaches the edge of a box ENCLOSE_HALF_M each side.
+        by heading; with known_fn, only cells the lidar has judged), never
+        reaches the edge of a box ENCLOSE_HALF_M each side.
         Cells are ENCLOSE_CELL_M, each closed to a heading when any 0.25 m
         cell in it is."""
         sm, c = self.slope, self.slope.cell
@@ -766,6 +783,10 @@ class Rover:
             return False, None, None    # at the ground's edge: the map margin, not a trap
         win = (slice(i0, i0 + m * k), slice(j0, j0 + m * k))
         steep = self.haz_steep[win].reshape(m, k, m, k).any(axis=(1, 3))
+        if self.known_fn is not None:
+            # Ground the lidar has not judged is not a way out.
+            steep |= ~self.known_fn(sm.x0 + (j0 + (np.arange(m) + 0.5) * k) * c,
+                                    sm.y0 + (i0 + (np.arange(m) + 0.5) * k) * c)
         ii, jj = np.mgrid[i0:i0 + m * k, j0:j0 + m * k]
         px, py = sm.x0 + jj * c, sm.y0 + ii * c
         ok = []
@@ -868,8 +889,8 @@ class Rover:
         step is driven; this only counts it. flag: what the Scout knew there,
         "none" (neither the orbital slope nor the lidar flagged it), "orbital"
         (allowed only as the way off orbital-steep ground, _feasible),
-        "lidar_steep" (stepping off a lidar hazard) or "lidar_crater" (a costed
-        crater interior). Orbital planning only: on the truth it cannot happen."""
+        "lidar_crater" (stepping off a lidar crater floor) or "lidar_steep"
+        (stepping off another lidar hazard). Orbital planning only: on the truth it cannot happen."""
         sm = self.slope
         if not sm.orbital or d <= 0:
             return
@@ -886,8 +907,8 @@ class Rover:
         j = int(np.clip(round((px[k] - sm.x0) / c), 0, self.haz_fine.shape[1] - 1))
         orb = float(sm.at(px[k], py[k]))
         lid = bool(self.haz_steep[i, j]) or float(self._lidar_sev(px[k:k + 1], py[k:k + 1], h)[0]) > 1.0
-        flag = ("orbital" if float(sm.sev(px[k], py[k], h)) > 1.0 else "lidar_steep" if lid
-                else "lidar_crater" if self.haz_crater[i, j] else "none")
+        flag = ("orbital" if float(sm.sev(px[k], py[k], h)) > 1.0 else "lidar_crater" if self.haz_crater[i, j]
+                else "lidar_steep" if lid else "none")
         self.steep_steps.append((float(px[k]), float(py[k]), float(sm.true_at(px[k], py[k])), orb, flag))
 
     def _note_move(self):
@@ -1002,11 +1023,23 @@ class Rover:
         # The orbital slope blocks the goal only when no heading may enter it.
         return bool(self.haz_fine[i, j]) or not bool(self.slope.open_any(gx, gy))
 
+    def goal_on_crater(self):
+        """True if the goal, placed as goal_blocked places it, is on a crater
+        floor the lidar has found (haz_crater)."""
+        if self.goal is None:
+            return False
+        gx = self.true[0] + self.goal[0] - self.estimate[0]
+        gy = self.true[1] + self.goal[1] - self.estimate[1]
+        c = self.slope.cell
+        i = int(np.clip(round((gy - self.slope.y0) / c), 0, self.haz_crater.shape[0] - 1))
+        j = int(np.clip(round((gx - self.slope.x0) / c), 0, self.haz_crater.shape[1] - 1))
+        return bool(self.haz_crater[i, j])
+
     def add_hazards(self, world_xy, kinds=None, clear=None, grads=None):
         """Mark hazard points from the lidar (world xy, true frame), widened
         by the rover's half width, for _feasible and the local planner.
         kinds: "crater" | "slope" | "rock" per point (sim/lidar.py); on a
-        sensing rover, craters are costly and the rest no-go. Without kinds
+        sensing rover all are no-go (craters are also kept in haz_crater). Without kinds
         every point is no-go and closes its 2 m cell, as before.
         clear (sensing rover): world boxes (xmin, xmax, ymin, ymax) the
         lidar's map has judged afresh (sim/lidar.py Lidar.judge). Their marks
@@ -1052,6 +1085,7 @@ class Rover:
             self._mark(pts[~soft & ~flat], self.haz_steep)
             self._mark(pts[flat & ~bydir], self.haz_steep, r=0)
             self._mark(pts[soft], self.haz_crater)
+            self._mark(pts[soft], self.haz_steep)      # a crater floor is no-go (the note at the top)
             # _mark sets cells only within r of a point: refresh haz_fine and
             # its count in that window (and the cleared boxes), not over the
             # whole 0.25 m map (51M cells on a run ground; the whole-map OR and

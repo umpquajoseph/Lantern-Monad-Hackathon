@@ -666,6 +666,18 @@ class HazardMemory:
             verdict[dst] = t["verdict"][src]
         return base, verdict
 
+    def known_grid(self, xs, ys):
+        """(len(ys), len(xs)) bool: the cell holding world (x, y) has at least
+        MIN_RETURNS returns, what _judge_moments needs to judge it ("known").
+        xs, ys: ascending world coordinates."""
+        c = self.c
+        ii = np.floor(np.asarray(xs, float) / c).astype(int)
+        jj = np.floor(np.asarray(ys, float) / c).astype(int)
+        i0, j0 = int(ii.min()), int(jj.min())
+        base, _ = self.window(i0, int(ii.max()) + 1, j0, int(jj.max()) + 1)
+        n = base["n"][ii - i0][:, jj - j0]          # (x, y)
+        return (n >= MIN_RETURNS).T
+
     def judge(self, i0, i1, j0, j1, slope_mode="footprint"):
         """Step 3 for every cell in box [i0, i1) x [j0, j1), from the merged sums of the
         box and the RING_CELLS around it (what a verdict reads); stores the verdicts

@@ -224,6 +224,8 @@ class CameraRig:
             del site
         elif s.plan_slope != "truth":
             raise ValueError(f"plan_slope {s.plan_slope!r}: 'orbital' or 'truth'")
+        # The Scouts plan round the starting map's craters, as Campaign.route does.
+        self.slope.block_craters(w.map_start, camp.keepout_m)
         n = h.shape[0]
         self.ground = {"file": f"run_ground/{self.ground_path.name}", "x0": float(x0), "y0": float(y0),
                        "cell": float(cell), "bounds": [rnd(x0 - cell / 2, 2), rnd(y0 - cell / 2, 2),
@@ -392,6 +394,10 @@ class CameraSortie(Sortie):
         self.vis.rng = _AheadRng(self.vis.rng)
         self.lid = Lidar(rig.scene, rng_for(camp.seed, 7, si, n))
         self.lid.slope_mode = "footprint" if camp.s.slope_test == "footprint" else "2m"
+        r.known_fn = self.lid.memory.known_grid     # the retrace's enclosure check (Rover._flood)
+        # The stuck watch (_stuck_watch): where the Scout's current stay began
+        # (true x, y, t), the drive time since, and whether it was recorded.
+        self._stuck_at, self._stuck_held_s, self._stuck_logged, self.stuck_events = None, 0.0, False, 0
         self.map_true = self._map_truth()
         self.drift_true = w.draws["drift_frac"]
         self.k = 0
@@ -1054,6 +1060,10 @@ class CameraSortie(Sortie):
             self.event("waypoint_skipped", reason="off_ground", goal=[rnd(gx, 2), rnd(gy, 2)])
             self.skipped += 1
             return True
+        if self._in_mapped_crater(gx, gy):
+            self.event("waypoint_skipped", reason="crater", goal=[rnd(gx, 2), rnd(gy, 2)])
+            self.skipped += 1
+            return True
         r.set_goal((gx, gy))
         best, since = math.hypot(gx - self.ex, gy - self.ey), 0
         pp = r.pingpong_blocks
@@ -1062,6 +1072,12 @@ class CameraSortie(Sortie):
                 return False
             dist = math.hypot(gx - self.ex, gy - self.ey)
             if dist < s.cam_arrive_m or (dist < BLOCKED_ARRIVE_M and r.goal_blocked()):
+                return True
+            if r.goal_on_crater():
+                # The lidar has found a crater floor at the goal: a negative
+                # obstacle (Rover's note on hazards), not driven to.
+                self.event("waypoint_skipped", reason="crater", goal=[rnd(gx, 2), rnd(gy, 2)])
+                self.skipped += 1
                 return True
             td = self.time["drive"]
             self._step()
@@ -1095,6 +1111,33 @@ class CameraSortie(Sortie):
                 self.event("waypoint_skipped", reason="blocked", goal=[rnd(gx, 2), rnd(gy, 2)])
                 self.skipped += 1
                 return True
+
+    def _in_mapped_crater(self, gx, gy):
+        """The goal (believed frame) lies inside a crater of the Scout's map
+        (Campaign.map_arr, mapped radius)."""
+        c = self.c
+        if c.map_tree is None or not len(c.map_arr):
+            return False
+        for k in c.map_tree.query_ball_point((gx, gy), r=float(c.map_arr[:, 2].max()) / 2):
+            if math.hypot(gx - c.map_arr[k, 0], gy - c.map_arr[k, 1]) < c.map_arr[k, 2] / 2:
+                return True
+        return False
+
+    def _stuck_watch(self, dt):
+        """Record a "stuck" event, once per stay, when the Scout has driven
+        STUCK_MIN_H (drive time) without leaving STUCK_RADIUS_M of where the
+        stay began: the state _flat_reason labels at a flat battery, recorded
+        when it happens. Changes nothing the Scout does."""
+        a = self._stuck_at
+        if a is None or math.hypot(self.tx - a[0], self.ty - a[1]) > STUCK_RADIUS_M:
+            self._stuck_at, self._stuck_held_s, self._stuck_logged = (self.tx, self.ty, self.t), 0.0, False
+            return
+        self._stuck_held_s += dt
+        if not self._stuck_logged and self._stuck_held_s >= STUCK_MIN_H * 3600.0:
+            self._stuck_logged = True
+            self.stuck_events += 1
+            self.event("stuck", since_t=rnd(a[2], 1), held_h=rnd(self._stuck_held_s / 3600.0, 2),
+                       radius_m=STUCK_RADIUS_M)
 
     def _odometry(self, d, dh):
         """sim/rover.py's odometer model with the world's drift_frac (a scale
@@ -1139,6 +1182,7 @@ class CameraSortie(Sortie):
         # 'scheduled' fixes (check()) fall due here, never inside one. 'preplanned'
         # fixes are planned with each leg (drive_to); 'straight' ones start here.
         self._after_move(d, dt, checks=self.fix_mode == "scheduled" and self._fix is None)
+        self._stuck_watch(dt)
         if self.fix_mode == "straight" and not self.lost:
             self._straight_tick()
         self._pass_update(rims)

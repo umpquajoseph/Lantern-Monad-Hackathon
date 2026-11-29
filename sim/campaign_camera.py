@@ -725,9 +725,10 @@ class CameraSortie(Sortie):
                    stop_s=rnd(stops * each_s + (once_s if stops else 0.0), 1),
                    detour_m=rnd(r.distance - f["dist0"], 1), fix_h=rnd((self.t - f["t0"]) / 3600, 3),
                    d_since_fix_m=rnd(f["d_since"], 1), due_m=rnd(self.spacing_nominal, 1),
-                   # Driven past the spacing before the check began, whatever
-                   # the plan said (a preplanned `late` is the plan's own verdict).
-                   past_due=bool(f["d_since"] > self.spacing_nominal),
+                   # The fix landed past the spacing, counting the drive since
+                   # the last fix to where this one is taken, whatever the plan
+                   # said (a preplanned `late` is the plan's own verdict).
+                   past_due=bool(f["d_since"] + (r.distance - f["dist0"]) > self.spacing_nominal),
                    true_err_before_m=rnd(f["err_before"], 3), true_err_m=rnd(math.hypot(self.errx, self.erry), 3),
                    **extra)
 
@@ -754,9 +755,12 @@ class CameraSortie(Sortie):
         and outside every mapped crater's keep-out (SlopeMap.kept_out). The survey leaves the route R (the
         survey radius) before the crater.
 
-        Chosen: among surveys that leave the route within fix_plan_early_m
-        before the due point, the one adding the least driving; else the first
-        one after it (a late fix: the honest result where the map holds no
+        The fix is taken at the half circle's last point, so a survey's fix
+        falls at s_fix: where it leaves the route plus the drive from there
+        to that point. Chosen: among surveys whose fix falls no earlier than
+        fix_plan_early_m before the due point and by it, the one adding the
+        least driving; else the one whose fix comes first
+        after it (a late fix: the honest result where the map holds no
         landmark near the due point). The plan's `now` is True when the survey
         leaves the route before `goal` (drive_to does it on this waypoint);
         otherwise a later waypoint of the leg plans it again. None when the
@@ -773,12 +777,18 @@ class CameraSortie(Sortie):
         L = float(cum[-1])
         L_hop = float(cum[n_hop - 1])
         due = max(0.0, self.spacing_nominal - self.d_fix)
-        lo_s = max(0.0, due - s.fix_plan_early_m)
-        if lo_s > L or L < 1e-6:
-            return None
+        lo_s = max(0.0, due - s.fix_plan_early_m)   # the earliest a fix may fall
         lo, hi = s.fix_crater_d_m
-        n = max(2, int(math.ceil((L - lo_s) / LEG_SAMPLE_M)) + 1)
-        samples = np.array([self._along(P, cum, v) for v in np.linspace(lo_s, L, n)])
+        # The longest drive from leaving the route to the fix: out to the
+        # near observation point (within fix_reach_m of the route) and half
+        # way round the largest landmark's survey circle.
+        R_max = hi / 2 + s.fix_survey_offset_m
+        drive_max = s.fix_reach_m + s.fix_survey_offset_m + math.pi * R_max
+        lo_d = max(0.0, lo_s - drive_max)          # the earliest a survey may leave the route
+        if lo_d > L or L < 1e-6:
+            return None
+        n = max(2, int(math.ceil((L - lo_d) / LEG_SAMPLE_M)) + 1)
+        samples = np.array([self._along(P, cum, v) for v in np.linspace(lo_d, L, n)])
         cand = set()
         for q in c.map_tree.query_ball_point(samples, s.fix_reach_m + hi / 2 + LEG_SAMPLE_M):
             cand.update(q)
@@ -794,7 +804,7 @@ class CameraSortie(Sortie):
                 continue
             R = d / 2 + s.fix_survey_offset_m
             sd = sc - R
-            if sd < lo_s or sd > L:
+            if sd < lo_d or sd > L:
                 continue
             sr = min(L, sc + R)
             pd, pr = self._along(P, cum, max(sd, 0.0)), self._along(P, cum, sr)
@@ -812,16 +822,21 @@ class CameraSortie(Sortie):
                 # drive.
                 key = (round(cost, 1), self._project(P, cum, pts[len(pts) // 2])[1])
                 if got is None or key < got[0]:
-                    got = (key, pts)
+                    got = (key, pts, math.dist(pd, pts[0]) + arc)
             if got is None:
                 continue
-            plan = dict(row=int(i), cx=cx, cy=cy, d=d, pts=got[1], depart=pd, s_depart=sd, due=due,
+            # The fix is taken at the half circle's last point: the spacing
+            # counts the drive there from where the survey leaves the route.
+            s_fix = sd + got[2]
+            if s_fix < lo_s:
+                continue
+            plan = dict(row=int(i), cx=cx, cy=cy, d=d, pts=got[1], depart=pd, s_depart=sd, s_fix=s_fix, due=due,
                         along=(-math.cos(a_in), -math.sin(a_in)), R=R,
-                        cost=got[0][0], late=sd > due, now=sd <= L_hop)
-            if sd <= due:
+                        cost=got[0][0], late=s_fix > due, now=sd <= L_hop)
+            if s_fix <= due:
                 if best_in is None or plan["cost"] < best_in["cost"]:
                     best_in = plan
-            elif due <= L and (best_late is None or (sd, plan["cost"]) < (best_late["s_depart"], best_late["cost"])):
+            elif due <= L and (best_late is None or (s_fix, plan["cost"]) < (best_late["s_fix"], best_late["cost"])):
                 best_late = plan
         return best_in or best_late
 
@@ -1016,7 +1031,8 @@ class CameraSortie(Sortie):
                 break
             self._survey(plan["row"], plan["cx"], plan["cy"], plan["d"], plan["pts"], why="preplanned",
                          in_step=False, late=bool(plan["late"]), detour_planned_m=rnd(plan["cost"], 1),
-                         depart_at_m=rnd(plan["s_depart"], 1), due_at_m=rnd(plan["due"], 1))
+                         depart_at_m=rnd(plan["s_depart"], 1), fix_at_m=rnd(plan["s_fix"], 1),
+                         due_at_m=rnd(plan["due"], 1))
             if self.lost:
                 return False
             self._passed = leg
@@ -1122,7 +1138,7 @@ class CameraSortie(Sortie):
             self._skip("crater", gx, gy)
             return True
         r.set_goal((gx, gy))
-        best, since = math.hypot(gx - self.ex, gy - self.ey), 0
+        best, since, rocked = math.hypot(gx - self.ex, gy - self.ey), 0, 0
         pp = r.pingpong_blocks
         while True:
             if self._blocked(act):
@@ -1149,9 +1165,10 @@ class CameraSortie(Sortie):
                 best += self._fix_shift
                 self._fix_shift = None
             if nd < best - PROGRESS_M:
-                best, since = nd, 0
+                best, since, rocked = nd, 0, 0
             else:
                 since += 1
+                rocked += r.pingpong_blocks - pp
             if r.pingpong_blocks > pp and r.goal_blocked():
                 # The Scout drove back to where it was two moves ago (the
                 # back-and-forth guard, Rover._note_move) and its own map puts
@@ -1162,7 +1179,10 @@ class CameraSortie(Sortie):
                 self._skip("hazard", gx, gy)
                 return True
             pp = r.pingpong_blocks
-            if since >= s.cam_stuck_steps:
+            # No way to the goal: rocking between the same spots, a full turn
+            # in place with no route, or cam_stuck_steps without progress.
+            if since >= s.cam_stuck_steps or rocked >= s.cam_rocking_max or r.blind_turned_deg >= 360.0:
+                r.blind_turned_deg = 0.0
                 self._skip("blocked", gx, gy)
                 return True
 

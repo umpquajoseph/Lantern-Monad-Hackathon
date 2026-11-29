@@ -46,10 +46,10 @@ from sim.terrain import DATA
 
 ACT_RETURN, ACT_SURVEY, ACT_CHECK, ACT_DRILL, ACT_SEARCH = 2, 1, 3, 5, 6
 PLAN_CELL_M = 2.0   # SlopeMap.b on the run grounds: the 2 m planning cell
-# Assumed: the slope rule samples a turning step so the heading changes by at
-# most this much between samples (finer than the code's half cell), so a peak
-# between the step check's own samples is seen.
-SLOPE_TURN_SAMPLE_DEG = 1.0
+# The slope rule samples a turning step so the heading changes by at most
+# this much between samples: the step check's own bound (sim/settings.py
+# DriveModel.turn_sample_deg, numerics), so a peak between samples is seen.
+SLOPE_TURN_SAMPLE_DEG = DriveModel().turn_sample_deg
 
 
 def _wrap(a):

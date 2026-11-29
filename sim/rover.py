@@ -592,6 +592,7 @@ class Rover:
         self.point_turns = 0      # sensing runs: turns in place
         self.n_hazard_cells = 0
         self.stuck_turns = 0      # turns in place because no way forward was clear
+        self.blind_turned_deg = 0.0   # turned in place since the planner last found a way (no route)
         self.reversals = 0        # sensing runs: steps driven backwards out of a dead end
         self._backed_from = None  # where the last reversal started (one reversal per dead end)
         self.last_reverse = False # the last step was driven backwards (odometry reads it)
@@ -781,8 +782,10 @@ class Rover:
             self.true = np.array([x, y, h + math.radians(self.point_turn_blind_deg)])
             self.point_turns += 1
             self.stuck_turns += 1
+            self.blind_turned_deg += self.point_turn_blind_deg
             self._check_due = True
             return 0.0, math.radians(self.point_turn_blind_deg)
+        self.blind_turned_deg = 0.0
         self.local_plan = self._shortcut(route, off)   # true frame
         aim = self._aim_along(self.local_plan, self.aim_m)
         bearing = math.atan2(aim[1] - y, aim[0] - x)
@@ -793,13 +796,22 @@ class Rover:
         arcs += [-lim, lim]                       # the tightest arcs, both ways
         blocked = False
         if abs(want) <= lim:
-            # The aim within one arc: drive the clear arc ending nearest it.
+            # The aim within one arc: drive the clear arc ending nearest it in
+            # heading, among those that bring the Scout nearer the aim.
             # Each arc is judged on its chord (the mean heading), for the
             # full step length.
             feas, share = self._feasible_many(x, y, [h + dh / 2 for dh in arcs], d, h, arcs)
             best, best_cost = None, None
+            d_aim = math.hypot(aim[0] - x, aim[1] - y)
             for dh, ok, sh in zip(arcs, feas, share):
                 if not ok:
+                    continue
+                # Only an arc that ends nearer the aim than the Scout stands:
+                # one ending farther away turns it from its way, and the
+                # next step must turn back (a reversal). With none, it turns
+                # in place to the clear heading nearest the aim (below).
+                ex_, ey_, _, _ = self._arc_end(x, y, h, d, dh)
+                if math.hypot(aim[0] - ex_, aim[1] - ey_) >= d_aim:
                     continue
                 # Heading error to the aim (rad), plus the crater ground the step crosses.
                 c = abs(want - dh) + 0.1 * CRATER_COST * float(sh)
@@ -1042,9 +1054,20 @@ class Rover:
         self._moves = (self._moves + [self.true[:2].copy()])[-3:]
         if len(self._moves) == 3 and np.hypot(*(self._moves[2] - self._moves[0])) < 0.5:
             sm = self.slope
-            hx, hy = self._moves[1]
-            bi = int(np.clip((hy - sm.y0) // sm.b, 0, self.haz_2m.shape[0] - 1))
-            bj = int(np.clip((hx - sm.x0) // sm.b, 0, self.haz_2m.shape[1] - 1))
+            cell = lambda px, py: (int(np.clip((py - sm.y0) // sm.b, 0, self.haz_2m.shape[0] - 1)),
+                                   int(np.clip((px - sm.x0) // sm.b, 0, self.haz_2m.shape[1] - 1)))
+            here = cell(*self.true[:2])
+            bi, bj = cell(*self._moves[1])
+            if (bi, bj) == here:
+                # Both ends of the turnaround in the cell it stands in, which
+                # the planner and the step check leave open: close instead the
+                # cell the local plan leads into, the way the steps keep
+                # failing to reach.
+                nxt = next((cell(px, py) for px, py in self.local_plan[1:] if cell(px, py) != here), None)
+                if nxt is None:
+                    self._moves = []
+                    return
+                bi, bj = nxt
             self.pingpong_2m[bi, bj] = True
             self.haz_2m[bi, bj] = True
             self.pingpong_blocks += 1

@@ -80,6 +80,7 @@ LOCAL_PLAN_MAX_CELLS = _D.local_plan_max_cells   # sim/settings.py DriveModel.lo
 #   the planner, the fine check and the enclosure check all close them; a
 #   rover standing on one may still step off it (_feasible_many).
 STEEP_CELL_FRAC = _D.steep_cell_frac   # sim/settings.py DriveModel.steep_cell_frac
+TURN_SAMPLE_DEG = _D.turn_sample_deg   # sim/settings.py DriveModel.turn_sample_deg (numerics)
 CRATER_COST = _D.crater_cost   # sim/settings.py DriveModel.crater_cost
 
 # How a sensing rover steers (Rover.set_steering, from Settings): it aims at
@@ -1008,9 +1009,10 @@ class Rover:
         sm = self.slope
         if not sm.orbital or d <= 0:
             return
-        # Every half cell along the arc driven (its length from the chord d).
+        # Every half cell along the arc driven (its length from the chord d)
+        # and every TURN_SAMPLE_DEG of the body's turn, whichever is finer.
         da = d * ((turn / 2) / math.sin(turn / 2) if abs(turn) > 1e-9 else 1.0)
-        n = max(1, int(math.ceil(da / (0.5 * sm.cell))))
+        n = max(1, int(math.ceil(da / (0.5 * sm.cell))), int(math.ceil(abs(turn) / math.radians(TURN_SAMPLE_DEG))))
         f = np.arange(1, n + 1) / n
         px, py, hb = arc_points(x, y, h - turn / 2, da, turn, f)   # hb: the heading at each sample
         # Over the limits for the heading driven (sim/footprint.py severity).
@@ -1434,8 +1436,10 @@ class Rover:
         # half the turn.
         phi0 = (np.array(hs, dtype=np.float64) - tw / 2)[:, None]
         # Where it stands (f = 0, at the heading it starts the step at: after a
-        # turn in place, the new one), then every half cell along the arc.
-        n = max(1, int(math.ceil(d / (0.5 * c))))
+        # turn in place, the new one), then every half cell along the arc and
+        # every TURN_SAMPLE_DEG of the body's turn, whichever is finer.
+        n = max(1, int(math.ceil(d / (0.5 * c))),
+                int(math.ceil(float(np.abs(tw).max(initial=0.0)) / math.radians(TURN_SAMPLE_DEG))))
         f = np.arange(0, n + 1) / n
         px, py, hsam = arc_points(x, y, phi0, d, tw[:, None], f[None, :])
         # hsam, the body's heading at each sample: the start heading plus the

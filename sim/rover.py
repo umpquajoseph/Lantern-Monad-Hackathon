@@ -1410,7 +1410,16 @@ class Rover:
             ok_s = np.all(s <= here, axis=1) & (s[:, -1] < here)
         else:
             ok_s = np.all(s <= 1.0, axis=1)
-        feas = ins & ~bad_haz & ok_s
+        # A step may not end in a planning cell the back-and-forth guard closed
+        # (_note_move), other than the one it stands in: the guard closes the
+        # turnaround so the Scout goes another way, and the local plan alone
+        # does not stop a 2 m arc ending back in it.
+        b = sm.b
+        bi = np.clip(((py[:, -1] - sm.y0) // b).astype(int), 0, self.pingpong_2m.shape[0] - 1)
+        bj = np.clip(((px[:, -1] - sm.x0) // b).astype(int), 0, self.pingpong_2m.shape[1] - 1)
+        si, sj = int(np.clip((y - sm.y0) // b, 0, self.pingpong_2m.shape[0] - 1)), int(np.clip((x - sm.x0) // b, 0, self.pingpong_2m.shape[1] - 1))
+        back_in = self.pingpong_2m[bi, bj] & ~((bi == si) & (bj == sj))
+        feas = ins & ~bad_haz & ok_s & ~back_in
         # _crater_share: every cell along the step
         m = max(1, int(math.ceil(d / c)))
         gd = (np.arange(1, m + 1) / m) * d

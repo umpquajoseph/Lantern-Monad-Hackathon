@@ -955,7 +955,8 @@ class Sortie:
         self.event("search_end", find_id=f["find_id"], radius_m=rnd(radius, 2), result=det["result"],
                    reason=det.get("reason"), combined_bound95=rnd(comb, 2),
                    match_combined_bound95=det.get("combined_bound95"), bound_over_limit=bool(over),
-                   truth_has_deposit=bool(sc["truth_has_deposit"]),
+                   truth_has_deposit=bool(sc["truth_has_deposit"]), find_deposits=sc["find_deposits"],
+                   match_deposits=sc["match_deposits"],
                    false_confirmed=bool(sc["false_confirmed"]), missed=bool(sc["missed"]))
         self.search_results.append((f["find_id"], det["result"], det))
         if det["result"] == "confirmed" and self.drills_left > 0 and not self.returning:
@@ -1547,12 +1548,10 @@ class Campaign:
         ends = [e for e in ev if e["type"] == "search_end"]
         fixes = sum(r["fixes"] for r in sr)
         wrong = sum(r["wrong_matches"] for r in sr)
-        # Deposits that a find landed in (by the finder's true position).
+        # Deposits a find's reading was on (footprint overlap at the finder's true position).
         hit = set()
-        for fid, (x, y) in self.true_find_xy.items():
-            for k, d in enumerate(self.world.ice):
-                if math.hypot(x - d["x"], y - d["y"]) <= d["radius"]:
-                    hit.add(k)
+        for fid, xy in self.true_find_xy.items():
+            hit.update(X.deposits_under(xy, self.world.ice, s))
         covered = self._covered_cells()
         cov_set = set(map(tuple, covered.tolist())) if len(covered) else set()
         cell = self.world.cell

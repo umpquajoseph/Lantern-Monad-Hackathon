@@ -408,8 +408,8 @@ def footprint_points(s: Settings) -> list:
 
 
 def deposit_at(true_xy, truth_ice, s: Settings) -> int | None:
-    """Index of the deposit really at this true position, or None. The one rule every
-    ice truth is scored by: the deposits alone, since the regolith's background
+    """Index of the deposit really at this true position, or None: the drill's hit.
+    Scored on the deposits alone, since the regolith's background
     hydrogen (Settings.background_weh_wt), in every reading, is not ice to be found.
 
     "Really there" means the noise-free reading is at or above the find
@@ -431,23 +431,34 @@ def deposit_at(true_xy, truth_ice, s: Settings) -> int | None:
     return best if total >= th else None
 
 
-def score_search(find_true_xy, result: str, truth_ice, s: Settings, match_true_xy=None) -> dict:
-    """Score one search against the truth.
+def deposits_under(true_xy, truth_ice, s: Settings) -> list:
+    """Indices of the deposits a reading taken at this true position was on: those
+    whose disc (radius dep["radius"], where the field equals the find threshold)
+    overlaps the sensor footprint disc (Settings.footprint_radius_m) centred there."""
+    p = _xy(true_xy)
+    return [k for k, dep in enumerate(truth_ice)
+            if math.hypot(p[0] - dep["x"], p[1] - dep["y"]) < dep["radius"] + s.footprint_radius_m]
 
-    - truth_has_deposit: a deposit is really at the finder's true position.
-    - false_confirmed: confirmed, but no deposit is there, or the matching
-      reading sits on a different deposit (when its true position is given).
-    - missed: unconfirmed although the deposit is there.
+
+def score_search(find_true_xy, result: str, truth_ice, s: Settings, match_true_xy=None) -> dict:
+    """Score one search against the truth, by footprint overlap (deposits_under).
+
+    - find_deposits: the deposits the find's reading was on, at the finder's
+      true position. truth_has_deposit: there is at least one.
+    - match_deposits: the deposits the matching reading was on, at the
+      searcher's true position (None when no match position is given).
+    - false_confirmed: confirmed, but the find's reading was on no deposit, or
+      the matching reading was on none of the find's deposits.
+    - missed: unconfirmed although the find's reading was on a deposit.
     """
-    dep = deposit_at(find_true_xy, truth_ice, s)
-    has = dep is not None
+    find_deps = deposits_under(find_true_xy, truth_ice, s)
+    match_deps = deposits_under(match_true_xy, truth_ice, s) if match_true_xy is not None else None
+    has = bool(find_deps)
     false_c = False
     if result == "confirmed":
-        false_c = not has
-        if has and match_true_xy is not None:
-            false_c = deposit_at(match_true_xy, truth_ice, s) != dep
-    return {"truth_has_deposit": has, "deposit": dep, "false_confirmed": false_c,
-            "missed": result == "unconfirmed" and has}
+        false_c = not has or (match_deps is not None and not set(match_deps) & set(find_deps))
+    return {"truth_has_deposit": has, "find_deposits": find_deps, "match_deposits": match_deps,
+            "false_confirmed": false_c, "missed": result == "unconfirmed" and has}
 
 
 def score_added(added: dict, craters_missing, s: Settings) -> dict:

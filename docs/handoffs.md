@@ -197,7 +197,7 @@ Events:
 | `fix_unavailable` | a fix was due and no landmark was in reach: `est`, `bound95`, `reason` (`no_landmark`, `no_landmark_on_leg`), `reach_m`, `d_since_fix_m`, truth `true_err_m` |
 | `reading` | only above `find_threshold_wt`: `reading_wt`, `est`, `bound95` (stored bound), `pf_bound95`, `anchor` |
 | `find` | `find_id`, `est`, `bound95` (stored bound), `pf_bound95`, `reading_wt`, `anchor` |
-| `search_start`, `search_end` | `find_id`, `radius_m`, `combined_bound95` (find's and searcher's stored bounds at the start); start adds `find_bound95`, `searcher_bound95`. End adds `result` (`confirmed` / `unconfirmed`), `reason` (`match` / `no_readings` / `no_match`), `match_combined_bound95` (the matched reading's, or null), `bound_over_limit` (that bound, or with no match `combined_bound95`, over `confirm_bound_max_m`: draft 4.4's caveat on the verdict, which never refuses it), truth `truth_has_deposit`, `false_confirmed`, `missed`. Older records: reason `bound_too_large` (a match refused for its bound), no `bound_over_limit`. A search that cannot finish in the sortie ends in `search_abandoned` instead |
+| `search_start`, `search_end` | `find_id`, `radius_m`, `combined_bound95` (find's and searcher's stored bounds at the start); start adds `find_bound95`, `searcher_bound95`. End adds `result` (`confirmed` / `unconfirmed`), `reason` (`match` / `no_readings` / `no_match`), `match_combined_bound95` (the matched reading's, or null), `bound_over_limit` (that bound, or with no match `combined_bound95`, over `confirm_bound_max_m`: draft 4.4's caveat on the verdict, which never refuses it), truth `find_deposits` (indices into `truth.ice` of the deposits the find's reading was on: a deposit's disc, radius `radius`, overlaps the `footprint_radius_m` footprint at the finder's true position), `match_deposits` (the same at the searcher's true position for the matching reading, or null), `truth_has_deposit` (`find_deposits` not empty), `false_confirmed` (confirmed, and the find's reading was on no deposit or the matching reading on none of the find's), `missed` (unconfirmed, and the find's reading was on a deposit). Records without `find_deposits` scored these three by `deposit_at` at the two points instead. Older records: reason `bound_too_large` (a match refused for its bound), no `bound_over_limit`. A search that cannot finish in the sortie ends in `search_abandoned` instead |
 | `search_abandoned` | `find_id`, `reason` (`unreached` / `energy` / `time` / `fault` / `lost`), `dist_m`, `radius_m`, `points_done`, `points_planned`, `partial`, `combined_bound95`. The find stays `find`. Old records call the unreached case `search_unreached` |
 | `drill` | `find_id`, `est`, `true_err_m`; truth `miss_m`, `hit` |
 | `sighting` | an unmatched rim arc fitted with a circle: `est`, `d_est`, `bound95`, `anchor`, `points`, `fit_rms_m` |
@@ -260,7 +260,7 @@ reserve", Figure 1a), `sorties_below_reserve`, `sorties_fault_return`, `scouts_l
 `confirmed`, `false_confirmed`, `deposits_missed`, `area_km2`, `h_drive`,
 `h_check`, `h_reading`, `h_drill`, `h_wait`, `dock_reg_err_m`, `fixes`,
 `drills`, `drill_hit_rate`, `survey_err_p95_m`, `deposits_in_area`,
-`deposits_unfound`, `added_misplaced`, `craters_added`, `campaign_days`,
+`deposits_unfound` (in the area, and no find's reading was on it by the same footprint overlap; older rows: no find's true position inside its radius), `added_misplaced`, `craters_added`, `campaign_days`,
 `nav`, `steps`, `s_per_step`, `rim_points`, `false_match_rate`,
 `unpaired_share`, `waypoints_skipped`, `searches_abandoned`, `searches`
 (search_end events), `confirm_rate` (confirmed / searches),
@@ -283,7 +283,7 @@ they are never treated as independent (draft 4.4).
 Scout side, no truth: `search_area`, `pick_searcher`, `search_points`,
 `judge_search` / `judge_search_detail`, `merge_sightings`.
 World side, truth, for scoring only: `crater_view`, `wrong_match_cause`,
-`make_sighting`, `deposit_at`, `score_search`, `score_added`.
+`make_sighting`, `deposit_at` (the drill's `hit`), `deposits_under` (search and summary truth), `score_search`, `score_added`.
 
 A find is `{"find_id", "scout", "sortie_id", "est": [x, y], "bound95",
 "pf_bound95", "reading_wt", "anchor", "status"}` (`bound95` the stored bound), `status` one of `find`, `confirmed`,

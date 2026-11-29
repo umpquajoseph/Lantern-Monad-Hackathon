@@ -180,7 +180,7 @@ class Settings:
                                      "is for one 5 m stretch of track (50 s at 10 cm/s)")
     # Hydrogen in dry polar regolith: every reading is this plus the deposits'
     # concentration (sim/campaign.py read_here). It is not ice to be found: a find is
-    # scored on the deposits alone (sim/crossing.py deposit_at). Test case 0.0: dry
+    # scored on the deposits alone (sim/crossing.py deposits_under, deposit_at). Test case 0.0: dry
     # ground reads zero.
     background_weh_wt: float = S(0.13, "Livengood et al., LEND polar hydrogen (NTRS 20180004020), abstract "
                                        "p.2: 'Above 88 deg north or south, the concentration increases to "

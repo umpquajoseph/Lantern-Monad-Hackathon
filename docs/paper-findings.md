@@ -296,32 +296,51 @@ include the filter step fix and the stored bound.
     behaviour carried to a Scout that aims its checks from its belief, and
     they stay as they are.
     **Status: provisional,** measured before the detector calibration.
-19. **A find at a deposit's edge scores as a false confirmation though
-    the search and the drill land on the deposit.** s89_134e, world 6,
-    run w00006-8d3a37ce, in both drive-believed and drive-believed3: S2-01
-    finds, S1-02 searches, confirms and drills. The deposit is at (23223.0,
-    -20554.7), radius 6.6 m, peak 3.1 wt%. A reading counts when it reaches
-    the 1 wt% threshold (sim/settings.py find_threshold_wt, brief p.9).
-    The scorer judges a spot by the deposits alone, without the regolith's
-    0.13 wt% background (background_weh_wt, Livengood et al.; crossing.py
-    deposit_at).
+19. **A find at a deposit's edge scored as a false confirmation though
+    the search and the drill landed on the deposit; the scorer now judges a
+    reading by its footprint.** s89_134e, world 6, run w00006-8d3a37ce, in
+    both drive-believed and drive-believed3: S2-01 finds, S1-02 searches,
+    confirms and drills. The deposit is at (23223.0, -20554.7), radius
+    6.6 m, peak 3.1 wt%. A reading counts when it reaches the 1 wt%
+    threshold (sim/settings.py find_threshold_wt, brief p.9).
 
     | | drive-believed | drive-believed3 |
     |---|---|---|
     | finder's true spot, from the deposit's centre | 7.2 m | 7.7 m |
     | deposits alone there / the reading taken | 0.87 / 1.16 wt% | 0.72 / 1.01 wt% |
-    | matching search reading, true spot from the centre | 6.4 m (1.12 wt% deposits alone) | 6.2 m (1.17) |
+    | matching search reading, true spot from the centre | 5.9 m (1.28 wt% deposits alone) | 5.8 m (1.32) |
     | drill, true spot from the centre | 5.8 m, hit | 5.7 m, hit |
     | combined bound of the match / limit | 18.6 m / 6 m | 18.6 m / 6 m |
 
-    The find stood just outside the deposit's edge, and the background and
-    reading noise lifted its reading over the threshold. The search's
-    matching reading and the drill were both inside the deposit, 1-2 m
-    away. sim/crossing.py score_search marks a confirmation false whenever
-    no deposit is at the finder's own true spot, before it looks at the
-    matching reading, so this counts as false; the drill, judged at its
-    own spot, counts as a hit. The match's combined bound (18.6 m) is over
-    confirm_bound_max_m (6 m, the draft 4.4 caveat), so the record already
-    flags this confirmation as not meaningful. It is the only false
-    confirmation in the two batches (24 sorties).
+    The matching reading is the one sim/crossing.py judge_search_detail
+    picks from the record's reading events; its combined bound, 18.574 m,
+    agrees with the record's search_end. The finder stood 0.6-1.1 m outside
+    the deposit's edge, and the background and reading noise lifted its
+    reading over the threshold. The old scorer took the deposits' field at
+    the finder's centre point alone (crossing.py deposit_at), found 0.87 or
+    0.72 wt%, and marked the confirmation false before it looked at the
+    matching reading.
+
+    The sensor reads a 2.5 m footprint (footprint_radius_m), so the find's
+    reading was on the deposit. The scorer now counts a reading as on a
+    deposit when the deposit's disc overlaps the footprint at the reading's
+    true spot (crossing.py deposits_under), and calls a confirmation false
+    when the find's reading was on no deposit or the matching reading was
+    on none of the find's. Scored again from the existing records, no sim:
+
+    | | old scorer | footprint scorer |
+    |---|---|---|
+    | drive-believed, s89_134e | deposit at the find: no; false confirmation | find on deposit 4, match on deposit 4; true confirmation |
+    | drive-believed3, s89_134e | deposit at the find: no; false confirmation | find on deposit 4, match on deposit 4; true confirmation |
+
+    drive-believed2 has a second case of the same kind (s89_134e,
+    w00006-8d3a37ce, S1-01 finds, S2-02 searches): the finder 5.3 m from
+    the centre of a 4.6 m deposit, false before, true now. With the
+    footprint scorer, drive-believed, drive-believed2 and drive-believed3
+    have no false confirmation among their five searches (drive-believed4
+    finished none). The
+    match's combined bound (18.6 m) is over confirm_bound_max_m (6 m, the
+    draft 4.4 caveat), so the record still flags these confirmations as
+    not meaningful. The drill's hit is unchanged: a drill samples one
+    point, judged by deposit_at.
     **Status: provisional,** measured before the detector calibration.

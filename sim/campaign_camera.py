@@ -492,14 +492,10 @@ class CameraSortie(Sortie):
         return (d / self.v * self.overhead() * self.em["p_drive_w"]
                 + d * self._fix_stop_per_m() * self.em["p_stop_w"]) / 3.6e6
 
-    def _must_turn_back(self):
-        s = self.s
-        if self.energy - s.reserve_frac * s.battery_kwh <= self._return_energy():
-            return "energy"
-        d = self._return_dist()
-        if self.t - self.t_launch + d / self.v * self.overhead() + d * self._fix_stop_per_m() >= s.sortie_h * 3600:
-            return "time"
-        return None
+    def _return_time_s(self, d):
+        # Route length over top speed scaled by the measured overhead, plus
+        # the fix stops expected on the way (as _return_energy).
+        return d / self.v * self.overhead() + d * self._fix_stop_per_m()
 
     # ------------------------------------------------------------ fixes
     # 'opportunistic': the filter corrects at every frame with rims and a

@@ -1394,7 +1394,23 @@ class Rover:
         and ending clear; off the orbital slope onto ground no steeper,
         ending less steep. Both are judged at the heading it stands at, so a
         heading that would put it over a limit does not count as standing on
-        a hazard."""
+        a hazard.
+
+        Every sample is also tested against each cell the local planner
+        closes (_local_route: base_ok_at(off) and haz_2m), so a step that
+        leaves the plan enters nothing the plan may not:
+        - the orbital slope by heading: sev above, every sample, finer than
+          the planner's one sample per 2 m cell;
+        - a lidar hazard cell (haz_2m, steep share at least STEEP_CELL_FRAC):
+          the hazard samples themselves above, as the 2 m cell is closed for;
+        - a mapped crater's keep-out cell (crater_2m), read where the Scout
+          believes it is as base_ok_at reads it (whole cells, map_shift). As
+          with a hazard, a Scout standing in one may step off it in one run
+          and end clear; the goal's own cell is open, as the planner's
+          target cell is;
+        - a back-and-forth cell (pingpong_2m, true frame), other than the
+          one it stands in;
+        - the map margin (inside), read where the Scout believes it is."""
         sm = self.slope
         c = sm.cell
         hs = list(hs)
@@ -1407,11 +1423,12 @@ class Rover:
         n = max(1, int(math.ceil(d / (0.5 * c))))
         f = np.arange(0, n + 1) / n
         px, py, hsam = arc_points(x, y, phi0, d, tw[:, None], f[None, :])
-        ins = np.array([sm.inside(a, b) and sm.inside(e, f_) for a, b, e, f_ in zip(px[:, -1], py[:, -1], px[:, 0], py[:, 0])])
         # hsam, the body's heading at each sample: the start heading plus the
         # share turned so far (the pitch and roll limits are symmetric, so a
         # backed step's direction of travel judges the same as its body).
         ox, oy = self._map_off()    # the map's slope, read where the Scout believes it is
+        ins = ((px + ox >= sm.x0 + MAP_MARGIN_M) & (px + ox <= sm.x1 - MAP_MARGIN_M)
+               & (py + oy >= sm.y0 + MAP_MARGIN_M) & (py + oy <= sm.y1 - MAP_MARGIN_M)).all(axis=1)
         s = sm.sev(px + ox, py + oy, hsam)
         here = float(sm.sev(x + ox, y + oy, body))
         hz = self.haz_steep
@@ -1430,16 +1447,39 @@ class Rover:
             ok_s = np.all(s <= here, axis=1) & (s[:, -1] < here)
         else:
             ok_s = np.all(s <= 1.0, axis=1)
-        # A step may not end in a planning cell the back-and-forth guard closed
-        # (_note_move), other than the one it stands in: the guard closes the
-        # turnaround so the Scout goes another way, and the local plan alone
-        # does not stop a 2 m arc ending back in it.
+        # The planner's 2 m cells under each sample (true frame).
         b = sm.b
-        bi = np.clip(((py[:, -1] - sm.y0) // b).astype(int), 0, self.pingpong_2m.shape[0] - 1)
-        bj = np.clip(((px[:, -1] - sm.x0) // b).astype(int), 0, self.pingpong_2m.shape[1] - 1)
-        si, sj = int(np.clip((y - sm.y0) // b, 0, self.pingpong_2m.shape[0] - 1)), int(np.clip((x - sm.x0) // b, 0, self.pingpong_2m.shape[1] - 1))
-        back_in = self.pingpong_2m[bi, bj] & ~((bi == si) & (bj == sj))
-        feas = ins & ~bad_haz & ok_s & ~back_in
+        ny2, nx2 = self.pingpong_2m.shape
+        ti = np.floor((py - sm.y0) / b).astype(int)
+        tj = np.floor((px - sm.x0) / b).astype(int)
+        si, sj = int(math.floor((y - sm.y0) / b)), int(math.floor((x - sm.x0) / b))
+        # A back-and-forth cell (_note_move), other than the one it stands in:
+        # the guard closes the turnaround so the Scout goes another way.
+        inb = (ti >= 0) & (ti < ny2) & (tj >= 0) & (tj < nx2)
+        pp = np.zeros(ti.shape, bool)
+        pp[inb] = self.pingpong_2m[ti[inb], tj[inb]]
+        back_in = (pp & ~((ti == si) & (tj == sj))).any(axis=1)
+        # A mapped crater's keep-out cell, the map read where the Scout
+        # believes it is (base_ok_at: true cell [i, j] takes map cell
+        # [i + di, j + dj]).
+        bad_keep = np.zeros(len(hs), bool)
+        keep = getattr(sm, "crater_2m", None)
+        if keep is not None:
+            di, dj = sm.map_shift((ox, oy))
+            ki, kj = ti + di, tj + dj
+            ink = (ki >= 0) & (ki < keep.shape[0]) & (kj >= 0) & (kj < keep.shape[1])
+            kept = np.zeros(ti.shape, bool)
+            kept[ink] = keep[ki[ink], kj[ink]]
+            if getattr(self, "goal", None) is not None:
+                gi = int(math.floor((self.goal[1] - oy - sm.y0) / b))
+                gj = int(math.floor((self.goal[0] - ox - sm.x0) / b))
+                kept &= ~((ti == gi) & (tj == gj))     # the goal's own cell, as the planner's target
+            if kept[0, 0]:
+                lead_k = np.logical_and.accumulate(kept, axis=1)   # the keep-out it stands in, out to its edge
+                bad_keep = (kept & ~lead_k).any(axis=1) | kept[:, -1]
+            else:
+                bad_keep = kept.any(axis=1)
+        feas = ins & ~bad_haz & ok_s & ~back_in & ~bad_keep
         # _crater_share: every cell along the step
         m = max(1, int(math.ceil(d / c)))
         qx, qy, _ = arc_points(x, y, phi0, d, tw[:, None], (np.arange(1, m + 1) / m)[None, :])

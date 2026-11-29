@@ -793,13 +793,22 @@ class Rover:
         arcs += [-lim, lim]                       # the tightest arcs, both ways
         blocked = False
         if abs(want) <= lim:
-            # The aim within one arc: drive the clear arc ending nearest it.
+            # The aim within one arc: drive the clear arc ending nearest it in
+            # heading, among those that bring the Scout nearer the aim.
             # Each arc is judged on its chord (the mean heading), for the
             # full step length.
             feas, share = self._feasible_many(x, y, [h + dh / 2 for dh in arcs], d, h, arcs)
             best, best_cost = None, None
+            d_aim = math.hypot(aim[0] - x, aim[1] - y)
             for dh, ok, sh in zip(arcs, feas, share):
                 if not ok:
+                    continue
+                # Only an arc that ends nearer the aim than the Scout stands:
+                # one ending farther away turns it from its way, and the
+                # next step must turn back (a reversal). With none, it turns
+                # in place to the clear heading nearest the aim (below).
+                ex_, ey_, _, _ = self._arc_end(x, y, h, d, dh)
+                if math.hypot(aim[0] - ex_, aim[1] - ey_) >= d_aim:
                     continue
                 # Heading error to the aim (rad), plus the crater ground the step crosses.
                 c = abs(want - dh) + 0.1 * CRATER_COST * float(sh)

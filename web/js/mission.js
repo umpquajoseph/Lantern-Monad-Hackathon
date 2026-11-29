@@ -41,7 +41,7 @@ const LIDAR = { hfov: 120, elLo: -35, elHi: -2, maxR: 30, viewR: 25, right: 0.25
 // sim/lidar.py view(): seen, crater floor, no-go, and slope some heading may
 // cross (drawn hatched). The lidar's cells are violet so they are never
 // mistaken for the orbital map's red (display only).
-const HAZ_RGB = { 1: [95, 98, 104], 2: [240, 160, 40], 3: [150, 110, 255], 4: [196, 178, 255] };
+const HAZ_RGB = { 1: [95, 98, 104], 2: [160, 110, 60], 3: [150, 110, 255], 4: [196, 178, 255] };
 const HAZ_SOME = 4;
 // A hatched cell: a faint fill and its rising diagonal in full colour, so
 // neighbouring cells join into lines.
@@ -318,10 +318,10 @@ function dock3d() {
   dockObj = g;
 }
 
-// Craters the Scouts added to the dock's map: a green ring on the ground from
+// Craters the Scouts added to the dock's map: a white ring on the ground from
 // the moment the dock merged it, so the map can be seen growing in 3D too.
 function craters3d() {
-  const mat = world.lineMat(0x7ddc7a, 2, { dashed: true, opacity: 0.85 });
+  const mat = world.lineMat(0xffffff, 2, { dashed: true, opacity: 0.85 });
   for (const c of S.cr.rec.crater_map.added || []) {
     const ring = world.ring(c.x, c.y, c.d / 2, mat, 48);
     ring.visible = false;
@@ -371,8 +371,8 @@ function updateMarks(t) {
 }
 
 // The route each Scout's pipeline planned at the shown step, draped on the
-// ground as amber dashes, the same line the first-person box and the map draw.
-const PLAN_HEX = 0xffc83c;
+// ground as pale yellow dashes, the same line the first-person box and the map draw.
+const PLAN_HEX = 0xfff27a;
 const plan3d = {};
 function updatePlan3D(t) {
   const run = S.run, k = run.stepAt(t);
@@ -907,10 +907,10 @@ function drawFpOverlay(cv, k, pose, camZ, small) {
       hazFill(c, ch, 0.62, q);   // opaque enough to read as violet over the orbital red
     }
   }
-  // The planned route as amber dashes on the ground.
+  // The planned route as pale yellow dashes on the ground.
   const plan = S.opts.routes ? r.plan : null;
   if (plan && plan.length > 1) {
-    c.strokeStyle = "rgba(255, 200, 60, 0.95)";
+    c.strokeStyle = "rgba(255, 242, 122, 0.95)";
     c.lineCap = "round";
     const DASH = 0.6, GAP = 0.4;
     let on = true, left = DASH, start = plan[0];
@@ -1114,7 +1114,7 @@ class MissionMap extends MapView {
       // Added craters known by t; thicker for the dock's most recent merge.
       const known = (rec.crater_map.added || []).filter((a) => (addedT.get(a.crater_id) ?? Infinity) <= t);
       const lastT = known.reduce((m, a) => Math.max(m, addedT.get(a.crater_id)), -Infinity);
-      c.strokeStyle = "#7ddc7a";
+      c.strokeStyle = "#ffffff";
       for (const a of known) {
         if (!inView(a.x, a.y, a.d / 2)) continue;
         c.lineWidth = addedT.get(a.crater_id) === lastT ? 2.4 : 1.3;
@@ -1124,7 +1124,7 @@ class MissionMap extends MapView {
         // Craters missing from the map that no correctly placed added crater stands for.
         const found = new Set(known.filter((a) => !a.misplaced && a.true_crater != null).map((a) => a.true_crater));
         c.setLineDash([3, 3]);
-        c.strokeStyle = "rgba(255, 122, 107, .6)";
+        c.strokeStyle = "rgba(216, 243, 255, .6)";
         c.lineWidth = 1;
         c.beginPath();
         rec.truth.craters_missing.forEach(([x, y, d], i) => {
@@ -1149,7 +1149,7 @@ class MissionMap extends MapView {
       }
     }
     // The followed Scout's lidar map as it stood at t (sim/lidar.py HazardMemory,
-    // what its planner reads): crater floors amber, slope and rock violet,
+    // what its planner reads): crater floors brown, slope and rock violet,
     // slope some heading may cross hatched in a lighter violet.
     const k = S.run.stepAt(t), rv = S.run.rover(S.rover, k);
     const mc = (S.run.lidarGrid && S.run.lidarGrid.map_cell_m) || 0.5;
@@ -1164,7 +1164,7 @@ class MissionMap extends MapView {
       }
     }
     // Steps onto ground truly over 15 deg (sim/rover.py _note_true_steep), up to t.
-    // Magenta: neither the orbital slope nor the lidar map flagged it, with the
+    // Red (too steep): neither the orbital slope nor the lidar map flagged it, with the
     // lidar's reason; grey: a map knew of it.
     c.font = "600 11px Barlow, sans-serif";
     for (const a of S.run.agencies) {
@@ -1172,13 +1172,13 @@ class MissionMap extends MapView {
       for (const e of r.steep || []) {
         if (e.t > t || !inView(e.x, e.y, 2)) continue;
         const flagged = ["orbital", "lidar_steep", "lidar_crater"].includes(e.why);
-        c.strokeStyle = flagged ? "rgba(200,200,200,.8)" : "#ff3df2";
+        c.strokeStyle = flagged ? "rgba(200,200,200,.8)" : "#e5574f";
         c.lineWidth = flagged ? 1.2 : 2.2;
         c.beginPath(); c.arc(X(e.x), Y(e.y), flagged ? 4 : 7, 0, 2 * Math.PI); c.stroke();
         if (!flagged) {
           const label = `${e.deg.toFixed(1)}° (LOLA ${e.lola.toFixed(1)}°) · ${e.why.replace(/_/g, " ")}`;
           c.lineWidth = 3; c.strokeStyle = "rgba(0,0,0,.75)"; c.strokeText(label, X(e.x) + 10, Y(e.y) - 8);
-          c.fillStyle = "#ff3df2"; c.fillText(label, X(e.x) + 10, Y(e.y) - 8);
+          c.fillStyle = "#e5574f"; c.fillText(label, X(e.x) + 10, Y(e.y) - 8);
         }
       }
     }
@@ -1241,8 +1241,9 @@ function timeline() {
 
 // Per poses.npz activity (campaign.js ACTIVITY). A position check is the
 // check green of the tracks (world.js COLORS.check); a reading is sand, a
-// colour nothing else on the page uses.
-const ACT_COLOR = ["#4a6a8f", "#6f8fb3", "#4a6a8f", "#3ee08a", "#e8dcb5", "#58c8ff", "#b58cff", "#3b4048", "#e5574f"];
+// colour nothing else on the page uses; searching a find takes the find
+// amber; the dock queue a grey, as docked.
+const ACT_COLOR = ["#4a6a8f", "#6f8fb3", "#4a6a8f", "#3ee08a", "#e8dcb5", "#58c8ff", "#e0b84a", "#3b4048", "#7c828c"];
 function timelineActs() {
   const run = S.run, a = S.rover, T0 = run.times[0], span = run.tEnd - T0 || 1;
   let html = "";
@@ -1397,11 +1398,11 @@ function renderCraterMap(t) {
     const merges = [...by.entries()].slice(-8).reverse().map(([sid, n]) => `<li>after ${esc(sid)}: <b>+${n}</b></li>`).join("");
     const mis = known.filter((a) => a.misplaced).length;
     return `<div class="stats wide"><div class="stat"><b>${rec.crater_map.start.length}</b><span>from orbit</span></div>
-      <div class="stat"><b style="color:#7ddc7a">+${known.length}</b><span>added so far</span></div>
+      <div class="stat"><b style="color:#ffffff">+${known.length}</b><span>added so far</span></div>
       <div class="stat"><b>${added.length}</b><span>added by the end</span></div></div>
-      <p class="small hint">The dock merges what every Scout saw after each sortie: a crater seen ${rec.settings.sightings_to_add || 2} times or more, not on the map, joins it. Green on the map and on the ground; thicker for the latest merge.${rec.crater_map.scope ? ` Listed: ${esc(rec.crater_map.scope)}.` : ""}</p>
+      <p class="small hint">The dock merges what every Scout saw after each sortie: a crater seen ${rec.settings.sightings_to_add || 2} times or more, not on the map, joins it. White on the map and on the ground; thicker for the latest merge.${rec.crater_map.scope ? ` Listed: ${esc(rec.crater_map.scope)}.` : ""}</p>
       ${merges ? `<ol class="merges">${merges}</ol>` : ""}
-      ${S.opts.truth ? `<p class="small truth">Hidden truth: ${mis} of the added craters are misplaced (still effectively missing); red dashed circles on the map are true craters the map lacks.</p>` : ""}`;
+      ${S.opts.truth ? `<p class="small truth">Hidden truth: ${mis} of the added craters are misplaced (still effectively missing); pale blue dashed circles on the map are true craters the map lacks.</p>` : ""}`;
   });
 }
 

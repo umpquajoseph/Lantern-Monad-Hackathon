@@ -25,7 +25,7 @@
   --ag-A: #5aa7ff;
   --ag-B: #f2994a;
   --reported: #d9b44a;
-  --confirmed: #4fbf72;
+  --confirmed: #c4e45a;
   --disputed: #e5574f;
   --truth: #d8f3ff;
 
@@ -260,7 +260,7 @@ select:focus { outline: none; border-color: var(--accent); }
 .find .meta { color: var(--hint); font-size: var(--f-small); grid-column: 2 / 4; }
 .status { font-size: var(--f-overline); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; padding: 1px 7px; border: 1px solid currentColor; }
 .status.reported { color: var(--reported); background: rgba(217, 180, 74, 0.1); }
-.status.confirmed { color: var(--confirmed); background: rgba(79, 191, 114, 0.1); }
+.status.confirmed { color: var(--confirmed); background: rgba(196, 228, 90, 0.1); }
 .status.disputed { color: var(--disputed); background: rgba(229, 87, 79, 0.12); }
 
 .feed { display: grid; gap: 0; align-content: start; }  /* rows keep their height when main.js reserves a min-height */

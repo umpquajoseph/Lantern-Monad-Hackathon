@@ -55,7 +55,7 @@ const PARTICLE_LIFT_M = 0.08; // above the ground, so the 5 cm patch's lips do n
 
 export const COLORS = {
   A: 0x5aa7ff, B: 0xf2994a,
-  reported: 0xd9b44a, confirmed: 0x4fbf72, disputed: 0xe5574f,
+  reported: 0xd9b44a, confirmed: 0xc4e45a, disputed: 0xe5574f,
   truth: 0xd8f3ff, track: 0xe9ecef, odom: 0x9aa0a6,
   check: 0x3ee08a,   // a track driven as a position check (activity 3), display only
 };

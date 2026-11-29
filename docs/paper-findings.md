@@ -239,3 +239,29 @@ include the filter step fix and the stored bound.
     are stamped into interpolated LOLA, A24's are real (Cinder Lakes) or
     on 0.25 m DEMs; camera height, field of view and lamp differ.
     **Status: stands.**
+
+17. **At 79 m fix spacing, half of all driving is landmark checks.** Each
+    check is A24 sec. V-C1's half survey: observation points on a half
+    circle 10 m outside a mapped crater's rim, about 10 m apart (sim/settings.py
+    fix_survey_offset_m, fix_survey_spacing_m), one check falling due
+    every 79.3 m driven (the draft 4.2 spacing rule with each site's e_fix,
+    false-match row). Batch drive-believed (lantern-drive after the
+    believed-frame map fix, 4920eaf; runs
+    w00003-8af5641f haynes, w00006-8d3a37ce s89_134e, w00009-f8cb98b8
+    s89_014e; 2 Scouts x 2 sorties each), distance and time logged as
+    check (driving to the observation points and the stops there):
+
+    | site | share of distance driven in checks | km driven | checks | detour a check adds, mean (median) | check hours per sortie, of sortie hours |
+    |---|---|---|---|---|---|
+    | haynes | 50% | 27.9 | 179 | 78 m (78) | 12.5 of 20.2 h (62%) |
+    | s89_134e | 42% | 29.1 | 167 | 74 m (70) | 10.8 of 20.1 h (54%) |
+    | s89_014e | 51% | 28.9 | 182 | 82 m (79) | 12.8 of 20.6 h (62%) |
+
+    Survey (the mapping the sortie is for) is 18-22% of the distance; a
+    check's detour (74-82 m) is about as long as the spacing (79 m).
+    Uncertain: this batch ran
+    before three driving fixes (3deacb7, 93a0d3a, 43a7d70), one of which
+    changes where check points may fall; the time share includes the
+    stops, 1 min at each observation point (A24 sec. V-D, sim/settings.py
+    fix_stop_model 'exposure'); one batch, 12 sorties.
+    **Status: provisional,** until drive-believed2 repeats it.

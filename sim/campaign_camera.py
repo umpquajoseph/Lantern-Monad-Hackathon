@@ -224,7 +224,8 @@ class CameraRig:
             del site
         elif s.plan_slope != "truth":
             raise ValueError(f"plan_slope {s.plan_slope!r}: 'orbital' or 'truth'")
-        # The Scouts plan round the starting map's craters, as Campaign.route does.
+        # The Scouts plan round the starting map's craters, as Campaign.route does,
+        # where each believes they are (Rover._map_off).
         self.slope.block_craters(w.map_start, camp.keepout_m)
         n = h.shape[0]
         self.ground = {"file": f"run_ground/{self.ground_path.name}", "x0": float(x0), "y0": float(y0),

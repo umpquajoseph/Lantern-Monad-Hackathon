@@ -25,9 +25,10 @@ alone, from any step of a finished run:
   goal on no-go ground; skipped as "blocked" after cam_stuck_steps without
   getting PROGRESS_M closer; skipped as "crater" when the goal lies inside a
   crater of the run's starting map or on a crater floor the lidar found;
-- the planner keeps out of the starting map's craters (SlopeMap.block_craters)
-  and the retrace's enclosure check reads the lidar map's judged cells, as
-  CameraRig and CameraSortie set them.
+- the planner keeps out of the starting map's craters (SlopeMap.block_craters),
+  and reads the map (orbital slope, keep-out) where the Scout believes it
+  is (Rover._map_off); the retrace's enclosure check reads the lidar map's
+  judged cells, as CameraRig and CameraSortie set them.
 
 For steering and planning only. It says nothing about navigation error,
 energy or time, and its estimate does not move as the run's did, so a

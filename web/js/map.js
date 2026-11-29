@@ -1,6 +1,6 @@
 // The 2D map: north up, the site's hillshade, the three tracks per rover, the
 // uncertainty circle, finds with status, and the real ice when the log has it.
-import { COLORS } from "./world.js";
+import { COLORS, CHECK_ACT } from "./world.js";
 
 const PLAN_CSS = "rgba(255, 200, 60, 0.95)";   // the camera view's plan colour (the hackathon page's drawPlan, now mission.js drawFpOverlay)
 
@@ -9,27 +9,60 @@ const hex = (c) => "#" + c.toString(16).padStart(6, "0");
 const FINE_SHADE_PX_PER_M = 2;   // viewer only, assumed: above this zoom, draw 0.25 m hillshade
 const FINE_SHADE_CACHE = 9;       // tile hillshades kept (513 px square each, ~1 MB)
 
-// No-go look, from the designer (viewer only): 1 px lines at 135 deg every
-// 5 px in the page's "disputed" red, and a 1 px edge.
+// Steep ground, two shades from the one orbital map (build_assets.py
+// nogo_png, display only): too steep at any heading, solid red with a 1 px
+// edge; steep but crossable at some headings, 1 px lines at 135 deg every
+// 5 px in a lighter red, with a lighter edge.
+export const NOGO_NONE_CSS = "#e5574f", NOGO_SOME_CSS = "#f4a29b";
 const NOGO_HATCH_PX = 5;
-const NOGO_LINE = "rgba(229, 87, 79, 0.75)";
-const NOGO_EDGE = "rgba(229, 87, 79, 0.8)";
+const NOGO_STYLE = {
+  none: { fill: "rgba(229, 87, 79, 0.55)", edge: "rgba(229, 87, 79, 0.9)", tint: "rgba(229, 87, 79, 0.32)" },
+  some: { line: "rgba(244, 162, 155, 0.8)", edge: "rgba(244, 162, 155, 0.7)", tint: "rgba(244, 162, 155, 0.16)" },
+};
 // Below this zoom, no hatch or edge: a flat tint (designer).
 const NOGO_DETAIL_PX_PER_M = 2;
-const NOGO_TINT = "rgba(229, 87, 79, 0.22)";
+// nogo.png's lighter shade has green 162, the solid one 87 (build_assets.py).
+const NOGO_SOME_GREEN = 125;
 
 // One repeat of the hatch: a diagonal from top-left to bottom-right, drawn
 // three times so the tile joins its neighbours without a gap.
-function hatchTile(p, dpr) {
+function hatchTile(p, dpr, color) {
   const cv = document.createElement("canvas");
   cv.width = cv.height = p;
   const c = cv.getContext("2d");
-  c.strokeStyle = NOGO_LINE;
+  c.strokeStyle = color;
   c.lineWidth = dpr;
   c.beginPath();
   for (const o of [-p, 0, p]) { c.moveTo(o, 0); c.lineTo(o + p, p); }
   c.stroke();
   return cv;
+}
+
+const mkCanvas = (w, h) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return [cv, cv.getContext("2d")]; };
+
+// nogo.png split into its two shades, each an opaque mask (a canvas the
+// size of the image): "none", too steep at any heading; "some", crossable at
+// some headings (its faint pixels between the hatch lines included).
+function splitNogo(img) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  const [, sc] = mkCanvas(w, h);
+  sc.drawImage(img, 0, 0);
+  const px = sc.getImageData(0, 0, w, h).data;
+  const out = {};
+  for (const kind of ["none", "some"]) {
+    const [cv, c] = mkCanvas(w, h);
+    const id = c.createImageData(w, h), d = id.data;
+    let any = false;
+    for (let i = 0; i < px.length; i += 4) {
+      if (!px[i + 3]) continue;
+      if ((px[i + 1] >= NOGO_SOME_GREEN) !== (kind === "some")) continue;
+      d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 255;
+      any = true;
+    }
+    c.putImageData(id, 0, 0);
+    out[kind] = any ? cv : null;
+  }
+  return out;
 }
 
 export class MapView {
@@ -40,10 +73,11 @@ export class MapView {
     this.img = new Image();
     this.img.onload = () => this.draw();
     this.img.src = terrain.base + terrain.meta.map.file;
-    // The planner's no-go ground, red on clear (build_assets.py, from sim/rover.py).
+    // The planner's steep ground (build_assets.py, from sim/rover.py), split
+    // into its two shades as masks; a ground built before the split has one.
     if (terrain.meta.nogo) {
       this.nogo = new Image();
-      this.nogo.onload = () => this.draw();
+      this.nogo.onload = () => { this.nogoMasks = splitNogo(this.nogo); this.nogoCache = null; this.draw(); };
       this.nogo.src = terrain.base + terrain.meta.nogo.file;
     }
     this.mode = "site";
@@ -154,37 +188,49 @@ export class MapView {
     }
   }
 
-  // The no-go ground as a thin red hatch inside a 1 px red edge, so the
-  // hillshade reads between the lines. Built in screen pixels, so the lines
-  // stay crisp at any zoom; rebuilt only when the view changes.
+  // Steep ground in two shades: solid red where no heading is allowed, a
+  // thin lighter hatch where some are, so the hillshade reads between the
+  // lines; each inside a 1 px edge. Built in screen pixels, so the lines stay
+  // crisp at any zoom; rebuilt only when the view changes.
   nogoLayer(W, H, dpr, X, Y, s) {
     const m = this.terrain.meta;
     const key = `${W}x${H}@${dpr}:${X(m.x0).toFixed(2)},${Y(m.y0).toFixed(2)}:${s}`;
     if (this.nogoCache && this.nogoCache.key === key) return this.nogoCache.cv;
     const Wd = Math.round(W * dpr), Hd = Math.round(H * dpr);
-    const mk = () => { const cv = document.createElement("canvas"); cv.width = Wd; cv.height = Hd; return [cv, cv.getContext("2d")]; };
+    const [out, oc] = mkCanvas(Wd, Hd);
+    for (const kind of ["some", "none"]) {
+      const img = this.nogoMasks[kind];
+      if (img) oc.drawImage(this.nogoClass(img, NOGO_STYLE[kind], Wd, Hd, dpr, X, Y, s), 0, 0);
+    }
+    this.nogoCache = { key, cv: out };
+    return out;
+  }
+
+  // One shade of the steep ground, in screen pixels.
+  nogoClass(img, st, Wd, Hd, dpr, X, Y, s) {
+    const m = this.terrain.meta;
+    const mk = () => mkCanvas(Wd, Hd);
     // The mask: one pixel per 0.25 m sim cell, centred on the grid points.
     const [mask, mc] = mk();
     mc.setTransform(dpr, 0, 0, dpr, 0, 0);
     mc.imageSmoothingEnabled = m.cell * s < 1;   // averaged when shrunk, sharp cells when enlarged
     const nx0 = m.x0 - m.cell / 2, ny1 = m.y0 + (m.rows - 0.5) * m.cell;
-    mc.drawImage(this.nogo, X(nx0), Y(ny1), m.cols * m.cell * s, m.rows * m.cell * s);
-    // Zoomed out, most no-go spots are smaller than the hatch spacing and the
+    mc.drawImage(img, X(nx0), Y(ny1), m.cols * m.cell * s, m.rows * m.cell * s);
+    // Zoomed out, most steep spots are smaller than the hatch spacing and the
     // edge would ring every crater: a flat tint over the averaged mask, so
     // small spots go faint and large slopes read solid.
     if (s < NOGO_DETAIL_PX_PER_M) {
       mc.globalCompositeOperation = "source-in";
       mc.setTransform(1, 0, 0, 1, 0, 0);
-      mc.fillStyle = NOGO_TINT;
+      mc.fillStyle = st.tint;
       mc.fillRect(0, 0, Wd, Hd);
-      this.nogoCache = { key, cv: mask };
       return mask;
     }
-    // Hatch inside the mask.
+    // Fill or hatch inside the mask.
     const [out, oc] = mk();
     oc.drawImage(mask, 0, 0);
     oc.globalCompositeOperation = "source-in";
-    oc.fillStyle = oc.createPattern(hatchTile(Math.round(NOGO_HATCH_PX * dpr), dpr), "repeat");
+    oc.fillStyle = st.line ? oc.createPattern(hatchTile(Math.round(NOGO_HATCH_PX * dpr), dpr, st.line), "repeat") : st.fill;
     oc.fillRect(0, 0, Wd, Hd);
     // Edge: the mask minus the mask shrunk by 1 px each way.
     const [ero, ec] = mk();
@@ -196,11 +242,10 @@ export class MapView {
     gc.globalCompositeOperation = "destination-out";
     gc.drawImage(ero, 0, 0);
     gc.globalCompositeOperation = "source-in";
-    gc.fillStyle = NOGO_EDGE;
+    gc.fillStyle = st.edge;
     gc.fillRect(0, 0, Wd, Hd);
     oc.globalCompositeOperation = "source-over";
     oc.drawImage(edge, 0, 0);
-    this.nogoCache = { key, cv: out };
     return out;
   }
 
@@ -240,7 +285,7 @@ export class MapView {
       c.drawImage(this.img, X(x0), Y(y1), g.cols * g.cell * s, g.rows * g.cell * s);
       // Zoomed in, the 1 m image goes blocky: draw the 0.25 m tiles in view instead.
       if (s > FINE_SHADE_PX_PER_M) this.drawFineShade(c, X, Y, cx, cy, W / s, H / s);
-      if (this.opts.nogo && this.nogo && this.nogo.complete && this.nogo.naturalWidth) {
+      if (this.opts.nogo && this.nogoMasks) {
         c.globalAlpha = 1;
         c.setTransform(1, 0, 0, 1, 0, 0);
         c.drawImage(this.nogoLayer(W, H, dpr, X, Y, s), 0, 0);
@@ -276,6 +321,19 @@ export class MapView {
       c.stroke();
     };
 
+    // The stretches driven as a position check (activity 3), drawn over a track.
+    const checks = (pts, n, a) => {
+      if (!run.steps || !run.steps[0] || !run.steps[0].info || !run.steps[0].info[a]) return;
+      c.strokeStyle = hex(COLORS.check);
+      c.beginPath();
+      for (let i = 1; i <= n && i < pts.length; i++) {
+        const inf = run.steps[i] && run.steps[i].info[a];
+        if (!inf || inf.act !== CHECK_ACT) continue;
+        c.moveTo(X(pts[i - 1][0]), Y(pts[i - 1][1]));
+        c.lineTo(X(pts[i][0]), Y(pts[i][1]));
+      }
+      c.stroke();
+    };
     if (this.opts.tracks) {
       for (const a of run.agencies) {
         const T = run.tracks[a];
@@ -288,9 +346,11 @@ export class MapView {
         c.strokeStyle = "rgba(233, 236, 239, 0.8)";
         c.lineWidth = 1.5;
         path(T.truth, k);
+        checks(T.truth, k, a);
         c.strokeStyle = hex(COLORS[a]);
         c.lineWidth = 2;
         path(T.est, k);
+        checks(T.est, k, a);
       }
     }
 

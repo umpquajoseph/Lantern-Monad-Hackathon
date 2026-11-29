@@ -15,7 +15,9 @@ const state = { run: null, k: 0, truth: P.get("truth") === "1", allPaths: true, 
 const view = { cx: 0, cy: 0, s: 1 };
 let cv, ctx, W = 0, H = 0, dpr = 1;
 let shade = [];   // [{img, x0, y0, x1, y1}] hillshade layers, world rect of the image
-let estPaths = {}, truePaths = {};
+let estPaths = {}, truePaths = {}, checkRows = {};
+// A stretch driven as a position check (poses activity 3, docs/handoffs.md), display only.
+const CHECK_ACT = 3, CHECK_COLOR = "#3ee08a";
 
 async function main() {
   const batch = P.get("batch"), id = P.get("run");
@@ -40,6 +42,7 @@ async function main() {
     const rows = run.rows(s.sortie_id), c = run.col;
     estPaths[s.sortie_id] = rows.map((r) => [r[c.est_x], r[c.est_y]]);
     truePaths[s.sortie_id] = rows.map((r) => [r[c.true_x], r[c.true_y]]);
+    checkRows[s.sortie_id] = rows.map((r) => c.activity != null && r[c.activity] === CHECK_ACT);
   }
   cv = $("map");
   ctx = cv.getContext("2d");
@@ -273,10 +276,12 @@ function draw() {
   for (const s of done) {
     if (s === cur || !state.allPaths) continue;
     line(estPaths[s.sortie_id], SCOUT_COLOR[s.scout], 1, 0.35);
+    checkLine(estPaths[s.sortie_id], checkRows[s.sortie_id], 1, 0.35);
   }
   if (cur) {
     if (state.truth) line(truePaths[cur.sortie_id], "#ffffff", 1.2, 0.8, [4, 3]);
     line(estPaths[cur.sortie_id], SCOUT_COLOR[cur.scout], 2.2, 1);
+    checkLine(estPaths[cur.sortie_id], checkRows[cur.sortie_id], 2.2, 1);
   }
 
   // Ice map: each find as a circle of its 95% position bound, coloured by status.
@@ -313,6 +318,24 @@ function draw() {
 
   if (state.hover) tooltip(state.hover);
   scaleBar();
+}
+
+// The stretches of a path driven as a position check, over the path: the
+// stretch ending at a row whose activity is a check.
+function checkLine(pts, chk, w, alpha) {
+  if (!pts || !chk) return;
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = CHECK_COLOR;
+  ctx.lineWidth = w;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (let i = 1; i < pts.length; i++) {
+    if (!chk[i]) continue;
+    ctx.moveTo(sx(pts[i - 1][0]), sy(pts[i - 1][1]));
+    ctx.lineTo(sx(pts[i][0]), sy(pts[i][1]));
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 function line(pts, color, w, alpha, dash) {
@@ -394,7 +417,7 @@ function drawSide() {
 
   // Legend.
   const scouts = rec.scouts.map((s) => `<li><i class="sw line" style="--c:${SCOUT_COLOR[s]}"></i>${s}${k > 0 && run.sorties[k - 1].scout === s ? " <span class='dim'>(this sortie)</span>" : ""}</li>`).join("");
-  $("legend").innerHTML = `<h3>Paths, as each Scout believed</h3><ul>${scouts}</ul>
+  $("legend").innerHTML = `<h3>Paths, as each Scout believed</h3><ul>${scouts}<li><i class="sw line" style="--c:${CHECK_COLOR}"></i>Driven as a position check</li></ul>
     <h3>Ice map</h3><ul>${["find", "confirmed", "unconfirmed", "drilled"].map((s) => `<li><i class="sw ring" style="--c:${STATUS_COLOR[s]}"></i>${STATUS_WORD[s]}</li>`).join("")}
     <li class="dim" style="font-size:11.5px">Circle: the Scout's 95% position bound</li></ul>
     <h3>Crater map</h3><ul><li><i class="sw ring" style="--c:rgba(220,225,232,.6)"></i>Starting map, from orbit</li>

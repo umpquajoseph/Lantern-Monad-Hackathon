@@ -38,7 +38,9 @@ FP.vfovDeg = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.deg
 // Lidar, copied from sim/lidar.py: 120 x 33 deg (H_FOV_DEG, V_ANGLES_DEG -35..-2), 30 m
 // (MAX_RANGE_M), panel to 25 m (VIEW_RANGE_M), 0.25 m right of the camera (LIDAR_RIGHT_OF_CAMERA_M).
 const LIDAR = { hfov: 120, elLo: -35, elHi: -2, maxR: 30, viewR: 25, right: 0.25 };
-const HAZ_RGB = { 1: [95, 98, 104], 2: [240, 160, 40], 3: [230, 50, 40] };   // sim/lidar.py view(): seen, crater floor, no-go
+// sim/lidar.py view(): seen, crater floor, no-go. The lidar's no-go is violet
+// so it is never mistaken for the orbital map's red (display only).
+const HAZ_RGB = { 1: [95, 98, 104], 2: [240, 160, 40], 3: [150, 110, 255] };
 const SEARCH_LABEL_AFTER_S = 1800;   // display only: a search's label stays this long after it ends, with its result
 const FIND_VIEW_M = 120;             // display only: finds this near are marked in the first-person box
 
@@ -382,10 +384,12 @@ function updatePlan3D(t) {
   for (const [a, o] of Object.entries(plan3d)) if (!run.agencies.includes(a) && o.line) o.line.visible = false;
 }
 
-// The planner's no-go ground (assets/terrain/nogo.png: over 15 deg across
-// 2 m, the satellite map's layer) shaded red on the 3D ground near the Scout
-// being followed. One draped grid, rebuilt when the Scout has moved
-// STEEP_STEP_M. Unlit, so it reads in the dark. Drive area only.
+// The planner's steep ground from the orbital map (assets/terrain/nogo.png,
+// build_assets.py: solid red where no heading is within the limits, lighter
+// hatched red where some are; the satellite map's layer) on the 3D ground
+// near the Scout being followed, in third and first person alike. One
+// draped grid, rebuilt when the Scout has moved STEEP_STEP_M. Unlit, so it
+// reads in the dark. Drive area only.
 const STEEP_HALF_M = 120, STEEP_CELL_M = 0.5, STEEP_STEP_M = 40, STEEP_LIFT_M = 0.06, STEEP_OPACITY = 0.72;   // assumed, display only
 let steepMesh = null, steepAt = null, steepTex = null;
 function updateSteepShade(t) {
@@ -830,9 +834,11 @@ function firstPerson(k, t) {
   fpCam.lookAt(world.L(px + Math.cos(ph) * Math.cos(FP.pitch), py + Math.sin(ph) * Math.cos(FP.pitch), camZ - Math.sin(FP.pitch)));
   fpCam.aspect = R.width / R.height;
   fpCam.updateProjectionMatrix();
-  // What the camera would see: ground, rocks, other Scouts and their lamps.
-  // Not the page's drawings (tracks, rings, labels) nor this Scout's own body.
-  const hide = [world.overlay, steepMesh, dockObj && dockObj.children[2], ...craterRings, ...marks.flatMap((m) => [m.ring, m.lbl]),
+  // What the camera would see: ground, rocks, other Scouts and their lamps,
+  // with the orbital map's steep ground (under its own switch) as in third
+  // person. Not the page's other drawings (tracks, rings, labels) nor this
+  // Scout's own body.
+  const hide = [world.overlay, dockObj && dockObj.children[2], ...craterRings, ...marks.flatMap((m) => [m.ring, m.lbl]),
     ...Object.values(plan3d).map((o) => o.line)].filter((o) => o && o.visible);
   const own = [];
   world.rovers[a].g.traverse((o) => { if (o.isMesh && o.visible) own.push(o); });
@@ -885,7 +891,7 @@ function drawFpOverlay(cv, k, pose, camZ, small) {
       const q = [[f0, l0], [f0 + g.cell_m, l0], [f0 + g.cell_m, l0 + g.cell_m], [f0, l0 + g.cell_m]].map(([f, l]) => P(...toWorld(f, l), 0.03));
       if (q.some((v) => !v)) continue;
       const [R_, G_, B_] = HAZ_RGB[ch];
-      c.fillStyle = `rgba(${R_},${G_},${B_},0.42)`;
+      c.fillStyle = `rgba(${R_},${G_},${B_},0.62)`;   // opaque enough to read as violet over the orbital red
       c.beginPath(); c.moveTo(q[0][0], q[0][1]); for (const v of q.slice(1)) c.lineTo(v[0], v[1]); c.closePath(); c.fill();
     }
   }
@@ -946,11 +952,33 @@ function drawFpOverlay(cv, k, pose, camZ, small) {
       }
     });
   }
+  // Which red is which: the orbital map's steep ground against the lidar's cells.
+  fpKey(c, K, font, small);
   // What this box is, in the box itself (the full-window view has its own note).
   if (small) {
     c.font = font(10); c.fillStyle = "rgba(255,255,255,.7)";
     c.fillText(run.hasPipeline ? (run.pipelineStandin ? "drawn · stand-in pipeline data" : "drawn · logged pipeline data") : "drawn · no pipeline data in this record", 10, FP.h - 12);
   }
+}
+
+// A key in the first-person view: what the orbital map marks and what the
+// lidar saw, each only while its layer is on.
+function fpKey(c, K, font, small) {
+  const rows = [];
+  if (S.opts.nogo && terrain.meta.nogo) rows.push(["#e5574f", "too steep at any heading (orbital map)"], ["#f4a29b", "steep: crossable at some headings (orbital map)"]);
+  if (S.opts.hazards) rows.push([`rgb(${HAZ_RGB[3].join(",")})`, "no-go, seen by the lidar"], [`rgb(${HAZ_RGB[2].join(",")})`, "crater floor, seen by the lidar"]);
+  if (!rows.length || small) return;
+  c.font = font(12);
+  const w = 12 + Math.max(...rows.map(([, t]) => c.measureText(t).width)) + 22, h = rows.length * 18 + 10;
+  // Top right, below the page's buttons and clear of the side boxes.
+  const x0 = FP.w - w - 10, y0 = Math.round(FP.h * 0.16);
+  c.fillStyle = "rgba(10,11,13,.72)";
+  c.fillRect(x0, y0, w, h);
+  rows.forEach(([col, t], i) => {
+    const y = y0 + 8 + i * 18;
+    c.fillStyle = col; c.fillRect(x0 + 8, y, 11, 11);
+    c.fillStyle = "#e6e6e6"; c.fillText(t, x0 + 26, y + 10);
+  });
 }
 
 // ------------------------------------------------------------------ lidar
@@ -1001,7 +1029,7 @@ function drawLidar(k) {
   let y = 18;
   c.font = "15px Barlow, sans-serif";
   const src = g.merged ? "lidar map" : "this scan";
-  for (const [label, ch] of [[`no-go (${src}): slope over 15° or rock`, 3], [`crater floor (${src}): avoided`, 2], ["seen by this scan, no hazard", 1]]) {
+  for (const [label, ch] of [[`no-go, seen by the lidar (${src}): slope over 15° or rock`, 3], [`crater floor, seen by the lidar (${src}): avoided`, 2], ["seen by this scan, no hazard", 1]]) {
     const [R_, G_, B_] = HAZ_RGB[ch];
     c.fillStyle = `rgb(${R_},${G_},${B_})`; c.fillRect(6, y - 11, 11, 11);
     c.fillStyle = "#e6e6e6"; c.fillText(label, 22, y); y += 20;
@@ -1107,7 +1135,7 @@ class MissionMap extends MapView {
       }
     }
     // The followed Scout's lidar map as it stood at t (sim/lidar.py HazardMemory,
-    // what its planner reads): crater floors amber, slope and rock red.
+    // what its planner reads): crater floors amber, slope and rock violet.
     const k = S.run.stepAt(t), rv = S.run.rover(S.rover, k);
     const mc = (S.run.lidarGrid && S.run.lidarGrid.map_cell_m) || 0.5;
     if (S.opts.hazards && rv.mapAt && mc * s >= 0.6) {

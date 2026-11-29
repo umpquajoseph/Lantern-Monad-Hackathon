@@ -57,7 +57,18 @@ export const COLORS = {
   A: 0x5aa7ff, B: 0xf2994a,
   reported: 0xd9b44a, confirmed: 0x4fbf72, disputed: 0xe5574f,
   truth: 0xd8f3ff, track: 0xe9ecef, odom: 0x9aa0a6,
+  check: 0x3ee08a,   // a track driven as a position check (activity 3), display only
 };
+export const CHECK_ACT = 3;   // docs/handoffs.md poses.npz activity: 3 check
+
+// Per track point, the colour of the stretch ending there: the check colour
+// where the run's step there is a position check, else base. null when the
+// run logs no activity.
+function checkColours(run, a, n, base) {
+  if (!run.steps || !run.steps.length || !run.steps[0].info || !run.steps[0].info[a]) return null;
+  const b = new THREE.Color(base), g = new THREE.Color(COLORS.check);
+  return Array.from({ length: n }, (_, i) => (run.steps[i] && run.steps[i].info[a] && run.steps[i].info[a].act === CHECK_ACT ? g : b));
+}
 
 export class World {
   constructor(el, terrain, quality = "high") {
@@ -600,8 +611,9 @@ uniform vec4 uP1;`)
   }
 
   // ------------------------------------------------------------ overlays
-  lineMat(color, width, { dashed = false, opacity = 1 } = {}) {
-    const m = new LineMaterial({ color, linewidth: width, dashed, dashSize: 0.8, gapSize: 0.8, transparent: opacity < 1, opacity, worldUnits: false });
+  lineMat(color, width, { dashed = false, opacity = 1, vertexColors = false } = {}) {
+    const m = new LineMaterial({ color: vertexColors ? 0xffffff : color, linewidth: width, dashed, dashSize: 0.8, gapSize: 0.8,
+      transparent: opacity < 1, opacity, worldUnits: false, vertexColors });
     m.resolution.set(this.el.clientWidth, this.el.clientHeight);
     this.lineMats.push(m);
     return m;
@@ -609,25 +621,34 @@ uniform vec4 uP1;`)
 
   // A polyline draped on the ground. Returns the line and, for each input
   // point, the index of its first segment, so the line can grow with time.
-  drape(points, mat, step = 1.0) {
-    const pos = [], at = [];
+  // cols: optional THREE.Color per point, for the stretch ending at it (a
+  // material made with vertexColors).
+  drape(points, mat, step = 1.0, cols = null) {
+    const pos = [], at = [], rgb = [];
     for (let i = 0; i < points.length; i++) {
       at.push(Math.max(0, pos.length / 3 - 1));
       const [x, y] = points[i];
+      const ci = cols && (cols[i] || cols[cols.length - 1]);
       if (i > 0) {
         const [px, py] = points[i - 1];
         const n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / step));
         for (let s = 1; s < n; s++) {
           const f = s / n, v = this.groundL(px + (x - px) * f, py + (y - py) * f, DRAPE_M);
           pos.push(v.x, v.y, v.z);
+          if (cols) rgb.push(ci.r, ci.g, ci.b);
         }
       }
       const v = this.groundL(x, y, DRAPE_M);
       pos.push(v.x, v.y, v.z);
+      // The point itself takes the next stretch's colour, so a check's colour
+      // starts where it leaves the route.
+      const cn = cols && (cols[i + 1] || ci);
+      if (cols) rgb.push(cn.r, cn.g, cn.b);
     }
-    if (pos.length < 6) pos.push(...pos.slice(0, 3));
+    if (pos.length < 6) { pos.push(...pos.slice(0, 3)); if (cols) rgb.push(...rgb.slice(0, 3)); }
     const g = new LineGeometry();
     g.setPositions(pos);
+    if (cols) g.setColors(rgb);
     const line = new Line2(g, mat);
     line.computeLineDistances();
     line.frustumCulled = false;
@@ -669,10 +690,12 @@ uniform vec4 uP1;`)
     this.tracks = {};
     for (const a of run.agencies) {
       const T = run.tracks[a];
+      // The stretches driven as a position check in the check colour.
+      const ct = checkColours(run, a, T.truth.length, COLORS.track), ce = checkColours(run, a, T.est.length, COLORS[a]);
       const t = {
-        truth: this.drape(T.truth, this.lineMat(COLORS.track, 2, { opacity: 0.85 })),
+        truth: this.drape(T.truth, this.lineMat(COLORS.track, 2, { opacity: 0.85, vertexColors: !!ct }), 1.0, ct),
         odom: this.drape(T.odom, this.lineMat(COLORS.odom, 1.5, { dashed: true, opacity: 0.55 })),
-        est: this.drape(T.est, this.lineMat(COLORS[a], 3)),
+        est: this.drape(T.est, this.lineMat(COLORS[a], 3, { vertexColors: !!ce }), 1.0, ce),
       };
       for (const l of Object.values(t)) this.overlay.add(l.line);
       this.tracks[a] = t;

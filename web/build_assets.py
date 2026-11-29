@@ -9,7 +9,9 @@ This writes, under web/assets/terrain/:
                        uint16, gzip; the viewer loads the ones near the rovers
     backdrop.bin       the 20 km LOLA backdrop at 20 m, uint16, gzip (if built)
     map.png            hillshade of the drive area for the 2D map, north up
-    nogo.png           the planner's no-go ground (sim/rover.py SlopeMap), red on clear, north up
+    nogo.png           the planner's steep ground (sim/rover.py SlopeMap), north up: solid red
+                       where no heading is within the limits, a lighter hatched red where
+                       some headings are; clear elsewhere
     craters.json       the crater list [[x, y, diameter], ...], world metres
     albedo.png         display albedo, 2048 px, north up (if built)
     detail_normal.png, detail_albedo.png   tileable close-up detail (if built)
@@ -105,6 +107,11 @@ def add_lips(height, craters, lips, x0, y0, cell, s):
     return h
 
 
+# The lighter, hatched shade (display only, assumed): lines one sim cell
+# wide every 8 cells (2 m at 0.25 m), alpha 90 between them.
+NOGO_HATCH_CELLS, NOGO_HATCH_WIDTH, NOGO_SOME_FAINT_ALPHA = 8, 2, 90
+
+
 def nogo_png(height, x0, y0, cell, path, mode="footprint", plan_slope="truth", site=None):
     """The planner's own no-go ground, as the run's planner read it: over
     SLOPE_LIMIT_DEG in SlopeMap(height, mode=mode).at() (sim/rover.py). For a
@@ -119,24 +126,40 @@ def nogo_png(height, x0, y0, cell, path, mode="footprint", plan_slope="truth", s
         print(f"no-go layer skipped: {e}")
         return None
     sm = SlopeMap(height, x0, y0, cell, mode=mode)
+    H, W = height.shape
+    xs = x0 + cell * np.arange(W)
+    bad = np.zeros((H, W), bool)
+    some = np.zeros((H, W), bool)       # steep, but open to some heading (SlopeMap.open_any)
     if plan_slope == "orbital":
         from sim.psr_sites import load_site
         d = load_site(site)
-        sm.use_orbital(d["slope"], d["x0"], d["y0"], d["cell"])
-        H, W = height.shape
-        bad = np.zeros((H, W), bool)
-        xs = x0 + cell * np.arange(W)
-        for i in range(H):
-            bad[i] = sm.at(xs, np.full(W, y0 + cell * i)) > SLOPE_LIMIT_DEG
+        sm.use_orbital(d["slope"], d["x0"], d["y0"], d["cell"], height=d["height"])
         src = (f"sim/rover.py SlopeMap.use_orbital: {site}'s LOLA 5 m slope (sim/psr_sites.py 'ldsm'), "
-               f"each sim cell reading the LOLA sample whose 5 m cell holds it, > SLOPE_LIMIT_DEG")
+               f"each sim cell reading the LOLA sample whose 5 m cell holds it, > SLOPE_LIMIT_DEG; "
+               f"split by SlopeMap.open_any (the slope's direction from the LOLA heights)")
     else:
-        bad = sm.fine_deg > SLOPE_LIMIT_DEG
-        src = f"sim/rover.py SlopeMap(height, x0, y0, cell, mode={mode!r}).fine_deg > SLOPE_LIMIT_DEG, on the sim grid without display lips"
+        src = (f"sim/rover.py SlopeMap(height, x0, y0, cell, mode={mode!r}).fine_deg > SLOPE_LIMIT_DEG, on the sim grid "
+               f"without display lips; split by SlopeMap.open_any")
+    for i in range(H):
+        ys = np.full(W, y0 + cell * i)
+        b = sm.at(xs, ys) > SLOPE_LIMIT_DEG
+        bad[i] = b
+        if b.any():
+            some[i] = b & sm.open_any(xs, ys)
+    none = bad & ~some
     rgba = np.zeros(bad.shape + (4,), np.uint8)
-    rgba[bad] = (79, 87, 229, 255)          # BGRA for cv2: #e5574f, the page's "disputed" red
+    # BGRA for cv2. No heading allowed: solid #e5574f, the page's "disputed"
+    # red. Some headings allowed: #f4a29b, a lighter red, hatched: opaque on
+    # diagonal lines NOGO_HATCH_CELLS apart, faint between (display only).
+    ii, jj = np.indices(bad.shape)
+    line = ((ii + jj) % NOGO_HATCH_CELLS) < NOGO_HATCH_WIDTH
+    rgba[none] = (79, 87, 229, 255)
+    rgba[some & line] = (155, 162, 244, 255)
+    rgba[some & ~line] = (155, 162, 244, NOGO_SOME_FAINT_ALPHA)
     imwrite(path, rgba[::-1])
     return {"file": path.name, "limit_deg": SLOPE_LIMIT_DEG, "fraction": round(float(bad.mean()), 4),
+            "fraction_any_heading": round(float(none.mean()), 4),
+            "classes": {"none": "#e5574f", "some": "#f4a29b"},
             "slope_test": mode, "plan_slope": plan_slope, "source": src}
 
 

@@ -62,8 +62,8 @@
       <label class="ck"><input type="checkbox" id="opt-routes" checked> Routes <span class="hint">(paths, estimates, plan)</span></label>
       <label class="ck"><input type="checkbox" id="opt-particles" checked> Particles <span class="hint">(position guesses)</span></label>
       <label class="ck"><input type="checkbox" id="opt-rims" checked> Rim points <span class="hint">(first person)</span></label>
-      <label class="ck"><input type="checkbox" id="opt-hazards" checked> Lidar map <span class="hint">(hazards the Scout plans around)</span></label>
-      <label class="ck"><input type="checkbox" id="opt-nogo" checked> Steep ground <span class="hint">(planner's slope map, over 15&deg;)</span></label>
+      <label class="ck"><input type="checkbox" id="opt-hazards" checked> Lidar map <span class="hint">(seen by the lidar: violet no-go, amber crater floor)</span></label>
+      <label class="ck"><input type="checkbox" id="opt-nogo" checked> Steep ground <span class="hint">(orbital map: solid red at any heading, hatched at some)</span></label>
       <label class="ck"><input type="checkbox" id="opt-craters" checked> Crater map <span class="hint">(added craters marked)</span></label>
       <label class="ck truth-ck" title="T"><input type="checkbox" id="opt-truth"> Hidden truth <span class="hint">(the Scouts can't see it) (T)</span></label>
     </div>
@@ -178,13 +178,15 @@
     <ul class="legend">
       <li><i class="sw line" style="--c:#5aa7ff"></i><b>Coloured line</b><span>Where a Scout thinks it drove (its estimate); the dot and ring are its estimate now and its 95% position bound</span></li>
       <li><i class="sw line" style="--c:#e9ecef"></i><b>White line</b><span>Where it really drove</span></li>
+      <li><i class="sw line" style="--c:#3ee08a"></i><b>Green line</b><span>A stretch driven as a position check: off the route to photograph a crater and back, not a detour round an obstacle</span></li>
       <li><i class="sw" style="--c:#5aa7ff"></i><b>Dots round a Scout</b><span>Its navigation particles: where it might be</span></li>
       <li><i class="sw line" style="--c:#ffc83c"></i><b>Amber dashes</b><span>The route it plans to drive next</span></li>
       <li><i class="sw ring" style="--c:#e0b84a"></i><b>Find ring</b><span>A find with its 95% bound: amber not yet checked, green confirmed, grey not confirmed, blue drilled</span></li>
       <li><i class="sw ring dash" style="--c:#5aa7ff"></i><b>Dashed ring</b><span>A second Scout searching round another Scout's find</span></li>
       <li><i class="sw ring" style="--c:#c7d2df"></i><b>Grey circles</b><span>On the map: the Scouts' starting crater map, from orbit</span></li>
       <li><i class="sw ring" style="--c:#7ddc7a"></i><b>Green circles</b><span>Craters the Scouts added; thicker when added after the last sortie</span></li>
-      <li><i class="sw" style="--c:#e5574f"></i><b>Red ground</b><span>Steeper than 15&deg; across 2 m: no-go for the planner</span></li>
+      <li><i class="sw" style="--c:#e5574f"></i><b>Solid red ground</b><span>Too steep at any heading (orbital map): no heading keeps pitch and roll within 15&deg;</span></li>
+      <li><i class="sw" style="--c:#f4a29b"></i><b>Hatched light red</b><span>Steep: crossable at some headings (orbital map). The Scout may cross it facing a way that keeps pitch and roll within 15&deg;. Drawn where the Scout really is; the Scout reads the map where it believes it is</span></li>
       <li><i class="sw ring dash" style="--c:#d8f3ff"></i><b>Hidden truth</b><span>Behind its toggle: the real ice, craters missing from the map, and which rim matches were wrong</span></li>
     </ul>
   </section>
@@ -195,7 +197,7 @@
     <ul class="legend">
       <li><i class="sw" style="--c:#5f6268"></i><b>Grey</b><span>Ground the lidar judged safe</span></li>
       <li><i class="sw" style="--c:#f0a028"></i><b>Amber</b><span>Crater floor; the planner avoids it</span></li>
-      <li><i class="sw" style="--c:#e63228"></i><b>Red</b><span>Steeper than 15&deg;: no-go</span></li>
+      <li><i class="sw" style="--c:#966eff"></i><b>Violet</b><span>Seen by the lidar: steeper than 15&deg; or a rock, no-go. The orbital map's red shows in first person too, under the Steep ground switch</span></li>
     </ul>
   </section>
 

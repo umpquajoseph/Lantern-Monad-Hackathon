@@ -247,8 +247,13 @@ class SlopeMap:
 
     def _move_ok(self):
         """(8, ny, nx) bool: 2 m cell [i, j] may be entered by planning move t
-        (MOVES[t]): the cell's slope within both limits along that move."""
-        return np.stack([_severity(self.gx2, self.gy2, h, self.tp, self.tr) <= 1.0 for h in MOVE_HEADINGS])
+        (MOVES[t]): the cell's slope within both limits along that move. On
+        the orbital map, every LOLA sample the cell overlaps must be
+        (use_orbital), so the planner never enters ground the step check
+        reads as over the limits there."""
+        grads = getattr(self, "_g2_all", None) or [(self.gx2, self.gy2)]
+        return np.stack([np.all([_severity(gx, gy, h, self.tp, self.tr) <= 1.0 for gx, gy in grads], axis=0)
+                         for h in MOVE_HEADINGS])
 
     def use_orbital(self, slope, x0, y0, cell, height=None):
         """Plan and steer on an orbital slope map instead of the ground itself
@@ -258,12 +263,17 @@ class SlopeMap:
         grid), at() and so plan(), _feasible and goal_blocked read the orbital
         slope; true_at() and fine_deg keep the ground's own, for what happens.
 
-        Resampling: every point, a 2 m planning cell's centre or a 0.125 m
-        step sample, takes the LOLA sample whose 5 m cell holds it (nearest
-        sample). No max, mean or interpolation: the product is read as it
-        is, so a steep wall narrower than LOLA's own 5 m slope baseline is
-        averaged away exactly as far as LOLA averages it. A NaN sample
-        (no LOLA slope) is read as over the limit.
+        Resampling: a point (a 0.125 m step sample) takes the LOLA sample
+        whose 5 m cell holds it (nearest sample). A 2 m planning cell takes
+        the worst of the LOLA samples whose 5 m cells it overlaps (at most
+        2 x 2, found at its four corners): deg their steepest, and a move
+        enters it only when every one is within both limits along that move
+        (_move_ok). So the planner and the step check read the same samples,
+        and the planner never routes through ground the step check refuses.
+        No mean or interpolation: the product is read as it is, so a steep
+        wall narrower than LOLA's own 5 m slope baseline is averaged away
+        exactly as far as LOLA averages it. A NaN sample (no LOLA slope) is
+        read as over the limit.
 
         height: the site's LOLA heights on the same samples (psr_sites
         'height', from ldem). The slope's direction, for the limits by
@@ -276,7 +286,12 @@ class SlopeMap:
         ny, nx = self.deg.shape
         xc = self.x0 + (np.arange(nx) + 0.5) * self.b
         yc = self.y0 + (np.arange(ny) + 0.5) * self.b
-        self.deg = self._orbital_at(xc[None, :], yc[:, None]).astype(np.float64)
+        # The cell's four corners, a hair inside it: between them they fall in
+        # every 5 m LOLA cell the 2 m cell overlaps.
+        e = 0.5 * self.b * (1.0 - 1e-6)
+        corners = [(xc[None, :] + sx * e, yc[:, None] + sy * e) for sx in (-1, 1) for sy in (-1, 1)]
+        self.deg = np.max([self._orbital_at(cx, cy) for cx, cy in corners], axis=0).astype(np.float64)
+        self._g2_all = [self.grad_at(cx, cy) for cx, cy in corners]
         self.gx2, self.gy2 = self.grad_at(xc[None, :], yc[:, None])
         self._ok_base = self._labels = self._astar_buf = None   # caches built on deg
 

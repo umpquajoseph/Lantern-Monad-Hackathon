@@ -55,6 +55,35 @@ per Scout-sortie (`fix-e95-cal2`: 59 MB of steps for a haynes 2 x 2).
    none comes, that is reported, not forced.
 3. **Done (no sim): `sim/figures.py` draws what the draft names.**
 
+## Rule check before any number is used
+
+Every batch's records go through `python -m sim.rule_check <batch>`
+before any of its numbers is used. It tests every recorded step and event
+against the rules the Scout claims to follow. Each rule is judged as the
+Scout judges it: the map where the Scout believed it was when it chose the
+step, the lidar map as it stood, the arc actually driven. A sample within
+the record's float32 rounding of a cell edge gets the benefit of the doubt.
+A turning step's slope is sampled every degree of heading, finer than the
+step check's own samples. It prints one table, rules down the side, most
+broken first, with each rule's worst case. Records only, no sim; about a
+minute a batch.
+
+**Reported, not judged.** The 22 h sortie length is the brief's plan value
+(p. 6); the hard limit is the reserve. Under the table: each sortie's hours
+past 22 h, and at each turn-back the return the Scout forecast against the
+return it drove.
+
+**What to do with a broken rule.** The batch's numbers wait until the
+broken rule is fixed in the code and the batch rerun, or until the rule is
+written down as a stated exception.
+
+**What it cannot test.** The record lacks what these rules need:
+- lidar slope cells some heading may cross (no gradient is recorded; the
+  table counts the steps that cross one)
+- the turn-back forecasts' inputs
+- which steps are retrace steps
+- the spacing of neutron readings
+
 ## Outputs, sources and runs
 
 ### Fields each output reads

@@ -265,3 +265,25 @@ include the filter step fix and the stored bound.
     stops, 1 min at each observation point (A24 sec. V-D, sim/settings.py
     fix_stop_model 'exposure'); one batch, 12 sorties.
     **Status: provisional,** until drive-believed2 repeats it.
+
+18. **A drift draw above 2% loses position after one long stretch with no
+    landmark.** On haynes, world 3, every sortie's route meets a check on a
+    17.6 m crater that the planner marks late: due 79 m after the last
+    fix, it comes 208-354 m after it. No landmark is in reach sooner.
+    Arriving under about 6.3 m off, the Scout is pulled back to about 2 m.
+    Arriving about 7.4 m off, only 2 of 7 exposures saw the rim, the fix
+    did not correct, and the next check saw none (finding 11).
+
+    | batch, run | drift drawn | sorties | lost position (median error over 10 m) |
+    |---|---|---|---|
+    | `smoke-cam3`, w00003-a9f0b17f | 2.75% | 6 | 3 (S2-01, S1-02, S1-03) |
+    | `drive-believed`, w00003-8af5641f | 2.0% | 4 | 0 |
+    | `smoke-cam`, w00003-77586e77 (older code) | 2.75% | 2 | 0 |
+
+    The two newer runs differ only in drift (world draw) and sorties per
+    Scout; dock error 1.876 m in both. S1-02 crossed 5 m earlier, by drift
+    before its second check; that check then accepted one rim point with
+    no true crater behind it, a false match. Plots, one per sortie:
+    data/figures/audit/trace_*.png (data/figures/audit/trace.py). Eight
+    arrivals at one landmark; the 6.3 and 7.4 m are from those alone.
+    **Status: provisional,** measured before the detector calibration.

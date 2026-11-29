@@ -27,7 +27,7 @@ are due 15 Jan 2027, the site and video 10 Feb, the proposal 24 Feb.
 
 ## For Joseph's inspection
 
-- Mission Control: http://127.0.0.1:8070/ . Batch `drive-believed3`: three
+- Mission Control: http://127.0.0.1:8070/ . Batch `drive-believed4`: three
   sites, 2 Scouts x 2 sorties, 79 m fix spacing, 2.0 percent drift. All 12
   sorties home with reserve; no driving event left unexplained.
 - Open first: s89_014e, sortie S1-02 (the steepest site).
@@ -36,8 +36,8 @@ are due 15 Jan 2027, the site and video 10 Feb, the proposal 24 Feb.
 - Batch `smoke-cam3` (haynes, 2 Scouts x 3 sorties, drift drawn at 2.75
   percent) shows a find, a search, a confirmation and a drill, and three
   sorties that lose position.
-- `drive-believed4` reruns the three sites on the last small fixes. It
-  replaces `drive-believed3` as the inspection set only if clean.
+- `drive-believed3` is the same run before one small fix; it drove the
+  same in 11 of 12 sorties.
 
 ## Fixed on 28 and 29 Nov (each in a full run or a replay; see the mail archive)
 

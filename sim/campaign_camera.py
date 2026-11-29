@@ -427,6 +427,7 @@ class CameraSortie(Sortie):
         self._fix_frame = False       # True while _observe() takes a fix frame
         self._fix_shift = None        # change in distance to the outer drive_to's goal across a fix
         self.missed = []              # (x, y) of waypoints given up unreached (_skip)
+        self._gave_up = None          # the waypoint the last drive gave up, until another is driven to
         self._passed = None           # 'preplanned': the leg a survey ended on (_passed_by_survey)
         self._phase = None            # 'preplanned': the transit's or lane's waypoints (_leg_ahead)
         self._return_leg = None       # 'preplanned': the return's waypoints, from the first return drive
@@ -959,6 +960,13 @@ class CameraSortie(Sortie):
         fix due on it chosen along it (_plan_leg_fix), and the Scout drives to
         where the survey leaves the route, surveys, and plans the rest of the
         way to the waypoint from there (which may hold the next fix)."""
+        if self._gave_up is not None and math.dist(self._gave_up, (gx, gy)) < 1e-6:
+            # The drive just before gave this waypoint up (the transit to a
+            # lane ends on the lane's start, which the lane then drives to
+            # again). Given up already: not driven to again.
+            self.missed.append((float(gx), float(gy)))
+            return True
+        self._gave_up = None
         if self.fix_mode != "preplanned" or act == ACT["check"] or self._fix is not None:
             return self._drive(gx, gy, act)
         s, r = self.s, self.rover
@@ -1080,6 +1088,7 @@ class CameraSortie(Sortie):
         self.event("waypoint_skipped", reason=why, goal=[rnd(gx, 2), rnd(gy, 2)])
         self.skipped += 1
         self.missed.append((float(gx), float(gy)))
+        self._gave_up = (float(gx), float(gy))
 
     def _drive(self, gx, gy, act) -> bool:
         s, r = self.s, self.rover

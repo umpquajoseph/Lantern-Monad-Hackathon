@@ -296,3 +296,31 @@ include the filter step fix and the stored bound.
     behaviour carried to a Scout that aims its checks from its belief, and
     they stay as they are.
     **Status: provisional,** measured before the detector calibration.
+19. **A find at a deposit's edge scores as a false confirmation though
+    the search and the drill land on the deposit.** s89_134e, world 6,
+    run w00006-8d3a37ce, in both drive-believed and drive-believed3: S2-01
+    finds, S1-02 searches, confirms and drills. The deposit is at (23223.0,
+    -20554.7), radius 6.6 m, peak 3.1 wt%. A reading counts when it reaches
+    the 1 wt% threshold (sim/settings.py find_threshold_wt, brief p.9).
+    The scorer judges a spot by the deposits alone, without the regolith's
+    0.13 wt% background (background_weh_wt, Livengood et al.; crossing.py
+    deposit_at).
+
+    | | drive-believed | drive-believed3 |
+    |---|---|---|
+    | finder's true spot, from the deposit's centre | 7.2 m | 7.7 m |
+    | deposits alone there / the reading taken | 0.87 / 1.16 wt% | 0.72 / 1.01 wt% |
+    | matching search reading, true spot from the centre | 6.4 m (1.12 wt% deposits alone) | 6.2 m (1.17) |
+    | drill, true spot from the centre | 5.8 m, hit | 5.7 m, hit |
+    | combined bound of the match / limit | 18.6 m / 6 m | 18.6 m / 6 m |
+
+    The find stood just outside the deposit's edge, and the background and
+    reading noise lifted its reading over the threshold. The search's
+    matching reading and the drill were both inside the deposit, 1-2 m
+    away. sim/crossing.py score_search marks a confirmation false whenever
+    no deposit is at the finder's own true spot, before it looks at the
+    matching reading, so this counts as false; the drill, judged at its
+    own spot, counts as a hit. The match's combined bound (18.6 m) is over
+    confirm_bound_max_m (6 m, the draft 4.4 caveat), so the record already
+    flags this confirmation as not meaningful. One find in 24 sorties.
+    **Status: provisional,** measured before the detector calibration.

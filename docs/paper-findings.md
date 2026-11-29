@@ -322,5 +322,6 @@ include the filter step fix and the stored bound.
     matching reading, so this counts as false; the drill, judged at its
     own spot, counts as a hit. The match's combined bound (18.6 m) is over
     confirm_bound_max_m (6 m, the draft 4.4 caveat), so the record already
-    flags this confirmation as not meaningful. One find in 24 sorties.
+    flags this confirmation as not meaningful. It is the only false
+    confirmation in the two batches (24 sorties).
     **Status: provisional,** measured before the detector calibration.

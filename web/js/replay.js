@@ -14,7 +14,10 @@ const hexInt = (h) => parseInt(h.slice(1), 16);
 for (const [k, v] of Object.entries(SCOUT_COLOR)) COLORS[k] = hexInt(v);
 for (const [k, v] of Object.entries(STATUS_COLOR)) COLORS[k] = hexInt(v);
 
-const ACT_COLOR = ["#4a6a8f", "#6f8fb3", "#4a6a8f", "#e0b84a", "#4fbf72", "#58c8ff", "#b58cff", "#3b4048", "#e5574f"];
+// Per poses.npz activity (campaign.js ACTIVITY). A position check is the
+// check green of the tracks (world.js COLORS.check); a reading is sand, a
+// colour nothing else on the page uses.
+const ACT_COLOR = ["#4a6a8f", "#6f8fb3", "#4a6a8f", "#3ee08a", "#e8dcb5", "#58c8ff", "#b58cff", "#3b4048", "#e5574f"];
 const DOCKED = 7;
 const SEARCH_LABEL_AFTER_S = 1800;  // display only: a search's label stays this long after it ends, with its result
 const state = { t: 0, playing: false, speed: 600, fill: true, truth: P.get("truth") === "1", follow: null };

@@ -4,8 +4,8 @@
 import { Run } from "./data.js";
 import { supersededLong } from "./superseded.js";
 
-export const SCOUT_COLOR = { S1: "#5aa7ff", S2: "#f2994a", S3: "#b58cff", S4: "#4fd1b5", S5: "#f06a9a" };
-export const STATUS_COLOR = { find: "#e0b84a", confirmed: "#4fbf72", unconfirmed: "#8a9099", drilled: "#58c8ff" };
+export const SCOUT_COLOR = { S1: "#5aa7ff", S2: "#f2994a", S3: "#ff6fd8", S4: "#4fd1b5", S5: "#f06a9a" };
+export const STATUS_COLOR = { find: "#e0b84a", confirmed: "#c4e45a", unconfirmed: "#8a9099", drilled: "#58c8ff" };
 export const STATUS_WORD = { find: "find, not yet checked", confirmed: "confirmed by a second Scout", unconfirmed: "not confirmed", drilled: "drilled" };
 // poses.npz `activity` codes (docs/handoffs.md).
 export const ACTIVITY = ["descent", "survey", "return", "position check", "reading", "drilling", "searching a find", "docked", "waiting at dock"];

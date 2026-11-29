@@ -237,7 +237,7 @@ function draw() {
     // An added crater counts as found only if it is in the right place (crossing: `misplaced`).
     const addedTrue = new Set(added.filter((c) => !c.misplaced && c.true_crater != null).map((c) => c.true_crater));
     ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = "rgba(255,122,107,.55)";
+    ctx.strokeStyle = "rgba(216,243,255,.55)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     rec.truth.craters_missing.forEach(([x, y, d], i) => {

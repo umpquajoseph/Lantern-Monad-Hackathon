@@ -4,10 +4,10 @@
 :root {
   --bg: #0c0d0f; --panel: #15171a; --panel-2: #1c1f23; --line: rgba(255,255,255,.09); --line-2: rgba(255,255,255,.16);
   --fg: #eceef1; --dim: #9aa0a8; --faint: #636a73;
-  --S1: #5aa7ff; --S2: #f2994a; --S3: #b58cff; --S4: #4fd1b5; --S5: #f06a9a;
-  --find: #e0b84a; --confirmed: #4fbf72; --unconfirmed: #8a9099; --drilled: #58c8ff;
-  --crater: rgba(220,225,232,.55); --added: #c98cff; --truth: #d8f3ff; --truth-miss: #ff7a6b;
-  --t-drive: #6f8fb3; --t-check: #3ee08a; --t-reading: #e8dcb5; --t-drill: #58c8ff; --t-wait: #e5574f; --t-other: #3b4048;
+  --S1: #5aa7ff; --S2: #f2994a; --S3: #ff6fd8; --S4: #4fd1b5; --S5: #f06a9a;
+  --find: #e0b84a; --confirmed: #c4e45a; --unconfirmed: #8a9099; --drilled: #58c8ff;
+  --crater: rgba(220,225,232,.55); --added: #ffffff; --truth: #d8f3ff; --truth-miss: #d8f3ff;
+  --t-drive: #6f8fb3; --t-check: #3ee08a; --t-reading: #e8dcb5; --t-drill: #58c8ff; --t-wait: #7c828c; --t-other: #3b4048;
   --standin: #e0b84a;
   --sans: "Barlow", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
@@ -113,7 +113,7 @@ dl.kv dd .src { color: var(--faint); font-size: 11px; }
 .card.full { grid-column: 1 / -1; }
 .card h3 { font-size: 13px; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
 .sdot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
-.outcome { font-size: 11.5px; padding: 0 6px; border-radius: 3px; background: rgba(79,191,114,.15); color: #9fe0b4; }
+.outcome { font-size: 11.5px; padding: 0 6px; border-radius: 3px; background: rgba(255,255,255,.08); color: #e6e6e6; }
 .outcome.below_reserve, .outcome.fault_return { background: rgba(224,184,74,.15); color: #f3dfa6; }
 .outcome.lost { background: rgba(229,87,79,.18); color: #f5aaa4; }
 

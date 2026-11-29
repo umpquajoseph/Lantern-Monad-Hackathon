@@ -6,7 +6,7 @@
 :root {
   --glass: rgba(20, 21, 24, .84); --glass-2: rgba(32, 34, 38, .9); --line: rgba(255, 255, 255, .09);
   --fg: #eceef1; --dim: #9aa0a8; --faint: #5d636b;
-  --A: #5aa7ff; --B: #f2994a; --pos: #4fbf72; --neg: #e5574f; --inc: #d9b44a; --ice: #58b4ff; --frost: #cfeeff; --haz: #ff5d5d; --sat: #7ddc7a;
+  --A: #5aa7ff; --B: #f2994a; --pos: #c5c9cf; --neg: #e5574f; --inc: #d9b44a; --ice: #58b4ff; --frost: #cfeeff; --haz: #ff5d5d; --sat: #ffffff;
   --sans: "Barlow", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: "JetBrains Mono", "SF Mono", Menlo, monospace;
   --gut: 16px; --bar-h: 64px; --r: 6px;
@@ -426,7 +426,7 @@ body:not(.truth-on) .truth:not(.truth-ck) { display: none; }
 #finds .fh .st { margin-left: auto; font-size: 12px; font-weight: 600; }
 #finds .fl { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; }
 #finds .fl li { padding: 2px 0; }
-.res.confirmed { color: #4fbf72; } .res.unconfirmed { color: #8a9099; }
+.res.confirmed { color: #c4e45a; } .res.unconfirmed { color: #8a9099; }
 .merges { margin: 4px 0; padding-left: 18px; font-size: 12px; }
 .drawer table.runs { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
 .drawer table.runs th { text-align: left; font-weight: 500; color: var(--dim); padding: 4px; position: sticky; top: 0; background: var(--glass-2); }

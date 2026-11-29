@@ -123,7 +123,10 @@ def fig1a(bdir: Path, runs, drills):
                     fontsize=8.5, color=INK2)
         ax.set_yscale("log")
         y0, y1 = ax.get_ylim()
-        ax.set_ylim(min(y0, 1.0), max(y1, 2 * lim))   # at least the 1 m and 10 m ticks
+        top = max(y1, 2 * lim)
+        if top > 2 * lim:
+            top = 10 ** np.ceil(np.log10(top))   # a labelled tick above every point
+        ax.set_ylim(min(y0, 1.0), top)   # at least the 1 m and 10 m ticks
         ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
         ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     a3.set_ylabel("Error while surveying, 95th pct (m)\n(median over runs)", color=INK, fontsize=9.5)

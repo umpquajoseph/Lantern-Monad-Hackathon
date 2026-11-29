@@ -202,3 +202,40 @@ include the filter step fix and the stored bound.
     batches differ in more than spacing; the s89_014e change follows its
     sixfold spacing. The paper batch therefore runs named spacings (79, 250
     and 358 m) and reports e_fix as an output.
+
+16. **Lantern's rim detector finds about half A24's front rim at 5-15 m
+    and a quarter at 15-20 m.** Metric: A24 Eq. 7 as written (sec. IV-B),
+    the share of ground-truth front-rim points that are the nearest point
+    to some detection, false detections counted, no distance gate. The
+    front rim is the half facing the camera (A24 sec. III-E2; C23 sec. 5
+    "the half arc ... nearest the simulated camera"). Ground truth every
+    0.25 m, A24's simulation DEM resolution (sec. IV-A). Lantern: 294
+    single frames facing 12 craters 10-20 m across on haynes and
+    s89_134e, 640x480, the committed exposure (5 m) and contour width rule
+    (4.76 m), no rim point cap (scratchpad cal_eq7.py, eq7_score.py; figure
+    `data/figures/drive/rim_detection_vs_A24.png`).
+
+    | front rim detected, % | 5-10 m | 10-15 m | 15-20 m |
+    |---|---|---|---|
+    | A24 Fig. 6b, field (read by eye) | 65 | 55 | 35 |
+    | A24 Fig. 7b, simulation (read by eye) | 55 | 50 | 38 |
+    | Lantern, front half | 41 | 33 | 11 |
+    | Lantern, front half, with the old 80-point cap | 26 | 24 | 9 |
+    | Lantern, front +-30 deg only (80-point cap) | 55 | 58 | 23 |
+
+    The gap beyond 15 m holds on every arc tried (+-90, 60, 45, 30 deg)
+    and every setting but one: exposure reference 15 m with no width rule
+    reaches 38% at 15-20 m, and gives 5.8 times the false rim points on
+    rough ground with no crater in view (20.8 against 3.6 a frame; 35
+    against 7 of 80 frames have any), so it is not used. On the
+    front +-30 deg Lantern matches A24 near the rim: it finds the middle
+    of the front rim, not its flanks, where the lamp casts no shadow.
+    Uncertain: A24's numbers are means read by eye (+-10 points) from
+    scatter plots that pool craters 6-25 m across, and its 7 m and 25 m
+    craters do worse; the score depends on choices A24 leaves open (as
+    committed, 5-10 m: ground-truth spacing 0.25 / 0.5 / 1 m gives 26 /
+    33 / 40%, a 2 m or 1 m match gate 22 / 20%, all with the 80-point
+    cap); A24 counts pixels, Lantern placed rim points; Lantern's craters
+    are stamped into interpolated LOLA, A24's are real (Cinder Lakes) or
+    on 0.25 m DEMs; camera height, field of view and lamp differ.
+    **Status: stands.**

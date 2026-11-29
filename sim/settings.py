@@ -824,7 +824,10 @@ class VisionModel:
     far_side_min_slope: float = S(0.0, "C23 sec. 3A: a far side is kept only on a positive slope")
     min_edge_px: int = S(25, ASSUMED + "; edge fragments shorter than this are dropped (rock shadows, noise); "
                                        "also the contour pixel minimum (A24 sec. III-D gives no threshold)")
-    max_rim_points: int = S(80, ASSUMED + "; at most this many rim points per frame")
+    max_rim_points: int = S(2000, ASSUMED + "; a guard only, far above what frames produce (at most 730 per "
+                                            "frame in 294 landmark frames at 640x480). A24 and C23 set no limit; "
+                                            "C23 Alg. 1 line 7 weights a frame by its mean rim distance, so the "
+                                            "number of points adds no evidence")
     contour_close_px: int = S(5, ASSUMED + "; closing kernel that joins broken pieces of one rim (A24 sec. III-D)")
     contour_arc_share: float = S(0.8, "C23 sec. 1: 'captures 80% of the leading crater arc at 10 m'")
     stereo_band_m: float = S(10.0, "A24 Table 1: stereo error and holes tabulated by 10 m band of true range")

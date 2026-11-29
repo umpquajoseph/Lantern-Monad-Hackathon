@@ -602,7 +602,7 @@ class Rover:
     def _drive_arc(self, x, y, h, d, dh, back=False):
         x1, y1, tr, c = self._arc_end(x, y, h, d, dh, back)
         self.true = np.array([x1, y1, h + dh])
-        self._note_true_steep(x, y, tr, c)
+        self._note_true_steep(x, y, tr, c, dh)
         self._note_move()
         return d, dh
 
@@ -752,7 +752,7 @@ class Rover:
             # The aim within one arc: drive the clear arc ending nearest it.
             # Each arc is judged on its chord (the mean heading), for the
             # full step length.
-            feas, share = self._feasible_many(x, y, [h + dh / 2 for dh in arcs], d)
+            feas, share = self._feasible_many(x, y, [h + dh / 2 for dh in arcs], d, h, arcs)
             best, best_cost = None, None
             for dh, ok, sh in zip(arcs, feas, share):
                 if not ok:
@@ -768,7 +768,7 @@ class Rover:
         # heading nearest the aim, for a turn in place then a straight drive.
         turn, best_cost = None, None
         dhs = [math.radians(float(off)) for off in np.arange(-180.0, 180.0, self.point_turn_scan_deg)]
-        feas, share = self._feasible_many(x, y, [h + dh for dh in dhs], d)
+        feas, share = self._feasible_many(x, y, [h + dh for dh in dhs], d, h)
         for dh, ok, sh in zip(dhs, feas, share):
             if not ok:
                 continue
@@ -790,7 +790,7 @@ class Rover:
             # ends facing the aim as nearly as the arc allows. Once per dead
             # end: back at the spot it backed out of, it turns in place
             # instead, so it faces new ground rather than the same dead end.
-            feas, _ = self._feasible_many(x, y, [h + dh / 2 + math.pi for dh in arcs], d)
+            feas, _ = self._feasible_many(x, y, [h + dh / 2 + math.pi for dh in arcs], d, h, arcs)
             ok = [dh for dh, f in zip(arcs, feas) if f]
             if ok:
                 self._backed_from = (x, y)
@@ -933,7 +933,7 @@ class Rover:
         dh = 2 * dh
         x1, y1, tr, c = self._arc_end(x, y, h, d, dh, back=True)
         self.true = np.array([x1, y1, h + dh])
-        self._note_true_steep(x, y, tr, c)
+        self._note_true_steep(x, y, tr, c, dh)
         self.last_reverse = True
         self.retrace_steps += 1
         if d >= dist - 1e-6:
@@ -950,10 +950,11 @@ class Rover:
             self._retrace_failed = (nx_, ny_)
         return d, dh
 
-    def _note_true_steep(self, x, y, h, d):
-        """Record a step onto ground truly over the limits for the heading it
-        was driven on (pitch along it, roll across it), judged as _feasible
-        samples a step (every half cell), at its worst sample; the record
+    def _note_true_steep(self, x, y, h, d, turn=0.0):
+        """Record a step onto ground truly over the limits for the body's
+        heading along it (pitch along it, roll across it), judged as
+        _feasible_many samples a step (every half cell, h the chord heading,
+        turn the body's turn over the step), at its worst sample; the record
         keeps that sample's tilt in degrees. The limits are
         planning limits (no source gives the Scout a physical one), so the
         step is driven; this only counts it. flag: what the Scout knew there,
@@ -967,8 +968,9 @@ class Rover:
         n = max(1, int(math.ceil(d / (0.5 * sm.cell))))
         f = np.arange(1, n + 1) / n
         px, py = x + f * d * math.cos(h), y + f * d * math.sin(h)
+        hb = h - turn / 2 + f * turn    # the body's heading at each sample
         # Over the limits for the heading driven (sim/footprint.py severity).
-        t = sm.true_sev(px, py, h)
+        t = sm.true_sev(px, py, hb)
         k = int(np.argmax(t))
         if t[k] <= 1.0:
             return
@@ -977,8 +979,8 @@ class Rover:
         j = int(np.clip(round((px[k] - sm.x0) / c), 0, self.haz_fine.shape[1] - 1))
         ox, oy = self._map_off()    # what the map said where the Scout believed it was
         orb = float(sm.at(px[k] + ox, py[k] + oy))
-        lid = bool(self.haz_steep[i, j]) or float(self._lidar_sev(px[k:k + 1], py[k:k + 1], h)[0]) > 1.0
-        flag = ("orbital" if float(sm.sev(px[k] + ox, py[k] + oy, h)) > 1.0 else "lidar_crater" if self.haz_crater[i, j]
+        lid = bool(self.haz_steep[i, j]) or float(self._lidar_sev(px[k:k + 1], py[k:k + 1], hb[k])[0]) > 1.0
+        flag = ("orbital" if float(sm.sev(px[k] + ox, py[k] + oy, hb[k])) > 1.0 else "lidar_crater" if self.haz_crater[i, j]
                 else "lidar_steep" if lid else "none")
         self.steep_steps.append((float(px[k]), float(py[k]), float(sm.true_at(px[k], py[k])), orb, flag))
 
@@ -1347,35 +1349,61 @@ class Rover:
             return np.zeros(np.broadcast(gx, np.asarray(h)).shape)
         return np.where(have, _severity(np.where(have, gx, 0.0), np.where(have, gy, 0.0), h, sm.tp, sm.tr), 0.0)
 
-    def _feasible_many(self, x, y, hs, d):
-        """[_feasible(x, y, h, d, steep_only=True) for h in hs] and
-        [_crater_share(x, y, h, d) for h in hs], as two arrays, in one pass.
-        Same arithmetic per element (math.cos/sin per heading, then numpy's
-        elementwise ops, which do not depend on the array's shape)."""
+    def _feasible_many(self, x, y, hs, d, body, turns=None):
+        """For each chord heading in hs, whether the step is within the
+        limits, and the crater ground it crosses (_crater_share), as two
+        arrays, in one pass.
+
+        body: the heading the Scout stands at now. turns: the body's turn
+        over each step (an arc, 0 for straight); each sample along the step
+        is judged at the body's heading there, body + f * turn for the
+        fraction f driven, so the step's end is judged at the heading the
+        Scout will stand at.
+
+        Standing on a hazard (a lidar no-go cell, or lidar slope over the
+        limits at the body heading) or on orbital slope over the limits at
+        the body heading, the Scout may still move, as _feasible: off the
+        hazard, crossing hazard samples only in one run from where it stands
+        and ending clear; off the orbital slope onto ground no steeper,
+        ending less steep. Both are judged at the heading it stands at, so a
+        heading that would put it over a limit does not count as standing on
+        a hazard."""
         sm = self.slope
         c = sm.cell
         hs = list(hs)
+        tw = np.zeros(len(hs)) if turns is None else np.asarray(turns, np.float64)
         ch = np.array([math.cos(h) for h in hs])[:, None]
         sh = np.array([math.sin(h) for h in hs])[:, None]
-        # _feasible (steep_only): every half cell along the step
+        # Where it stands (f = 0, at the heading it starts the step at: after a
+        # turn in place, the new one), then every half cell along the step.
         n = max(1, int(math.ceil(d / (0.5 * c))))
-        fd = (np.arange(1, n + 1) / n) * d
+        f = np.arange(0, n + 1) / n
+        fd = f * d
         px, py = x + fd[None, :] * ch, y + fd[None, :] * sh
-        ins = np.array([sm.inside(a, b) and sm.inside(e, f) for a, b, e, f in zip(px[:, -1], py[:, -1], px[:, 0], py[:, 0])])
-        hcol = np.array(hs, dtype=np.float64)[:, None]          # one heading per row
+        ins = np.array([sm.inside(a, b) and sm.inside(e, f_) for a, b, e, f_ in zip(px[:, -1], py[:, -1], px[:, 0], py[:, 0])])
+        # The body's heading at each sample: the chord heading less half the
+        # turn, plus the share turned so far (the pitch and roll limits are
+        # symmetric, so a backed step's chord, reversed, judges the same).
+        hsam = np.array(hs, dtype=np.float64)[:, None] - tw[:, None] / 2 + f[None, :] * tw[:, None]
         ox, oy = self._map_off()    # the map's slope, read where the Scout believes it is
-        s = sm.sev(px + ox, py + oy, hcol)
-        here = sm.sev(np.full((len(hs), 1), x + ox), np.full((len(hs), 1), y + oy), hcol)    # (K, 1)
+        s = sm.sev(px + ox, py + oy, hsam)
+        here = float(sm.sev(x + ox, y + oy, body))
         hz = self.haz_steep
         hi = np.clip(np.rint((py - sm.y0) / c).astype(int), 0, hz.shape[0] - 1)
         hj = np.clip(np.rint((px - sm.x0) / c).astype(int), 0, hz.shape[1] - 1)
-        haz = hz[hi, hj] | (self._lidar_sev(px, py, hcol) > 1.0)
+        haz = hz[hi, hj] | (self._lidar_sev(px, py, hsam) > 1.0)
         i0 = int(np.clip(round((y - sm.y0) / c), 0, self.haz_fine.shape[0] - 1))
         j0 = int(np.clip(round((x - sm.x0) / c), 0, self.haz_fine.shape[1] - 1))
-        on_haz = bool(hz[i0, j0]) | (self._lidar_sev(np.full((len(hs), 1), x), np.full((len(hs), 1), y), hcol)[:, 0] > 1.0)
-        bad_haz = haz.any(axis=1) & ~(on_haz & ~haz[:, -1])
-        steep_here = here[:, 0] > 1.0
-        ok_s = np.where(steep_here, np.all(s <= here, axis=1) & (s[:, -1] < here[:, 0]), np.all(s <= 1.0, axis=1))
+        on_haz = bool(hz[i0, j0]) or float(self._lidar_sev(np.array([x]), np.array([y]), body)[0]) > 1.0
+        if on_haz:
+            lead = np.logical_and.accumulate(haz, axis=1)    # the hazard it stands on, out to its edge
+            bad_haz = (haz & ~lead).any(axis=1) | haz[:, -1]
+        else:
+            bad_haz = haz.any(axis=1)
+        if here > 1.0:
+            ok_s = np.all(s <= here, axis=1) & (s[:, -1] < here)
+        else:
+            ok_s = np.all(s <= 1.0, axis=1)
         feas = ins & ~bad_haz & ok_s
         # _crater_share: every cell along the step
         m = max(1, int(math.ceil(d / c)))

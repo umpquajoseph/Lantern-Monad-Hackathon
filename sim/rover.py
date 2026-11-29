@@ -612,7 +612,9 @@ class Rover:
         mapped craters' keep-out) only where it believes it is; its lidar
         and camera see the ground where it really is. A rover not on its own
         sensors (stand-in runs) steers on the ground's own slope as its
-        stand-in for perception, read where it is: (0, 0)."""
+        stand-in for perception, read where it is: (0, 0). The lidar's
+        hazard memory stays at true positions (sim/settings.py
+        LidarModel.memory_frame, a named simplification)."""
         if not self.sensing:
             return (0.0, 0.0)
         return (float(self.estimate[0] - self.true[0]), float(self.estimate[1] - self.true[1]))

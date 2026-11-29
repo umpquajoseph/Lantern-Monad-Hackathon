@@ -726,6 +726,11 @@ class LidarModel:
     min_returns: int = S(3, ASSUMED + "; a cell with fewer returns is unknown (shadow), not judged")
     max_idles: int = S(2000, "GESTALT Table 1 max-idles, 'Max number of cycles before zeroing a cell': 2000. "
                              "A cycle read as one scan, one Lantern step (assumed reading)")
+    memory_frame: str = S("true", ASSUMED + "; simplification: the hazard memory is kept at the Scout's true "
+                                            "positions, i.e. the Scout's odometry frame does not drift over the "
+                                            "memory's span. A real Scout keeps it in its odometry frame, which "
+                                            "drifts slowly. Map data (orbital slope, mapped craters' keep-out) is "
+                                            "read where the Scout believes it is (sim/rover.py Rover._map_off)")
 
 
 @dataclass(frozen=True)

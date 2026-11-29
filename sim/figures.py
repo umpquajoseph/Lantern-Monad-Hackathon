@@ -26,6 +26,13 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker
 import numpy as np
 
+from sim.settings import WorldRanges
+
+# Figure 1a's density bins: the world draw range (WorldRanges
+# crater_n_ge10_per_km2, Minton 2019) split log-evenly into 4
+# (docs/batch-plan.md). A world outside the range falls in no bin.
+DENSITY_BINS = 4
+
 # Categorical slots 1-4 in fixed order (dataviz reference palette, validated
 # light: CVD worst adjacent dE 9.1; aqua and yellow under 3:1 contrast, so
 # every line carries a direct label and its own marker).
@@ -73,7 +80,8 @@ def fig1a(bdir: Path, runs, drills):
     pols = [p for p in POLICY_ORDER if any(r["check_policy"] == p for r in runs)]
     sel = [r for r in runs if int(r["n_scouts"]) >= 2 and r["map_refinement"] == "True"] or runs
     dens = np.array([float(r["crater_n_ge10_per_km2"]) for r in sel])
-    edges = np.logspace(2, 4, 9)
+    lo, hi = WorldRanges().crater_n_ge10_per_km2
+    edges = np.geomspace(lo, hi, DENSITY_BINS + 1)
     mids = np.sqrt(edges[:-1] * edges[1:])
     by_run = {r["run_id"]: r for r in sel}
     lim = float(sel[0]["drill_limit_m"]) if sel else 10.0
@@ -85,7 +93,10 @@ def fig1a(bdir: Path, runs, drills):
         err = np.full(len(mids), np.nan)
         nd = np.zeros(len(mids), int)
         for b in range(len(mids)):
-            inb = [r for r in rs if edges[b] <= float(r["crater_n_ge10_per_km2"]) < edges[b + 1]]
+            last = b == len(mids) - 1
+            inb = [r for r in rs if edges[b] <= float(r["crater_n_ge10_per_km2"])
+                   and (float(r["crater_n_ge10_per_km2"]) <= edges[b + 1] if last
+                        else float(r["crater_n_ge10_per_km2"]) < edges[b + 1])]
             if inb:
                 ok[b] = sum(_home_reserve(r) for r in inb) / sum(int(r["sorties"]) for r in inb)
             e_sv = [float(r["survey_err_p95_m"]) for r in inb if r.get("survey_err_p95_m")]
@@ -111,16 +122,21 @@ def fig1a(bdir: Path, runs, drills):
         ax.annotate(f"drill-site limit {lim:g} m", (edges[0], lim), xytext=(2, 4), textcoords="offset points",
                     fontsize=8.5, color=INK2)
         ax.set_yscale("log")
+        y0, y1 = ax.get_ylim()
+        ax.set_ylim(min(y0, 1.0), max(y1, 2 * lim))   # at least the 1 m and 10 m ticks
         ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
         ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     a3.set_ylabel("Error while surveying, 95th pct (m)\n(median over runs)", color=INK, fontsize=9.5)
     if not drills:
-        a2.text(0.5, 0.5, "no drills in this batch (no find was confirmed)", transform=a2.transAxes,
+        a2.text(0.5, 0.3, "no drills in this batch (no find was confirmed)", transform=a2.transAxes,
                 ha="center", va="center", fontsize=9, color=INK2)
     for ax in (a1, a2, a3):
         _style(ax)
         ax.set_xscale("log")
-        ax.set_xlim(edges[0], edges[-1] * 1.6)
+        ax.set_xlim(edges[0] / 1.1, edges[-1] * 1.6)
+        ax.set_xticks(edges)
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+        ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     a1.set_ylabel("Share of sorties home\nwith the 25% reserve", color=INK, fontsize=9.5)
     a1.set_ylim(min(0.0, np.nanmin([a1.get_ylim()[0]])), 1.02)
     a2.set_ylabel("Drill-site error, 95th pct (m)\n(pooled drills)", color=INK, fontsize=9.5)

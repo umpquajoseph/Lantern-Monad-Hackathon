@@ -119,7 +119,7 @@ Sorties in one world share its density, drift and dock error, so the real
 interval is wider. The number of worlds is the floor.
 
 Figure 1a has 4 density bins, splitting the draw range of 106 to 1,540 per
-km² log-evenly: 106-208, 208-405, 405-790 and 790-1,540. Density is drawn
+km² log-evenly: 106-207, 207-404, 404-789 and 789-1,540. Density is drawn
 log-uniform, so each bin gets about a quarter of the worlds.
 
 For Figure 1b, each sortie has 24 to 38 fixes and 7,000 to 16,000 rim

@@ -426,7 +426,8 @@ class CameraSortie(Sortie):
         self._fix = None              # the scheduled fix under way (check()), else None
         self._fix_frame = False       # True while _observe() takes a fix frame
         self._fix_shift = None        # change in distance to the outer drive_to's goal across a fix
-        self._passed = None           # 'preplanned': (route direction, reach) after a survey (_passed_by_survey)
+        self.missed = []              # (x, y) of waypoints given up unreached (_skip)
+        self._passed = None           # 'preplanned': the leg a survey ended on (_passed_by_survey)
         self._phase = None            # 'preplanned': the transit's or lane's waypoints (_leg_ahead)
         self._return_leg = None       # 'preplanned': the return's waypoints, from the first return drive
         self._sync()
@@ -953,16 +954,20 @@ class CameraSortie(Sortie):
 
     # ------------------------------------------------------------ motion
     def drive_to(self, gx, gy, act) -> bool:
-        """Drive the estimate to (gx, gy): one leg of the sortie's plan.
+        """Drive the estimate to (gx, gy): one waypoint of the sortie's plan.
         'preplanned': the leg's route is planned first, the landmark for any
         fix due on it chosen along it (_plan_leg_fix), and the Scout drives to
         where the survey leaves the route, surveys, and plans the rest of the
-        leg from there (which may hold the next fix)."""
+        way to the waypoint from there (which may hold the next fix)."""
         if self.fix_mode != "preplanned" or act == ACT["check"] or self._fix is not None:
             return self._drive(gx, gy, act)
         s, r = self.s, self.rover
-        if self._passed_by_survey(gx, gy):
-            return True
+        leg = self._leg_list(act)
+        start = (self.ex, self.ey)
+        if self._passed is not None:
+            if self._passed is leg and self._passed_by_survey(gx, gy, leg, start):
+                return True
+            self._passed = None
         for _ in range(LEG_FIXES_MAX):
             self.act = act
             if self._blocked(act) or not self.nav_ok:
@@ -991,31 +996,40 @@ class CameraSortie(Sortie):
                          depart_at_m=rnd(plan["s_depart"], 1), due_at_m=rnd(plan["due"], 1))
             if self.lost:
                 return False
-            self._passed = (plan["along"], 2 * plan["R"] + s.cam_arrive_m)
-            if self._passed_by_survey(gx, gy):
+            self._passed = leg
+            if self._passed_by_survey(gx, gy, leg, start):
                 return True
+            self._passed = None
         return self._drive(gx, gy, act)
 
-    def _leg_ahead(self, gx, gy, act):
-        """The waypoints of the current leg after (gx, gy), as Sortie.run will
-        drive them: the descent corridor, the return (route to the floor entry,
-        then the corridor up, as Sortie.run builds it on turning home), or the
-        transit or lane set by transit_to and lane. [] when (gx, gy) is not on
-        the leg (a search or drill drive)."""
+    def _leg_list(self, act):
+        """The waypoint list of the leg being driven, as Sortie.run drives it:
+        the descent corridor, the return (route to the floor entry, then the
+        corridor up, as Sortie.run builds it on turning home), or the transit
+        or lane set by transit_to and lane. None for a search or drill drive."""
         c = self.c
         if act == ACT["descent"]:
-            lst = [tuple(map(float, p)) for p in c.corridor[1:]]
-        elif act == ACT["return"]:
+            return c.corridor
+        if act == ACT["return"]:
             if self._return_leg is None:
                 # Sortie.run's own list, from the same estimate (its first drive_to is this call).
                 self._return_leg = [tuple(map(float, p)) for p in self._return_to_corridor()] +                     [tuple(map(float, p)) for p in self._corridor_home()]
-            lst = self._return_leg
-        else:
-            lst = self._phase or []
-        for k, (x, y) in enumerate(lst):
+            return self._return_leg
+        return self._phase
+
+    @staticmethod
+    def _index_in(leg, gx, gy):
+        for k, (x, y) in enumerate(leg if leg is not None else []):
             if abs(x - gx) < 1e-6 and abs(y - gy) < 1e-6:
-                return lst[k + 1:]
-        return []
+                return k
+        return None
+
+    def _leg_ahead(self, gx, gy, act):
+        """The waypoints of the current leg after (gx, gy) (_leg_list). [] when
+        (gx, gy) is not on the leg (a search or drill drive)."""
+        leg = self._leg_list(act)
+        k = self._index_in(leg, gx, gy)
+        return [] if k is None else [tuple(map(float, p)) for p in leg[k + 1:]]
 
     def transit_to(self, pts) -> bool:
         self._phase = [tuple(map(float, p)) for p in pts]
@@ -1034,25 +1048,36 @@ class CameraSortie(Sortie):
         finally:
             self._phase = None
 
-    def _passed_by_survey(self, gx, gy):
-        """A half survey ends about one survey radius beyond its landmark along
-        the route, which can be past the end of a short leg (corridor and
-        return waypoints are about 25 m apart). A waypoint the survey carried
-        the Scout past (behind it along the route's direction at the
-        landmark, and within the survey's span) is passed, not driven back
-        to: driving back puts the same landmark ahead again on the next leg. Logged as
-        waypoint_skipped, reason passed_by_fix. Holds until a waypoint ahead."""
-        if self._passed is None:
+    def _passed_by_survey(self, gx, gy, leg, start):
+        """A half survey ends on the far side of its landmark, which can be
+        past the waypoint it was driven toward (corridor and return waypoints
+        are about 25 m apart; a lane ends 200 m on). A waypoint counts as
+        reached, not driven back to, when the Scout has passed it on its own
+        stretch of the leg: past it along the stretch from the waypoint before
+        it (the leg's previous waypoint, else `start`, where this drive began),
+        and within cam_arrive_m of that stretch's line. This holds for the
+        waypoint driven toward and the later waypoints of the same leg; a
+        waypoint of another leg (the next lane's start) is never passed.
+        Logged as waypoint_skipped, reason passed_by_fix."""
+        k = self._index_in(leg, gx, gy)
+        px, py = leg[k - 1] if k else start
+        ux, uy = gx - px, gy - py
+        n = math.hypot(ux, uy)
+        if n < 1e-6:
             return False
-        (ux, uy), reach = self._passed
-        dx, dy = gx - self.ex, gy - self.ey
-        behind = -(dx * ux + dy * uy)              # along the route's direction at the landmark
-        if 0.0 < behind <= reach:
+        ux, uy = ux / n, uy / n
+        dx, dy = self.ex - gx, self.ey - gy
+        if dx * ux + dy * uy > 0.0 and abs(dx * uy - dy * ux) <= self.s.cam_arrive_m:
             self.event("waypoint_skipped", reason="passed_by_fix", goal=[rnd(gx, 2), rnd(gy, 2)])
             self.skipped += 1
             return True
-        self._passed = None
         return False
+
+    def _skip(self, why, gx, gy):
+        """A waypoint given up unreached (off_ground, crater, hazard, blocked)."""
+        self.event("waypoint_skipped", reason=why, goal=[rnd(gx, 2), rnd(gy, 2)])
+        self.skipped += 1
+        self.missed.append((float(gx), float(gy)))
 
     def _drive(self, gx, gy, act) -> bool:
         s, r = self.s, self.rover
@@ -1064,12 +1089,10 @@ class CameraSortie(Sortie):
         self.goal_xy = (float(gx), float(gy))
         # Where the goal really is, as far as the Scout's own frame goes: off the fine ground?
         if not self.rig.inside(gx - self.errx, gy - self.erry):
-            self.event("waypoint_skipped", reason="off_ground", goal=[rnd(gx, 2), rnd(gy, 2)])
-            self.skipped += 1
+            self._skip("off_ground", gx, gy)
             return True
         if self._in_mapped_crater(gx, gy):
-            self.event("waypoint_skipped", reason="crater", goal=[rnd(gx, 2), rnd(gy, 2)])
-            self.skipped += 1
+            self._skip("crater", gx, gy)
             return True
         r.set_goal((gx, gy))
         best, since = math.hypot(gx - self.ex, gy - self.ey), 0
@@ -1083,8 +1106,7 @@ class CameraSortie(Sortie):
             if r.goal_on_crater():
                 # The lidar has found a crater floor at the goal: a negative
                 # obstacle (Rover's note on hazards), not driven to.
-                self.event("waypoint_skipped", reason="crater", goal=[rnd(gx, 2), rnd(gy, 2)])
-                self.skipped += 1
+                self._skip("crater", gx, gy)
                 return True
             td = self.time["drive"]
             self._step()
@@ -1110,13 +1132,11 @@ class CameraSortie(Sortie):
                 # can get. A route planned on the orbital map can put a
                 # waypoint inside a crater too small for LOLA; the Scout's
                 # lidar sees it on arrival.
-                self.event("waypoint_skipped", reason="hazard", goal=[rnd(gx, 2), rnd(gy, 2)])
-                self.skipped += 1
+                self._skip("hazard", gx, gy)
                 return True
             pp = r.pingpong_blocks
             if since >= s.cam_stuck_steps:
-                self.event("waypoint_skipped", reason="blocked", goal=[rnd(gx, 2), rnd(gy, 2)])
-                self.skipped += 1
+                self._skip("blocked", gx, gy)
                 return True
 
     def _in_mapped_crater(self, gx, gy):

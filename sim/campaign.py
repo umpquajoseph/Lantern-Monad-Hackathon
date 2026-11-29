@@ -545,7 +545,8 @@ class Sortie:
         self.new_finds: list = []
         self.search_results: list = []     # (find_id, result, detail)
         self.drilled: list = []            # find ids
-        self.lanes_done: list = []
+        self.lanes_done: list = []      # lanes driven end to end
+        self.lanes_part: list = []      # lanes driven with an end given up unreached (Sortie.lane)
         self.survey_end = None             # how the lane plan ended (run, _completion)
         self.drills_left = s.drill_sites_max
         self.act = ACT["descent"]
@@ -992,11 +993,17 @@ class Sortie:
         (ax, ay), (bx, by) = ln["a"], ln["b"]
         if math.hypot(bx - self.ex, by - self.ey) < math.hypot(ax - self.ex, ay - self.ey):
             (ax, ay), (bx, by) = (bx, by), (ax, ay)
+        # A camera Scout can give a waypoint up unreached (a crater or hazard
+        # at it, or no way through: sim/campaign_camera.py _skip, listed in
+        # `missed`); a lane with an end given up is part-driven, not done.
+        missed = getattr(self, "missed", [])
+        m0 = len(missed)
         if not self.drive_to(ax, ay, ACT["survey"]):
             return False
         if not self.drive_to(bx, by, ACT["survey"]):
             return False
-        self.lanes_done.append(ln["id"])
+        part = any(math.dist(p, q) < 1e-6 for p in missed[m0:] for q in ((ax, ay), (bx, by)))
+        (self.lanes_part if part else self.lanes_done).append(ln["id"])
         return True
 
     def _before_dock(self):
@@ -1039,7 +1046,8 @@ class Sortie:
             elif self.drills_left > 0:
                 self.drill(f, f["est"])
         ex, ey = c.entry
-        # How the lane plan ends: "lanes" (every lane given was driven),
+        # How the lane plan ends: "lanes" (every lane given was driven, end
+        # to end or part-driven),
         # "budget" (the next lane and the drive to it would pass survey_m,
         # the rule _reserve_lanes reserved them by), "turned_back" or "lost".
         # drive_to is False only when the sortie must stop, so a skipped
@@ -1425,8 +1433,10 @@ class Campaign:
         """What the dock does when a sortie ends: maps, finds, lanes, merge."""
         s = self.s
         self.events.extend(so.events)
+        # A part-driven lane is not given out again: its end was given up
+        # unreached, and a later sortie would give it up the same way.
         for lid in so.planned_lanes:
-            self.lane_state[lid] = "done" if lid in so.lanes_done else "pending"
+            self.lane_state[lid] = "done" if lid in so.lanes_done else "part" if lid in so.lanes_part else "pending"
         for f in self.finds:
             if f.get("_busy") == so.sid:
                 f["_busy"] = None
@@ -1481,7 +1491,7 @@ class Campaign:
                "energy_end_kwh": rnd(so.energy, 4), "distance_m": rnd(so.d_total, 1),
                "checks": so.n_checks, "fixes": so.n_fixes, "wrong_matches": so.n_wrong,
                "survey_m": rnd(so.survey_used, 1), "transit_m": rnd(so.transit_m + so.survey_back, 1), "map_craters": len(self.map_rows),
-               "turn_back": so.turn_reason}
+               "turn_back": so.turn_reason, "lanes_done": len(so.lanes_done), "lanes_part": len(so.lanes_part)}
         rec.update(self.sortie_extra.get(so.sid, {}))
         rec.update(self._completion(so))
         self.sorties.append(rec)

@@ -1054,9 +1054,11 @@ class CameraSortie(Sortie):
         are about 25 m apart; a lane ends 200 m on). A waypoint counts as
         reached, not driven back to, when the Scout has passed it on its own
         stretch of the leg: past it along the stretch from the waypoint before
-        it (the leg's previous waypoint, else `start`, where this drive began),
-        and within cam_arrive_m of that stretch's line. This holds for the
-        waypoint driven toward and the later waypoints of the same leg; a
+        it (the leg's previous waypoint, else `start`, where this drive began).
+        How far to the side does not count: the survey's half circle ends a
+        crater's offset from the route, and driving sideways back to the
+        waypoint covers none of the stretch the survey left. This holds for
+        the waypoint driven toward and the later waypoints of the same leg; a
         waypoint of another leg (the next lane's start) is never passed.
         Logged as waypoint_skipped, reason passed_by_fix."""
         k = self._index_in(leg, gx, gy)
@@ -1067,7 +1069,7 @@ class CameraSortie(Sortie):
             return False
         ux, uy = ux / n, uy / n
         dx, dy = self.ex - gx, self.ey - gy
-        if dx * ux + dy * uy > 0.0 and abs(dx * uy - dy * ux) <= self.s.cam_arrive_m:
+        if dx * ux + dy * uy > 0.0:
             self.event("waypoint_skipped", reason="passed_by_fix", goal=[rnd(gx, 2), rnd(gy, 2)])
             self.skipped += 1
             return True

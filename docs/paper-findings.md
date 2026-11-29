@@ -267,6 +267,11 @@ include the filter step fix and the stored bound.
     spacing (79 m). Uncertain: the time share includes the stops, 1 min at
     each observation point (A24 sec. V-D, sim/settings.py fix_stop_model
     'exposure'); two batches of 12 sorties on the same three worlds.
+    A Scout turns back for time on an estimate of the way home with no
+    margin (route length over top speed times its own measured drive
+    overhead, plus check stops), so one drive-believed3 sortie (haynes
+    S1-02) ran 22.3 h against the 22 h limit; the other 11 came home
+    0.7-3.0 h early.
     **Status: provisional,** two batches on the same three worlds.
 
 18. **A drift draw above 2% loses position after one long stretch with no

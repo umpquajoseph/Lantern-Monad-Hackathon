@@ -235,7 +235,7 @@ offset array `o` of length K+1 (step k owns rows `o[k]:o[k+1]`).
 | `<sid>.haz_o`, `<sid>.haz`, `<sid>.haz_kind` | int32, float16 (H, 2), uint8 | lidar hazard cells, kind 0 crater, 1 slope, 2 rock |
 | `<sid>.plan_o`, `<sid>.plan` | int32, float32 (P, 2) | the route about to be driven, true frame, about 20 m |
 | `<sid>.map_o`, `<sid>.map_ij`, `<sid>.map_v` | int32, int32 (C, 2), uint8 | lidar map cells whose verdict changed at each step (0 none, 1 crater, 2 rock, 3 slope); replay from empty |
-| `<sid>.steep`, `<sid>.steep_why` | float32 (S, 5), uint8 | `[step, x, y, true deg, orbital deg]`; why 0-4 unflagged (as above), 5 orbital, 6 lidar_steep, 7 lidar_crater |
+| `<sid>.steep`, `<sid>.steep_why` | float32 (S, 5), uint8 | `[step, x, y, true deg, orbital deg]` (orbital: the map's slope where the Scout believed the point was); why 0-4 unflagged (as above), 5 orbital, 6 lidar_steep, 7 lidar_crater |
 | `map_craters`, `true_craters` | float32 (M, 3), (N, 3) | every crater a rim paired with or lay on |
 | `lidar_el_deg`, `lidar_az_deg`, `map_cell_m` | float32 | beam angles; map cell side (0.5 m) |
 

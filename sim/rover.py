@@ -329,9 +329,38 @@ class SlopeMap:
             base[:, :m, :] = base[:, -m:, :] = False
             base[:, :, :m] = base[:, :, -m:] = False
             self._ok_base = base
+            self._shifted = {}
         return self._ok_base
 
-    def plan(self, start_xy, goal_xy, max_expand=None, blocked=None, cost=None):
+    def map_shift(self, off):
+        """(di, dj): the whole 2 m cells nearest the offset off = (estimate -
+        truth) xy, by which the map is read for a true-frame cell."""
+        return int(round(off[1] / self.b)), int(round(off[0] / self.b))
+
+    def base_ok_at(self, off):
+        """_base_ok() (the map's slope and crater keep-out) laid on the true
+        frame where the Scout believes it is: true-frame cell [i, j] takes map
+        cell [i + di, j + dj] (map_shift), closed beyond the map. With it,
+        the cells open to all eight moves (_shortcut). Cached per shift."""
+        base = self._base_ok()
+        di, dj = self.map_shift(off) if off is not None else (0, 0)
+        cache = self._shifted
+        if (di, dj) not in cache:
+            if di == 0 and dj == 0:
+                out = base
+            else:
+                out = np.zeros_like(base)
+                ny, nx = base.shape[1:]
+                i0, i1 = max(0, -di), min(ny, ny - di)
+                j0, j1 = max(0, -dj), min(nx, nx - dj)
+                if i0 < i1 and j0 < j1:
+                    out[:, i0:i1, j0:j1] = base[:, i0 + di:i1 + di, j0 + dj:j1 + dj]
+            if len(cache) >= 4:            # Scouts with different errors share this map
+                cache.pop(next(iter(cache)))
+            cache[(di, dj)] = (out, out.all(axis=0))
+        return cache[(di, dj)]
+
+    def plan(self, start_xy, goal_xy, max_expand=None, blocked=None, cost=None, off=None):
         """A* over the 2 m grid, 8-connected, through cells under the slope limit.
 
         Returns world (x, y) waypoints from start to goal, [goal] if no path
@@ -341,10 +370,13 @@ class SlopeMap:
         moves its real path off the planned one.
         cost: optional extra cost per 2 m cell (0 = plain ground), paid on
         entering it; the straight-line heuristic stays admissible.
+        off: start, goal, blocked and cost are in the true frame, and the map
+        is read where the Scout believes it is (base_ok_at(off)). None: all
+        in the map frame.
         """
         import heapq
         ny, nx = self.deg.shape
-        base8 = self._base_ok()
+        base8 = self.base_ok_at(off)[0] if off is not None else self._base_ok()
         def cell(p):  # same floor convention as at(): cell j spans [x0 + j*b, x0 + (j+1)*b)
             return (int(np.clip(math.floor((p[1] - self.y0) / self.b), 0, ny - 1)),
                     int(np.clip(math.floor((p[0] - self.x0) / self.b), 0, nx - 1)))
@@ -361,11 +393,11 @@ class SlopeMap:
             if getattr(self, "_astar_buf", None) is None:
                 N = ny * nx
                 self._astar_buf = dict(g=np.zeros(N, np.float32), came=np.zeros(N, np.int64),
-                                       stamp=np.zeros(N, np.int32), tag=0, hyp=_astar.hypot_table(ny, nx),
-                                       okb=np.ascontiguousarray(base8).reshape(-1))   # move t, cell n: [t * N + n]
+                                       stamp=np.zeros(N, np.int32), tag=0, hyp=_astar.hypot_table(ny, nx))
             B = self._astar_buf
             B["tag"] += 1
-            st, fl = _astar.search(B["okb"], np.ascontiguousarray(blocked).reshape(-1),
+            okb = np.ascontiguousarray(base8).reshape(-1)   # move t, cell n: [t * N + n]
+            st, fl = _astar.search(okb, np.ascontiguousarray(blocked).reshape(-1),
                                    np.ascontiguousarray(cost).reshape(-1), B["hyp"], ny, nx,
                                    s[0] * nx + s[1], g[0] * nx + g[1], int(max_expand),
                                    B["g"], B["came"], B["stamp"], B["tag"])
@@ -574,6 +606,31 @@ class Rover:
         self._note_move()
         return d, dh
 
+    def _map_off(self):
+        """(dx, dy) added to a true-frame point to read the map there: the
+        estimate minus the truth. The Scout knows the map (orbital slope,
+        mapped craters' keep-out) only where it believes it is; its lidar
+        and camera see the ground where it really is. A rover not on its own
+        sensors (stand-in runs) steers on the ground's own slope as its
+        stand-in for perception, read where it is: (0, 0)."""
+        if not self.sensing:
+            return (0.0, 0.0)
+        return (float(self.estimate[0] - self.true[0]), float(self.estimate[1] - self.true[1]))
+
+    def _nearest_open(self, c0, free):
+        """The centre (true frame) of the open 2 m cell nearest cell c0 in
+        free, within LOCAL_PLAN_MAX_CELLS cells of it, else None."""
+        sm = self.slope
+        ny, nx = free.shape
+        r = int(math.ceil(math.sqrt(LOCAL_PLAN_MAX_CELLS)))
+        i0, i1 = max(0, c0[0] - r), min(ny, c0[0] + r + 1)
+        j0, j1 = max(0, c0[1] - r), min(nx, c0[1] + r + 1)
+        ii, jj = np.nonzero(free[i0:i1, j0:j1])
+        if not len(ii):
+            return None
+        k = int(np.argmin((ii + i0 - c0[0]) ** 2 + (jj + j0 - c0[1]) ** 2))
+        return (sm.x0 + (jj[k] + j0 + 0.5) * sm.b, sm.y0 + (ii[k] + i0 + 0.5) * sm.b)
+
     def set_goal(self, goal_xy):
         """Plan from where the rover believes it is."""
         self.goal = tuple(goal_xy)
@@ -594,7 +651,7 @@ class Rover:
         if self.sensing:
             return self._follow_sensing()
         est = self.estimate
-        if getattr(self, "_replan", False) and self.slope.open_any(self.true[0], self.true[1]):
+        if getattr(self, "_replan", False) and self.slope.open_any(self.true[0] + self._map_off()[0], self.true[1] + self._map_off()[1]):
             self.set_goal(self.goal)
         # Drop waypoints already passed: everything before the nearest one ahead,
         # then any within 3 m. The local plan may pass a waypoint off to the side.
@@ -606,13 +663,13 @@ class Rover:
         wp = self.path[min(len(self.path) - 1, LOOKAHEAD_WAYPOINTS)]
         x, y = self.true[0], self.true[1]
         tgt = (x + wp[0] - est[0], y + wp[1] - est[1])
-        local = self.slope.plan((x, y), tgt, max_expand=LOCAL_PLAN_MAX_CELLS, blocked=self.haz_2m)
-        self.local_plan = [(x, y)] + list(local) if local else [(x, y), tgt]   # true frame, for drawing
-        aim = tgt
-        if local:  # first local waypoint far enough ahead to give a stable heading
-            aim = next((p for p in local if math.hypot(p[0] - x, p[1] - y) >= 3.0), local[-1])
+        route = self._local_route(x, y, tgt, self._map_off())
+        self.local_plan = route if route is not None else [(x, y)]   # true frame, for drawing
+        aim = None
+        if route is not None:  # first local waypoint far enough ahead to give a stable heading
+            aim = next((p for p in route[1:] if math.hypot(p[0] - x, p[1] - y) >= 3.0), route[-1])
         d = min(STEP_M, math.hypot(self.goal[0] - est[0], self.goal[1] - est[1]))
-        moved, dh = self._drive_true(aim, d)
+        moved, dh = self._drive_true(aim, d) if aim is not None else (0.0, 0.0)
         # Back-and-forth guard: if this step returns to where the rover was two
         # steps ago, the way ahead is blocked for the fine check but not the
         # planner. Block the planning cell it was heading into, so the next
@@ -640,7 +697,7 @@ class Rover:
         is (waypoint minus estimate, plus the true position): the stereo and
         lidar frame. Drops waypoints already passed."""
         est = self.estimate
-        if getattr(self, "_replan", False) and self.slope.open_any(self.true[0], self.true[1]):
+        if getattr(self, "_replan", False) and self.slope.open_any(self.true[0] + self._map_off()[0], self.true[1] + self._map_off()[1]):
             self.set_goal(self.goal)
         head = self.path[:12]
         near = int(np.argmin([math.hypot(p[0] - est[0], p[1] - est[1]) for p in head]))
@@ -665,13 +722,23 @@ class Rover:
             return self._retrace_step()
         tgt = self._waypoint_target()
         x, y = self.true[0], self.true[1]
-        local = self.slope.plan((x, y), tgt, max_expand=LOCAL_PLAN_MAX_CELLS, blocked=self.haz_2m, cost=self.cost_2m)
-        self.local_plan = self._shortcut([(x, y)] + list(local) if local else [(x, y), tgt])   # true frame
-        aim = self._aim_along(self.local_plan, self.aim_m)
+        off = self._map_off()
+        route = self._local_route(x, y, tgt, off, cost=self.cost_2m)
         d = min(STEP_M, math.hypot(self.goal[0] - est[0], self.goal[1] - est[1]))
         if d < 1e-6:
             return 0.0, 0.0
         h = self.true[2]
+        if route is None:
+            # No open way toward the target and none out: turn in place to
+            # look at new ground, and check whether every way out is closed.
+            self.local_plan = [(x, y)]
+            self.true = np.array([x, y, h + math.radians(self.point_turn_blind_deg)])
+            self.point_turns += 1
+            self.stuck_turns += 1
+            self._check_due = True
+            return 0.0, math.radians(self.point_turn_blind_deg)
+        self.local_plan = self._shortcut(route, off)   # true frame
+        aim = self._aim_along(self.local_plan, self.aim_m)
         bearing = math.atan2(aim[1] - y, aim[0] - x)
         want = (bearing - h + math.pi) % (2 * math.pi) - math.pi
         lim = self._arc_lim(d)
@@ -788,11 +855,12 @@ class Rover:
             steep |= ~self.known_fn(sm.x0 + (j0 + (np.arange(m) + 0.5) * k) * c,
                                     sm.y0 + (i0 + (np.arange(m) + 0.5) * k) * c)
         ii, jj = np.mgrid[i0:i0 + m * k, j0:j0 + m * k]
+        ox, oy = self._map_off()    # the map's slope where the Scout believes it is; the lidar's where it is
         px, py = sm.x0 + jj * c, sm.y0 + ii * c
         ok = []
         for di, dj in MOVES:
             hd = math.atan2(di, dj)
-            sev = np.maximum(sm.sev(px, py, hd), self._lidar_sev(px, py, hd))
+            sev = np.maximum(sm.sev(px + ox, py + oy, hd), self._lidar_sev(px, py, hd))
             ok.append(~steep & ~(sev > 1.0).reshape(m, k, m, k).any(axis=(1, 3)))
         reach = np.zeros((m, m), bool)
         reach[n, n] = True
@@ -905,9 +973,10 @@ class Rover:
         c = sm.cell
         i = int(np.clip(round((py[k] - sm.y0) / c), 0, self.haz_fine.shape[0] - 1))
         j = int(np.clip(round((px[k] - sm.x0) / c), 0, self.haz_fine.shape[1] - 1))
-        orb = float(sm.at(px[k], py[k]))
+        ox, oy = self._map_off()    # what the map said where the Scout believed it was
+        orb = float(sm.at(px[k] + ox, py[k] + oy))
         lid = bool(self.haz_steep[i, j]) or float(self._lidar_sev(px[k:k + 1], py[k:k + 1], h)[0]) > 1.0
-        flag = ("orbital" if float(sm.sev(px[k], py[k], h)) > 1.0 else "lidar_crater" if self.haz_crater[i, j]
+        flag = ("orbital" if float(sm.sev(px[k] + ox, py[k] + oy, h)) > 1.0 else "lidar_crater" if self.haz_crater[i, j]
                 else "lidar_steep" if lid else "none")
         self.steep_steps.append((float(px[k]), float(py[k]), float(sm.true_at(px[k], py[k])), orb, flag))
 
@@ -932,7 +1001,53 @@ class Rover:
             self._check_due = True    # rocking: is every way out closed? (next step)
             self._moves = []
 
-    def _shortcut(self, pts):
+    def _local_route(self, x, y, tgt, off, cost=None):
+        """The local plan, true frame, [(x, y), ..., end]: A* toward the
+        target over the map read where the Scout believes it is (off) and
+        the lidar's hazard cells (A* may always leave its start cell and
+        enter its target cell). Where A* finds no route:
+        - from a closed 2 m cell (the map's slope or keep-out, or a lidar
+          hazard cell), straight to the nearest open cell: the shortest way
+          out;
+        - else to the open cell nearest the target, by A*;
+        - else straight to the target, only when the line crosses open cells
+          alone.
+        None: no route and no way out. Never straight through closed ground
+        toward a target beyond it."""
+        sm = self.slope
+        ny, nx = self.haz_2m.shape
+
+        def cell(p):
+            return (int(np.clip(math.floor((p[1] - sm.y0) / sm.b), 0, ny - 1)),
+                    int(np.clip(math.floor((p[0] - sm.x0) / sm.b), 0, nx - 1)))
+
+        def routed(to):
+            local = sm.plan((x, y), to, max_expand=LOCAL_PLAN_MAX_CELLS, blocked=self.haz_2m, cost=cost, off=off)
+            s_, g_ = cell((x, y)), cell(to)
+            if local and not (len(local) == 1 and max(abs(s_[0] - g_[0]), abs(s_[1] - g_[1])) > 1):
+                return [(x, y)] + list(local)
+            return None
+
+        route = routed(tgt)
+        if route is not None:
+            return route
+        free = sm.base_ok_at(off)[0].any(axis=0) & ~self.haz_2m
+        s = cell((x, y))
+        if not free[s]:
+            out = self._nearest_open(s, free)
+            return [(x, y), out] if out is not None else None
+        g = cell(tgt)
+        if not free[g]:
+            near = self._nearest_open(g, free)
+            if near is not None and cell(near) != s:
+                route = routed(near)
+                if route is not None:
+                    return route
+        if sm.clear((x, y), tgt, free):
+            return [(x, y), tgt]
+        return None
+
+    def _shortcut(self, pts, off=None):
         """The local plan with its grid corners cut: from each kept point, the
         farthest later point a straight line reaches through open 2 m cells
         only (open to all eight planning moves, SlopeMap._base_ok; not a
@@ -944,9 +1059,7 @@ class Rover:
         if len(pts) < 3:
             return pts
         sm = self.slope
-        if getattr(sm, "_ok_all", None) is None:
-            sm._ok_all = sm._base_ok().all(axis=0)
-        free = sm._ok_all & ~self.haz_2m & (self.cost_2m <= 0)
+        free = sm.base_ok_at(off)[1] & ~self.haz_2m & (self.cost_2m <= 0)
 
         out, k = [pts[0]], 0
         while k < len(pts) - 1:
@@ -1008,7 +1121,8 @@ class Rover:
 
     def goal_blocked(self):
         """True if the goal is on ground the rover may not enter: a sensor
-        hazard or a slope over the limit. The goal is held in the rover's
+        hazard, a slope over the limit, or a mapped crater's keep-out (the
+        map read at the goal as the Scout believes it, the map frame). The goal is held in the rover's
         believed frame and the hazard grids in the true frame (the lidar's
         relative geometry placed at the true pose), so the goal is placed
         where the rover's estimate puts it relative to itself: true + (goal -
@@ -1021,7 +1135,12 @@ class Rover:
         i = int(np.clip(round((gy - self.slope.y0) / c), 0, self.haz_fine.shape[0] - 1))
         j = int(np.clip(round((gx - self.slope.x0) / c), 0, self.haz_fine.shape[1] - 1))
         # The orbital slope blocks the goal only when no heading may enter it.
-        return bool(self.haz_fine[i, j]) or not bool(self.slope.open_any(gx, gy))
+        ox, oy = self._map_off()    # the map is read where the Scout believes the goal is
+        sm = self.slope
+        keep = getattr(sm, "crater_2m", None)
+        in_keepout = keep is not None and bool(keep[int(np.clip((gy + oy - sm.y0) // sm.b, 0, keep.shape[0] - 1)),
+                                                    int(np.clip((gx + ox - sm.x0) // sm.b, 0, keep.shape[1] - 1))])
+        return bool(self.haz_fine[i, j]) or not bool(sm.open_any(gx + ox, gy + oy)) or in_keepout
 
     def goal_on_crater(self):
         """True if the goal, placed as goal_blocked places it, is on a crater
@@ -1195,8 +1314,9 @@ class Rover:
         if not (self.slope.inside(px[-1], py[-1]) and self.slope.inside(px[0], py[0])):
             return False
         # Slopes judged by heading (sim/footprint.py severity: 1 = at a limit).
-        s = self.slope.sev(px, py, h)
-        here = float(self.slope.sev(x, y, h))
+        ox, oy = self._map_off()    # the map's slope, read where the Scout believes it is
+        s = self.slope.sev(px + ox, py + oy, h)
+        here = float(self.slope.sev(x + ox, y + oy, h))
         c = self.slope.cell
         hz = self.haz_steep if steep_only else self.haz_fine
         hi = np.clip(np.rint((py - self.slope.y0) / c).astype(int), 0, hz.shape[0] - 1)
@@ -1241,8 +1361,9 @@ class Rover:
         px, py = x + fd[None, :] * ch, y + fd[None, :] * sh
         ins = np.array([sm.inside(a, b) and sm.inside(e, f) for a, b, e, f in zip(px[:, -1], py[:, -1], px[:, 0], py[:, 0])])
         hcol = np.array(hs, dtype=np.float64)[:, None]          # one heading per row
-        s = sm.sev(px, py, hcol)
-        here = sm.sev(np.full((len(hs), 1), x), np.full((len(hs), 1), y), hcol)    # (K, 1)
+        ox, oy = self._map_off()    # the map's slope, read where the Scout believes it is
+        s = sm.sev(px + ox, py + oy, hcol)
+        here = sm.sev(np.full((len(hs), 1), x + ox), np.full((len(hs), 1), y + oy), hcol)    # (K, 1)
         hz = self.haz_steep
         hi = np.clip(np.rint((py - sm.y0) / c).astype(int), 0, hz.shape[0] - 1)
         hj = np.clip(np.rint((px - sm.x0) / c).astype(int), 0, hz.shape[1] - 1)

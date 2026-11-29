@@ -31,6 +31,7 @@ its total Scout-sorties.
 
 Each `sim.batch` call also makes one hand-check run after its batch
 (`sim/batch.py` hand_checks): one Scout, the call's sorties per Scout. The
+first call of each block keeps it; later calls pass `--no-hand-run`. The
 hours below include it.
 
 Disk: each run builds its own ground, about 90 MB, and keeps about 15 MB
@@ -160,19 +161,19 @@ It needs a new `fixed_row` row with its own source.
 |---|---|---|---|---|---|---|---|
 | | smoke test | haynes | 1 (seed 3) | 2 x 1 | | 1 | 1.4 |
 | B | Figure 1a, site table, dock result | haynes, s89_134e, s89_014e | 6 per site, drawn (seeds 1-6) | 2 x 2 | 79, 250, 358 m | 54 | 33.9 |
-| C | dock registration contrast | the three | 1 (seed 1) | 2 x 2 | `dock_reg_sigma_m` 0.5 and 5 | 6 | 5.5 |
+| C | dock registration contrast | the three | 1 (seed 1) | 2 x 2 | `dock_reg_sigma_m` 0.5 and 5 | 6 | 4.6 |
 | D | Figure 1b | haynes | 1 (seed 3), density 336 | 2 x 4 | refinement on, off | 2 | 5.5 |
 | E | fleet table | haynes | 1 (seed 3), density 336 | 1 to 5 x 2 | 79 m | 5 | 5.5 |
-| | **total** | | | | | **68** | **51.8** |
+| | **total** | | | | | **68** | **50.9** |
 
-That leaves 8.2 h of the 60 h for reruns.
+That leaves 9.1 h of the 60 h for reruns.
 
 How the hours come out (0.46 h per Scout-sortie in a run, three runs at a
 time, plus the hand-check run):
 
 - B: 54 runs of 1.83 h in 18 rounds of three, 32.9 h, plus 0.9 h.
-- C: two calls (one per dock level), each three runs at once, 1.83 h plus
-  0.9 h.
+- C: two calls (one per dock level), each three runs at once, 1.83 h;
+  the first adds 0.9 h.
 - D: two runs of 8 Scout-sorties side by side, 3.7 h, plus 1.8 h.
 - E: runs of 2 to 10 Scout-sorties packed on three processes, 4.6 h, plus
   0.9 h.
@@ -187,19 +188,15 @@ difference is tighter than either.
 
 0.15 needs 43 sorties per density bin per spacing, so 172 per spacing: 45
 worlds, 15 per site. B becomes 135 runs, 45 rounds of 1.83 h, **83.3 h**.
-With the smoke test, C, D and E as in version 1, the total is **101.2 h**,
-41 h over the budget.
-
-**One saving either way.** The hand-check runs add 6.0 h across the six
-calls. A flag to skip them after the smoke test is about ten lines in
-`sim/batch.py`, not written. It would save 5.5 h.
+With the smoke test, C, D and E as in version 1, the total is **100.3 h**,
+40.3 h over the budget.
 
 **The commands.** Common to all: `--jobs 3 --set nav=camera
 map_refinement=True n_scouts=<n> sorties_per_scout=<k>`.
 
 - B: `--batch-id paper-b --worlds 6 --seed0 1 --sweep site=haynes,s89_134e,s89_014e --sweep fixed_row=false_match,a24_growth,best`.
 - C: `--batch-id paper-c05 --worlds 1 --seed0 1 --world-set dock_reg_sigma_m=0.5 --sweep site=haynes,s89_134e,s89_014e`,
-  then `paper-c5` with `dock_reg_sigma_m=5`.
+  then `paper-c5` with `dock_reg_sigma_m=5 --no-hand-run`.
 - D: `--batch-id paper-d --worlds 1 --seed0 3 --world-set crater_n_ge10_per_km2=336 --set site=haynes sorties_per_scout=4 --sweep map_refinement=True,False`.
 - E: `--batch-id paper-e --worlds 1 --seed0 3 --world-set crater_n_ge10_per_km2=336 --set site=haynes sorties_per_scout=2 --sweep n_scouts=1,2,3,4,5`.
 

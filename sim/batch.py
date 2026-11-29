@@ -91,9 +91,10 @@ def write_csv(path, rows):
 
 # =================================================================== hand checks
 
-def hand_checks(s: Settings, seed: int, out_root, batch_id) -> tuple[str, dict]:
+def hand_checks(s: Settings, seed: int, out_root, batch_id, one_scout_run: bool = True) -> tuple[str, dict]:
     """Spec 4a item 2: the draft's own arithmetic, computed by the engine's own
-    functions, then a one-Scout run with no faults and no refinement."""
+    functions, then (unless one_scout_run is False) a one-Scout run with no
+    faults and no refinement."""
     lines = ["## Hand checks (spec 4a item 2)", ""]
     # --- Table 1 (draft 4.2): spacing = (limit - e_fix95) / 0.02.
     lines += ["### Table 1: fix spacing, e(d) = e_fix + 0.02 d", "",
@@ -135,6 +136,9 @@ def hand_checks(s: Settings, seed: int, out_root, batch_id) -> tuple[str, dict]:
               f"- Battery: {s.battery_kwh:g} kWh x {1 - s.reserve_frac:g} / {s.sortie_h:g} h = {batt_w:.1f} W "
               f"(draft 270 W; 269.3 rounds to 269, so the draft rounds to the nearest 10 W).", ""]
     # --- A one-Scout run, no faults, no refinement.
+    if not one_scout_run:
+        lines += ["### One-Scout run", "", "Skipped (--no-hand-run).", ""]
+        return "\n".join(lines), {"one_scout_run": None}
     s1 = s.with_(n_scouts=1, p_fail_camera=0.0, p_fail_lamp=0.0, p_fail_neutron=0.0, map_refinement=False,
                  check_policy="fixed")
     c = C.Campaign(seed, s1, WorldRanges(drift_frac=(0.02, 0.02))).run()
@@ -209,6 +213,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=0, help="worker processes (0 = half the cores; each "
                                                        "holds one world in memory)")
     ap.add_argument("--no-records", action="store_true", help="skip per-run record.json / poses.npz")
+    ap.add_argument("--no-hand-run", action="store_true", help="skip the hand checks' one-Scout run (the "
+                                                              "draft arithmetic is still written)")
     ap.add_argument("--out", default=None, help="root folder (default data/campaigns)")
     a = ap.parse_args()
 
@@ -264,7 +270,7 @@ def main():
     write_csv(bdir / "by_sortie.csv", bys)
     write_csv(bdir / "drills.csv", drills)
 
-    hc_text, hc = hand_checks(base, a.seed0, out_root, a.batch_id)
+    hc_text, hc = hand_checks(base, a.seed0, out_root, a.batch_id, one_scout_run=not a.no_hand_run)
     from sim import figures
     figs = figures.make(bdir)
 

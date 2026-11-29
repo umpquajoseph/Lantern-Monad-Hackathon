@@ -19,7 +19,8 @@ file in the same commit.
 - Stored bound: readings, finds and searches store the draft's
   e(d) = e_fix + `drift_frac` * d (draft 4.2, 4.4; `Sortie.bound_stored`),
   d metres since the last fix, e_fix `dock_reg_bound95_m` at launch and
-  the site's `fix_e95_own_m` after a fix (a run at a site without one refuses to start). Their `bound95` is this; camera runs add the
+  after a fix the e_fix of the run's `fixed_row` (`campaign.stored_e_fix`;
+  `fix_spacing.e_fix_stored_m`). Their `bound95` is this; camera runs add the
   filter's own as `pf_bound95` (null in fast runs).
 
 ## Terrain (`sim/terrain.py`)
@@ -109,7 +110,8 @@ One folder per run, `data/campaigns/<batch_id>/<run_id>/` (git-ignored).
   "format": "campaign-record/1",
   "run_id": "w00042-6e3f2e33", "seed": 42, "made_at": "2026-11-16T15:00:00-08:00",
   "nav": "camera",
-  "fix_spacing": {"fixed_row": "own", "e_fix_m": 8.88, "rule_spacing_m": 56.0, "spacing_m": 56.0,
+  "fix_spacing": {"fixed_row": "false_match", "e_fix_m": 8.413, "e_fix_stored_m": 8.413,
+                  "rule_spacing_m": 79.34, "spacing_m": 79.345,
                   "spacing_floored": false, "no_achievable_spacing": false},
   "settings": {"n_scouts": 3, "...": "every Settings field"},
   "world": {"crater_n_ge10_per_km2": 640.0, "drift_frac": 0.021,
@@ -144,7 +146,11 @@ One folder per run, `data/campaigns/<batch_id>/<run_id>/` (git-ignored).
 `spacing_floored`: the rule gave `check_min_spacing_m` or less, so the run
 used that floor. `no_achievable_spacing`: `e_fix_m` is at or above
 `drill_limit_m`, so no spacing keeps the limit; the run still goes on at the
-floor. `e_fix_m` is null for `fixed_row` `a24_growth`. `sim.live_runs`
+floor. `e_fix_m` is null for `fixed_row` `a24_growth`. `e_fix_stored_m`:
+the e_fix the stored bound restarts at after a fix (the row's e_fix; for
+`a24_growth` the `false_match` row's). `fixed_row` is the run's named
+spacing policy: `false_match` (default, 79 m), `a24_growth` (250 m), `best`
+(358 m), or the labelled case `own`. `sim.live_runs`
 prints the same line in `launch.log`.
 
 Also top level: `world_ranges`, `corridor` (descent waypoints, map frame),

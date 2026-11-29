@@ -1,9 +1,9 @@
-"""The Scouts' own error just after a fix, per site: Settings.fix_e95_own_m.
+"""The Scouts' own error just after a fix, per site and fix spacing policy.
 
 Reads the check events of camera runs (data/campaigns/<batch>/<run>/record.json)
 and prints the 95th percentile of true_err_m over the fixes that updated the
-filter (fixed true), for the draft 4.2 rule e(d) = e_fix + drift_frac * d,
-then a table of every check by outcome (fixed, not fixed, false match, good).
+filter (fixed true), per site and the run's fixed_row (record fix_spacing),
+for the draft 4.2 rule e(d) = e_fix + drift_frac * d, then a table of every check by outcome (fixed, not fixed, false match, good).
 Only checks of the given modes count (default: preplanned, the default
 cam_fix_mode). Reads records only; runs nothing.
 
@@ -25,7 +25,8 @@ def checks(batches, modes):
         for rec in sorted(Path(b).glob("*/record.json")):
             r = json.loads(rec.read_text(encoding="utf-8"))
             ev = r.get("events") or [e for so in r.get("sorties", []) for e in so.get("events", [])]
-            out[f"{r.get('terrain', {}).get('site')} {Path(b).name}/{rec.parent.name}"] = [
+            row = (r.get("fix_spacing") or {}).get("fixed_row", "-")
+            out[f"{r.get('terrain', {}).get('site')} {row} {Path(b).name}/{rec.parent.name}"] = [
                 e for e in ev if e.get("type") == "check" and e.get("mode") in modes
                 and e.get("true_err_m") is not None]
     return out
@@ -62,8 +63,8 @@ def main():
           f"p95 {np.percentile(allv, 95):.2f} m (pooled over sites; not used)")
     site = {}
     for k, vs in per.items():
-        site.setdefault(k.split(" ")[0], []).extend(vs)
-    print("per site, for Settings.fix_e95_own_m (draft 4.5: e_fix is the site's): " + repr(tuple(
+        site.setdefault(" ".join(k.split(" ")[:2]), []).extend(vs)
+    print("per site and fixed_row (Settings.fix_e95_own_m takes a site's): " + repr(tuple(
         (k, round(float(np.percentile(v, 95)), 2)) for k, v in site.items() if v)))
     ev = [e for cs in checks(a.batches, set(a.mode)).values() for e in cs]
     print(f"\n| {', '.join(a.mode)} checks | count | median true error | 95th pct |\n|---|---|---|---|")

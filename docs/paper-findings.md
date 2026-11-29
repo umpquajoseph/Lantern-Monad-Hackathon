@@ -21,6 +21,8 @@ The changes named in the reasons:
 - the stored bound: the position bound a Scout logs is the draft's
   e(d) = e_fix + 0.02 d (draft 4.2), not the filter's own bound.
 - the per-site e_fix: fix spacing from each site's own measured e_fix.
+  Now only a labelled case (finding 15): a run names its spacing, 79, 250
+  or 358 m, and e_fix is an output.
 - the detector calibration, in progress: how often a photo sees a rim.
 - the search verdict: a second Scout's search is never refused for a
   large combined bound (draft 4.4); a bound over 6 m is flagged.
@@ -52,8 +54,7 @@ The changes named in the reasons:
    of exposures and did not hold position.
    **Status: to re-measure.** The point about the draft's "88 x 5 min"
    stands. The table predates the turning fix, which changes the survey
-   drive, and the per-site e_fix, which sets the spacing (169.5 m on
-   haynes, not 79 m).
+   drive. The paper batch re-measures it at 79, 250 and 358 m.
 3. **Corroboration fails on the 6 m rule.** In `proof-2x2-fix` (2 Scouts x 2
    sorties, preplanned fixes) S1 logged a find with a 1.8 m bound (true
    error 2.4 m; 26.3 m without scheduled fixes). S2 searched it: unconfirmed,
@@ -161,9 +162,9 @@ include the filter step fix and the stored bound.
 
     By outcome, all three sites pooled: a good match 6.20 m (346 fixes), a
     false match 20.38 m (33), any fix 10.47 m (379); checks with no fix end
-    23.03 m off (154). The pooled 10.47 m hides the spread, so the sim uses
-    each site's own value. On haynes at its own spacing of 169.5 m,
-    `nav-after-haynes` measured 4.54 m over 63 fixes.
+    23.03 m off (154). The pooled 10.47 m hides the spread. On haynes at a
+    spacing of 169.5 m, `nav-after-haynes` measured 4.54 m over 63 fixes.
+    These values hold for 56 m spacing only (finding 15).
 14. **The stored bound holds where the filter's bound did not.** Share of
     a sortie's steps whose true error lies inside the logged bound:
 
@@ -177,3 +178,27 @@ include the filter step fix and the stored bound.
     93% in a check of the filter by itself (94% with real 10 m steps; no
     campaign run). The stored bound's low sorties are on s89_134e, where
     finding 11's runaway error outgrows e(d).
+15. **e_fix depends on the spacing it is meant to set, so the draft's rule
+    has no stable answer.** Draft 4.2 sets the spacing from e_fix:
+    (10 m - e_fix) / 0.02. Each site's e_fix from `fix-e95-cal` (56 m
+    spacing) gave a new spacing, and `fix-e95-cal2` measured e_fix again at
+    that spacing (95th percentile after a fix, preplanned checks, 2 Scouts
+    x 2 sorties):
+
+    | site | `fix-e95-cal`, 56 m | spacing it set | `fix-e95-cal2` at that spacing |
+    |---|---|---|---|
+    | haynes | 6.61 m | 169.5 m | 4.69 m (125 fixes) |
+    | s89_134e | 17.47 m | 20 m (floor; the rule gives none) | 8.76 m (108) |
+    | s89_014e | 3.24 m | 338 m | 20.07 m (37) |
+
+    On s89_014e, 338 m of drift at 2% is 6.8 m, past the 5 m within which
+    a check finds its landmark (finding 11). Its median error before a
+    check was 18.9 m, and 17 of the 96 checks begun 10 m or more off fixed.
+    All 13 begun under 5 m fixed. The rule e_fix + 0.02 d kept under the
+    drill limit ignores this capture limit, so a small e_fix gives a long
+    spacing that breaks the fixes it came from. This is a finding against
+    the draft's Table 1: its 358 m row assumes fixes keep working at that
+    spacing. `fix-e95-cal2` also carries drive's crater fixes, so the two
+    batches differ in more than spacing; the s89_014e change follows its
+    sixfold spacing. The paper batch therefore runs named spacings (79, 250
+    and 358 m) and reports e_fix as an output.

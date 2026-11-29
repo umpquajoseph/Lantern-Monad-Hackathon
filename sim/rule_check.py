@@ -46,6 +46,10 @@ from sim.terrain import DATA
 
 ACT_RETURN, ACT_SURVEY, ACT_CHECK, ACT_DRILL, ACT_SEARCH = 2, 1, 3, 5, 6
 PLAN_CELL_M = 2.0   # SlopeMap.b on the run grounds: the 2 m planning cell
+# Assumed: the slope rule samples a turning step so the heading changes by at
+# most this much between samples (finer than the code's half cell), so a peak
+# between the step check's own samples is seen.
+SLOPE_TURN_SAMPLE_DEG = 1.0
 
 
 def _wrap(a):
@@ -73,6 +77,7 @@ def _step_d(chord, dh):
 class Tally:
     def __init__(self):
         self.rows = {}
+        self.sorties = []   # reported, not judged: hours, hours past sortie_h, the turn-back forecast
 
     def add(self, rule, kind, case=None, val=0.0):
         c = self.rows.setdefault(rule, {"obeyed": 0, "exception": 0, "broken": 0, "worst": None})
@@ -114,11 +119,17 @@ def sortie_rules(T, s, so, es, st, case):
     """22 h, the reserve at the dock, turn-back, fix spacing, photo stops, drills."""
     la = next(e for e in es if e["type"] == "launch")
     da = next((e for e in es if e["type"] == "dock_arrive"), None)
-    if da is None:
-        T.add(f"sortie within sortie_h", "exception", case)
-    else:
+    if da is not None:
+        # sortie_h is the brief's planned sortie length (p. 6), not a hard
+        # limit: hours past it and the turn-back forecast's miss are reported
+        # (Tally.sorties, print_sorties), not judged.
         hrs = (da["t"] - la["t"]) / 3600
-        T.add("sortie within sortie_h", "obeyed" if hrs <= s.sortie_h + 1e-6 else "broken", case, hrs)
+        tb = next((e for e in es if e["type"] == "turn_back"), None)
+        T.sorties.append({"case": case, "hours": hrs, "past_h": max(0.0, hrs - s.sortie_h),
+                          "turn_back": tb["reason"] if tb else None,
+                          "return_fc_h": tb.get("return_h") if tb else None,
+                          "return_h": (da["t"] - tb["t"]) / 3600 if tb else None,
+                          "forecast_h": tb.get("forecast_h") if tb else None})
         res = s.reserve_frac * s.battery_kwh
         T.add("home with reserve_frac of the battery",
               "obeyed" if da["energy_kwh"] >= res - 1e-6 else
@@ -148,7 +159,7 @@ def sortie_rules(T, s, so, es, st, case):
           case, len(drills))
 
 
-def _step_arc(st, k, c):
+def _step_arc(st, k, c, turn_deg=None):
     """The move from row k-1 to row k as Rover._feasible_many samples it: the
     arc driven (sim/rover.py arc_points), every half cell from where it stands.
     Returns (px, py, phi, held offset (ox, oy), body heading at the start), or
@@ -162,6 +173,10 @@ def _step_arc(st, k, c):
     dh = float(_wrap(st[k, 3] - ha))
     d = _step_d(cl, dh)
     n = max(1, int(math.ceil(d / (0.5 * c) - 1e-6)))
+    if turn_deg is not None:
+        # Finer than the code's half cell on a turning step: the heading
+        # changes by at most turn_deg between samples.
+        n = max(n, int(math.ceil(abs(math.degrees(dh)) / turn_deg - 1e-6)))
     f = np.arange(0, n + 1) / n
     # Direction of travel at the start: the body heading, plus pi when backed
     # (the chord points behind the body). Taken from the heading, not the float32
@@ -292,11 +307,13 @@ def slope_rule(T, sm, st, eps, case):
     """Pitch and roll by heading on the orbital map (_feasible_many), every
     step, straight or curved, sampled on the arc driven at the direction of
     travel there, the map read where the Scout believed it was when it chose
-    the step. Standing over the limits it may move onto ground no steeper,
-    ending less steep (stated exception)."""
+    the step: every half cell, and on a turning step every
+    SLOPE_TURN_SAMPLE_DEG of heading, so the rule sees the ground between the
+    code's own samples. Standing over the limits it may move onto ground no
+    steeper, ending less steep (stated exception)."""
     c = sm.cell
     for k in range(1, len(st)):
-        a = _step_arc(st, k, c)
+        a = _step_arc(st, k, c, turn_deg=SLOPE_TURN_SAMPLE_DEG)
         if a is None:
             continue
         px, py, phi, (ox, oy), body = a
@@ -447,6 +464,32 @@ def print_table(name, T: Tally):
     for rule, c in sorted(T.rows.items(), key=lambda kv: (-kv[1]["broken"], kv[0])):
         w = f"{c['worst'][1]} ({c['worst'][0]:.3g})" if c["worst"] else ""
         print(f"| {rule} | {c['obeyed']} | {c['exception']} | {c['broken']} | {w} |")
+    print_sorties(T)
+
+
+def print_sorties(T: Tally):
+    """Reported, not judged: each docked sortie's hours, hours past sortie_h,
+    and for a turn-back the return the Scout forecast (turn_back return_h)
+    against the return driven (turn_back to dock_arrive)."""
+    S = T.sorties
+    if not S:
+        return
+    past = [r for r in S if r["past_h"] > 0]
+    tb = [r for r in S if r["return_fc_h"] is not None]
+    print(f"\nSorties docked: {len(S)}. Past sortie_h: {len(past)}, "
+          f"worst {max((r['past_h'] for r in S), default=0.0):.2f} h past.")
+    if tb:
+        miss = np.array([r["return_h"] - r["return_fc_h"] for r in tb])
+        print(f"Turn-backs: {len(tb)}. Return driven minus return forecast: "
+              f"mean {miss.mean():+.2f} h, worst {miss.max():+.2f} h, {int((miss > 0).sum())} slower than forecast.")
+    print("\n| sortie | hours | past sortie_h | turn-back | forecast at turn-back | return forecast | return driven |")
+    print("|---|---|---|---|---|---|---|")
+    f = lambda v: "" if v is None else f"{v:.2f}"
+    for r in sorted(S, key=lambda r: -r["past_h"]):
+        if r["turn_back"] is None and r["past_h"] == 0:
+            continue
+        print(f"| {r['case']} | {r['hours']:.2f} | {r['past_h']:.2f} | {r['turn_back'] or ''} | "
+              f"{f(r['forecast_h'])} | {f(r['return_fc_h'])} | {f(r['return_h'])} |")
 
 
 def main(argv=None):

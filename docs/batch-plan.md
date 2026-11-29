@@ -63,8 +63,15 @@ against the rules the Scout claims to follow. Each rule is judged as the
 Scout judges it: the map where the Scout believed it was when it chose the
 step, the lidar map as it stood, the arc actually driven. A sample within
 the record's float32 rounding of a cell edge gets the benefit of the doubt.
-It prints one table, rules down the side, most broken first, with each
-rule's worst case. Records only, no sim; about a minute a batch.
+A turning step's slope is sampled every degree of heading, finer than the
+step check's own samples. It prints one table, rules down the side, most
+broken first, with each rule's worst case. Records only, no sim; about a
+minute a batch.
+
+**Reported, not judged.** The 22 h sortie length is the brief's plan value
+(p. 6); the hard limit is the reserve. Under the table: each sortie's hours
+past 22 h, and at each turn-back the return the Scout forecast against the
+return it drove.
 
 **What to do with a broken rule.** The batch's numbers wait until the
 broken rule is fixed in the code and the batch rerun, or until the rule is

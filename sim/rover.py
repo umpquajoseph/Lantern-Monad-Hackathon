@@ -28,6 +28,25 @@ from sim.footprint import severity as _severity, open_any_heading as _open_any, 
 PITCH_LIMIT_DEG = _Settings().pitch_limit_deg   # sim/settings.py Settings
 ROLL_LIMIT_DEG = _Settings().roll_limit_deg   # sim/settings.py Settings
 SLOPE_LIMIT_DEG = min(PITCH_LIMIT_DEG, ROLL_LIMIT_DEG)
+
+
+def arc_points(x, y, phi0, d, turn, f):
+    """Points on a d m step at arc-length fractions f, travelling at
+    heading phi0 at its start and turning by turn over it (0: straight), as
+    Rover._arc_end drives it: the arc itself, not its chord. Returns (px,
+    py, phi), phi the direction of travel at each point; a backed step
+    passes its direction of travel (the body's heading plus pi), which the
+    pitch and roll limits judge the same as the body's. Broadcasts phi0 and
+    turn (one per row) against f."""
+    phi0 = np.asarray(phi0, np.float64)
+    turn = np.asarray(turn, np.float64)
+    f = np.asarray(f, np.float64)
+    phi = phi0 + f * turn
+    small = np.abs(turn) < 1e-9
+    r = d / np.where(small, 1.0, turn)
+    px = np.where(small, x + f * d * np.cos(phi0), x + r * (np.sin(phi) - np.sin(phi0)))
+    py = np.where(small, y + f * d * np.sin(phi0), y - r * (np.cos(phi) - np.cos(phi0)))
+    return px, py, phi
 # The 8 planning moves (di, dj) = (rows y, columns x), in A*'s order
 # (sim/astar_fast.py DI, DJ), and each move's heading.
 MOVES = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
@@ -974,10 +993,11 @@ class Rover:
         sm = self.slope
         if not sm.orbital or d <= 0:
             return
-        n = max(1, int(math.ceil(d / (0.5 * sm.cell))))
+        # Every half cell along the arc driven (its length from the chord d).
+        da = d * ((turn / 2) / math.sin(turn / 2) if abs(turn) > 1e-9 else 1.0)
+        n = max(1, int(math.ceil(da / (0.5 * sm.cell))))
         f = np.arange(1, n + 1) / n
-        px, py = x + f * d * math.cos(h), y + f * d * math.sin(h)
-        hb = h - turn / 2 + f * turn    # the body's heading at each sample
+        px, py, hb = arc_points(x, y, h - turn / 2, da, turn, f)   # hb: the heading at each sample
         # Over the limits for the heading driven (sim/footprint.py severity).
         t = sm.true_sev(px, py, hb)
         k = int(np.argmax(t))
@@ -1364,7 +1384,8 @@ class Rover:
         over each step (an arc, 0 for straight); each sample along the step
         is judged at the body's heading there, body + f * turn for the
         fraction f driven, so the step's end is judged at the heading the
-        Scout will stand at.
+        Scout will stand at. The samples lie on the arc driven (arc_points),
+        d its length, so the ground judged is the ground crossed.
 
         Standing on a hazard (a lidar no-go cell, or lidar slope over the
         limits at the body heading) or on orbital slope over the limits at
@@ -1378,19 +1399,18 @@ class Rover:
         c = sm.cell
         hs = list(hs)
         tw = np.zeros(len(hs)) if turns is None else np.asarray(turns, np.float64)
-        ch = np.array([math.cos(h) for h in hs])[:, None]
-        sh = np.array([math.sin(h) for h in hs])[:, None]
+        # The direction of travel at the step's start: the chord heading less
+        # half the turn.
+        phi0 = (np.array(hs, dtype=np.float64) - tw / 2)[:, None]
         # Where it stands (f = 0, at the heading it starts the step at: after a
-        # turn in place, the new one), then every half cell along the step.
+        # turn in place, the new one), then every half cell along the arc.
         n = max(1, int(math.ceil(d / (0.5 * c))))
         f = np.arange(0, n + 1) / n
-        fd = f * d
-        px, py = x + fd[None, :] * ch, y + fd[None, :] * sh
+        px, py, hsam = arc_points(x, y, phi0, d, tw[:, None], f[None, :])
         ins = np.array([sm.inside(a, b) and sm.inside(e, f_) for a, b, e, f_ in zip(px[:, -1], py[:, -1], px[:, 0], py[:, 0])])
-        # The body's heading at each sample: the chord heading less half the
-        # turn, plus the share turned so far (the pitch and roll limits are
-        # symmetric, so a backed step's chord, reversed, judges the same).
-        hsam = np.array(hs, dtype=np.float64)[:, None] - tw[:, None] / 2 + f[None, :] * tw[:, None]
+        # hsam, the body's heading at each sample: the start heading plus the
+        # share turned so far (the pitch and roll limits are symmetric, so a
+        # backed step's direction of travel judges the same as its body).
         ox, oy = self._map_off()    # the map's slope, read where the Scout believes it is
         s = sm.sev(px + ox, py + oy, hsam)
         here = float(sm.sev(x + ox, y + oy, body))
@@ -1422,8 +1442,7 @@ class Rover:
         feas = ins & ~bad_haz & ok_s & ~back_in
         # _crater_share: every cell along the step
         m = max(1, int(math.ceil(d / c)))
-        gd = (np.arange(1, m + 1) / m) * d
-        qx, qy = x + gd[None, :] * ch, y + gd[None, :] * sh
+        qx, qy, _ = arc_points(x, y, phi0, d, tw[:, None], (np.arange(1, m + 1) / m)[None, :])
         ci = np.clip(np.rint((qy - sm.y0) / c).astype(int), 0, self.haz_crater.shape[0] - 1)
         cj = np.clip(np.rint((qx - sm.x0) / c).astype(int), 0, self.haz_crater.shape[1] - 1)
         share = self.haz_crater[ci, cj].mean(axis=1)

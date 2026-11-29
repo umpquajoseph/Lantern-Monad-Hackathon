@@ -154,6 +154,10 @@ It needs a new `fixed_row` row with its own source.
   `no_achievable_spacing`)
 - stuck events per run: the sum of by_sortie `stuck_events`, and `lost`
   events with reason `stuck`, counted apart from navigation losses
+- the stored bound's coverage (share of steps whose true error lies inside
+  `bound_stored`) by drift bin: the Scout plans with 2% (draft 4.2) while
+  the world drifts at its draw of 1 to 4% (draft 4.6), so above 2% the
+  bound understates by design (paper-findings 18)
 
 #### Version 1: fits 60 h
 

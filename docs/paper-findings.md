@@ -289,4 +289,10 @@ include the filter step fix and the stored bound.
     no true crater behind it, a false match. Plots, one per sortie:
     data/figures/audit/trace_*.png (data/figures/audit/trace.py). Eight
     arrivals at one landmark; the 6.3 and 7.4 m are from those alone.
+    Mechanism: at a planned check the filter is given the planned landmark
+    alone (A24 sec. III-E2) and needs no minimum number of rim points
+    (neither C23 nor A24 sets one), so a neighbour's rim is scored against
+    the landmark and one stray point can make a fix. Both are ShadowNav's
+    behaviour carried to a Scout that aims its checks from its belief, and
+    they stay as they are.
     **Status: provisional,** measured before the detector calibration.

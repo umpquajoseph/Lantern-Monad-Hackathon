@@ -349,3 +349,32 @@ include the filter step fix and the stored bound.
     not meaningful. The drill's hit is unchanged: a drill samples one
     point, judged by deposit_at.
     **Status: provisional,** measured before the detector calibration.
+
+20. **The turn-back forecast overestimates the drive home; the reserve
+    holds every time.** A Scout turns back when the time elapsed plus its
+    forecast of the drive home reaches the 22 h sortie length (brief p. 6).
+    That length is a plan, not a hard limit. The hard limit is the 25%
+    energy reserve. The forecast is the return route's length at the
+    Scout's speed, times the drive overhead, plus the landmark checks due
+    on the way (campaign_camera `_return_time_s`). No margin is added.
+    Forecast against the drive home actually taken, from every
+    `turn_back` event in drive-believed5 (3 runs, 12 sorties, commit
+    5316a9e; every sortie turned back on time):
+
+    | | value |
+    |---|---|
+    | drive home forecast | 6.4 to 12.6 h |
+    | actual minus forecast, median | -1.1 h (-12.7%) |
+    | actual minus forecast, range | -3.0 to +0.24 h (-24.3% to +2.0%) |
+    | sorties home later than forecast | 1 of 12 (haynes S2-01, +0.24 h) |
+    | sortie length | 19.0 to 22.2 h |
+    | energy at the dock | 3.2 to 4.0 kWh, against a 1.975 kWh reserve |
+
+    So 11 of 12 sorties came home early, by up to 3 h, and one ran 0.24 h
+    past 22 h. The forecast scales the route by the drive overhead the
+    Scout measured on itself so far that sortie (turns, detours and
+    blocked waypoints per metre of progress); why the drive home needs
+    less of it is not yet measured. Haynes S2-01, the one late sortie,
+    still docked with 3.3 kWh. A tighter forecast would lengthen
+    the time on the floor, not shorten it.
+    **Status: provisional,** one batch of three runs.

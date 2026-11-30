@@ -124,10 +124,9 @@ class Settings:
                                         "every fix_survey_spacing_m to face it (A24 sec. V-C1, sec. IV-B). Test "
                                         "cases: 'scheduled' (the nearest landmark ahead when a fix falls due), "
                                         "'opportunistic' (every frame with rims corrects against the whole map)")
-    fix_plan_early_m: float = S(40.0, ASSUMED + "; 'preplanned': a landmark's fix (taken at the survey's last "
-                                                "observation point) may fall up to this far before it falls due (the "
-                                                "draft's spacing is a maximum, draft 4.2); with none in that stretch, "
-                                                "the first one after it")
+    fix_plan_early_m: float = S(40.0, ASSUMED + "; 'preplanned': a landmark's survey may begin up to this far "
+                                                "before the fix falls due (the draft's spacing is a maximum, draft "
+                                                "4.2); with none in that stretch of the leg, the first one after it")
     fix_view_m: float = S(20.0, "A24 sec. IV-B perception tests, 'moving the data collection rig from approximately "
                                 "20 m away to 5 m from the leading crater edge'; 'straight': a landmark is in view "
                                 "when its near rim is this close and it lies inside the camera's field of view")

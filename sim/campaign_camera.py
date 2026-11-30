@@ -755,12 +755,9 @@ class CameraSortie(Sortie):
         and outside every mapped crater's keep-out (SlopeMap.kept_out). The survey leaves the route R (the
         survey radius) before the crater.
 
-        The fix is taken at the half circle's last point, so a survey's fix
-        falls at s_fix: where it leaves the route plus the drive from there
-        to that point. Chosen: among surveys whose fix falls no earlier than
-        fix_plan_early_m before the due point and by it, the one adding the
-        least driving; else the one whose fix comes first
-        after it (a late fix: the honest result where the map holds no
+        Chosen: among surveys that leave the route within fix_plan_early_m
+        before the due point, the one adding the least driving; else the first
+        one after it (a late fix: the honest result where the map holds no
         landmark near the due point). The plan's `now` is True when the survey
         leaves the route before `goal` (drive_to does it on this waypoint);
         otherwise a later waypoint of the leg plans it again. None when the
@@ -777,18 +774,12 @@ class CameraSortie(Sortie):
         L = float(cum[-1])
         L_hop = float(cum[n_hop - 1])
         due = max(0.0, self.spacing_nominal - self.d_fix)
-        lo_s = max(0.0, due - s.fix_plan_early_m)   # the earliest a fix may fall
-        lo, hi = s.fix_crater_d_m
-        # The longest drive from leaving the route to the fix: out to the
-        # near observation point (within fix_reach_m of the route) and half
-        # way round the largest landmark's survey circle.
-        R_max = hi / 2 + s.fix_survey_offset_m
-        drive_max = s.fix_reach_m + s.fix_survey_offset_m + math.pi * R_max
-        lo_d = max(0.0, lo_s - drive_max)          # the earliest a survey may leave the route
-        if lo_d > L or L < 1e-6:
+        lo_s = max(0.0, due - s.fix_plan_early_m)
+        if lo_s > L or L < 1e-6:
             return None
-        n = max(2, int(math.ceil((L - lo_d) / LEG_SAMPLE_M)) + 1)
-        samples = np.array([self._along(P, cum, v) for v in np.linspace(lo_d, L, n)])
+        lo, hi = s.fix_crater_d_m
+        n = max(2, int(math.ceil((L - lo_s) / LEG_SAMPLE_M)) + 1)
+        samples = np.array([self._along(P, cum, v) for v in np.linspace(lo_s, L, n)])
         cand = set()
         for q in c.map_tree.query_ball_point(samples, s.fix_reach_m + hi / 2 + LEG_SAMPLE_M):
             cand.update(q)
@@ -804,7 +795,7 @@ class CameraSortie(Sortie):
                 continue
             R = d / 2 + s.fix_survey_offset_m
             sd = sc - R
-            if sd < lo_d or sd > L:
+            if sd < lo_s or sd > L:
                 continue
             sr = min(L, sc + R)
             pd, pr = self._along(P, cum, max(sd, 0.0)), self._along(P, cum, sr)
@@ -825,18 +816,17 @@ class CameraSortie(Sortie):
                     got = (key, pts, math.dist(pd, pts[0]) + arc)
             if got is None:
                 continue
-            # The fix is taken at the half circle's last point: the spacing
-            # counts the drive there from where the survey leaves the route.
+            # Recorded only (fix_at_m): where along the leg the fix is taken,
+            # at the half circle's last point. The choice below is by where
+            # the survey leaves the route.
             s_fix = sd + got[2]
-            if s_fix < lo_s:
-                continue
             plan = dict(row=int(i), cx=cx, cy=cy, d=d, pts=got[1], depart=pd, s_depart=sd, s_fix=s_fix, due=due,
                         along=(-math.cos(a_in), -math.sin(a_in)), R=R,
-                        cost=got[0][0], late=s_fix > due, now=sd <= L_hop)
-            if s_fix <= due:
+                        cost=got[0][0], late=sd > due, now=sd <= L_hop)
+            if sd <= due:
                 if best_in is None or plan["cost"] < best_in["cost"]:
                     best_in = plan
-            elif due <= L and (best_late is None or (s_fix, plan["cost"]) < (best_late["s_fix"], best_late["cost"])):
+            elif due <= L and (best_late is None or (sd, plan["cost"]) < (best_late["s_depart"], best_late["cost"])):
                 best_late = plan
         return best_in or best_late
 

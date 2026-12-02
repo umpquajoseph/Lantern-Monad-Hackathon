@@ -26,6 +26,11 @@ The changes named in the reasons:
 - the detector calibration, in progress: how often a photo sees a rim.
 - the search verdict: a second Scout's search is never refused for a
   large combined bound (draft 4.4); a bound over 6 m is flagged.
+- the open-points fix: a landmark's half survey is planned with the
+  observation points open on the Scout's planning map, when at least half
+  are (`fix_survey_min_open_frac`, assumed). Before it, one closed point
+  rejected the landmark. In `smoke-paper`, about half the late checks of
+  Scouts within 5 m of their true position came from that rule.
 
 ## Camera runs
 
@@ -272,7 +277,8 @@ include the filter step fix and the stored bound.
     overhead, plus check stops), so one drive-believed3 sortie (haynes
     S1-02) ran 22.3 h against the 22 h limit; the other 11 came home
     0.7-3.0 h early.
-    **Status: provisional,** two batches on the same three worlds.
+    **Status: provisional,** two batches on the same three worlds. To
+    re-measure: the open-points fix changes where checks fall.
 
 18. **A drift draw above 2% loses position after one long stretch with no
     landmark.** On haynes, world 3, every sortie's route meets a check on a
@@ -300,7 +306,11 @@ include the filter step fix and the stored bound.
     the landmark and one stray point can make a fix. Both are ShadowNav's
     behaviour carried to a Scout that aims its checks from its belief, and
     they stay as they are.
-    **Status: provisional,** measured before the detector calibration.
+    **Status: superseded in part.** "No landmark is in reach sooner" is
+    wrong: in `smoke-paper` (haynes, world 3), a 12.7 m mapped crater 9.5 m
+    from the route, 46 m past the due point, was rejected because 1 or 2 of
+    its 6 observation points lay in a neighbour's keep-out. The open-points
+    fix plans it. The rest is to re-measure.
 19. **A find at a deposit's edge scored as a false confirmation though
     the search and the drill landed on the deposit; the scorer now judges a
     reading by its footprint.** s89_134e, world 6, run w00006-8d3a37ce, in

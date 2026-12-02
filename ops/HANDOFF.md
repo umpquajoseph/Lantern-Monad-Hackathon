@@ -138,7 +138,10 @@ plan value, so it is reported as a forecast miss, not a broken rule.
    results with the rule check's compliance numbers stated, on one frozen
    code version.
 2. Before any run: the memory figures, at most two runs side by side,
-   and his go.
+   and his go. First run: the smoke test again (`smoke-paper2`) on the
+   open-points fix (2 Dec, `docs/paper-findings.md` top list), waiting on
+   his go. `smoke-paper` ran before the fix: it worked end to end, and
+   showed the rule that the fix replaces.
 3. The batch is chosen: "The chosen batch" in `docs/batch-plan.md`
    (approved 1 Dec), about 70 Scout-sorties, about 13 h with two runs
    side by side. It runs straight through overnight, all four steps

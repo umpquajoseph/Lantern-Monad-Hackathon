@@ -552,6 +552,19 @@ class CameraSortie(Sortie):
         return [(cx + R * math.cos(a0 + sgn * math.pi * k / (n - 1)), cy + R * math.sin(a0 + sgn * math.pi * k / (n - 1)))
                 for k in range(n)]
 
+    def _open_points(self, pts):
+        """The observation points open on the Scout's own planning map (inside
+        it, its orbital slope open to some heading, outside every mapped
+        crater's keep-out: SlopeMap.kept_out), in survey order; None when
+        fewer than fix_survey_min_open_frac of them are open. A closed point
+        is left out of the survey, as _survey gives up a point it cannot
+        reach."""
+        sl = self.rover.slope
+        keep = [(x, y) for x, y in pts if sl.inside(x, y) and sl.open_any(x, y) and not sl.kept_out(x, y)]
+        if len(keep) < max(1, math.ceil(self.s.fix_survey_min_open_frac * len(pts))):
+            return None
+        return keep
+
     def _pick_landmark(self):
         """The mapped crater, fix_crater_d_m across and ahead of the Scout toward
         its current goal, whose near rim lies within fix_reach_m of the
@@ -578,11 +591,10 @@ class CameraSortie(Sortie):
             # surveyed 11 times, 6 h near it against 0.28 h without fixes).
             if (cx - ex) * (gx - ex) + (cy - ey) * (gy - ey) <= 0:
                 continue
-            pts = self._survey_points(cx, cy, d)
-            # Every observation point open on the Scout's own planning map, as
-            # the preplanned survey requires (_plan_leg_fix).
-            if not all(self.rover.slope.inside(x, y) and self.rover.slope.open_any(x, y)
-                       and not self.rover.slope.kept_out(x, y) for x, y in pts):
+            # The observation points open on the Scout's own planning map, as
+            # in the preplanned survey (_plan_leg_fix).
+            pts = self._open_points(self._survey_points(cx, cy, d))
+            if pts is None:
                 continue
             # From the survey's end, the Scout's own planned route to the goal
             # (sim/rover.py SlopeMap.plan, its believed frame) must run about
@@ -687,7 +699,8 @@ class CameraSortie(Sortie):
             if not self.lost:
                 r.set_goal(goal0)
             self._fix_shift = math.hypot(goal0[0] - self.ex, goal0[1] - self.ey) - g0
-        self._close_fix(f, why, stops, len(pts), each_s, once_s, points_reached=stops, points_skipped=skipped, **extra)
+        self._close_fix(f, why, stops, len(pts), each_s, once_s, points_reached=stops, points_skipped=skipped,
+                        points_left_out=self._n_survey_points(d) - len(pts), **extra)
 
     def _open_fix(self, row, cx, cy, d):
         """Start a fix on one landmark (the state _observe and _sense_and_log read)."""
@@ -750,10 +763,12 @@ class CameraSortie(Sortie):
         a half circle fix_survey_offset_m outside its rim, from the point
         beside it on the way in to the point beside it on the way out (along
         the route's direction there), round the side that adds less driving
-        and faces the route; every observation point must be open ground on
-        the Scout's own planning map: its orbital slope open to some heading
-        and outside every mapped crater's keep-out (SlopeMap.kept_out). The survey leaves the route R (the
-        survey radius) before the crater.
+        and faces the route. An observation point that is not open ground on
+        the Scout's own planning map (its orbital slope open to some heading,
+        outside every mapped crater's keep-out: SlopeMap.kept_out) is left out
+        of the survey; a side with fewer than fix_survey_min_open_frac of its
+        points open is not used (_open_points). The survey leaves the route R
+        (the survey radius) before the crater.
 
         Chosen: among surveys that leave the route within fix_plan_early_m
         before the due point, the one adding the least driving; else the first
@@ -803,15 +818,16 @@ class CameraSortie(Sortie):
             a_in = math.atan2(back[1] - fwd[1], back[0] - fwd[0])     # pointing back along the route
             got = None
             for sgn in (1.0, -1.0):
-                pts = self._half_circle(cx, cy, d, a_in, sgn)
-                if not all(r.slope.inside(x, y) and r.slope.open_any(x, y) and not r.slope.kept_out(x, y) for x, y in pts):
+                pts = self._open_points(self._half_circle(cx, cy, d, a_in, sgn))
+                if pts is None:
                     continue
                 arc = sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
                 cost = math.dist(pd, pts[0]) + arc + math.dist(pts[-1], pr) - (sr - max(sd, 0.0))
-                # The two sides cost the same in straight lines; the one facing
-                # the route (its middle point nearer the route) is the shorter
-                # drive.
-                key = (round(cost, 1), self._project(P, cum, pts[len(pts) // 2])[1])
+                # The side with more open points first: each is one more
+                # exposure of the landmark. With all open, the two sides cost
+                # the same in straight lines; the one facing the route (its
+                # middle point nearer the route) is the shorter drive.
+                key = (-len(pts), round(cost, 1), self._project(P, cum, pts[len(pts) // 2])[1])
                 if got is None or key < got[0]:
                     got = (key, pts, math.dist(pd, pts[0]) + arc)
             if got is None:

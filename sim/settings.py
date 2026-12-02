@@ -141,6 +141,12 @@ class Settings:
                                           "to be captured every 10 m'; observation points this far apart along the "
                                           "half circle (A24 sec. V-C1, A24 Table 2: 'Localization accuracy is "
                                           "optimal when a half survey around the landmark crater occurs')")
+    fix_survey_min_open_frac: float = S(0.5, ASSUMED + "; a landmark's half survey is planned when at least this "
+                                                       "share of its observation points is open ground on the "
+                                                       "Scout's planning map. A closed point is left out of the "
+                                                       "survey, as a point the Scout cannot reach gets no exposure "
+                                                       "(A24 sec. V-C1 places the points and sets no rule for a "
+                                                       "blocked one)")
     fix_stop_model: str = S("exposure", "How long a fix keeps the Scout stopped. Answers draft item 11 from A24 "
                                         "sec. V-D. 'exposure': fix_exposure_stop_s at each observation point, "
                                         "nothing more: A24 sec. V-D, 'proposed 1 min stops every 10 m to capture "

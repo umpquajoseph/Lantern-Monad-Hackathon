@@ -54,9 +54,10 @@ not touch the world.
    python -m sim.batch --batch-id paper-s89_014e --worlds 2 --seed0 5 --jobs 2 --no-hand-run --set site=s89_014e nav=camera map_refinement=True n_scouts=2 sorties_per_scout=2 fixed_row=false_match
    ```
 
-   **Then stop.** Rule check and event list for each site, watch a
-   sortie play in Mission Control, report, and wait for the go. These six
-   runs are also the first complete runs of the current code.
+   These six runs are also the first complete runs of the current code.
+   The batch runs straight through, steps 1 to 4 (approved in chat,
+   1 Dec 2026). The rule check, the event lists and a sortie watched in
+   Mission Control follow the whole batch, before any number is used.
 3. **358 m (`best`) on the same worlds.** The same three calls with
    `--sweep fixed_row=false_match,best` in place of `fixed_row=false_match`.
    A run's folder is its seed and settings hash (`sim/batch.py`

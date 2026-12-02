@@ -137,14 +137,15 @@ plan value, so it is reported as a forecast miss, not a broken rule.
    fault. A narrower claim may be the honest route: report the navigation
    results with the rule check's compliance numbers stated, on one frozen
    code version.
-2. Before any run: the memory figures, one site at a time, and his go.
-3. If he allows a run: the three sites on `32f4c26` (serial), then the
-   rule check and the event list, then report and wait. He asked for
-   exactly that: "once its done dont do anything more just report back
-   and wait."
-4. Then his inspection, and his choice of batch size
-   (`docs/batch-plan.md`: about 52 h of machine time or about 101 h).
-   Either is a long load on this machine; raise that with him.
+2. Before any run: the memory figures, at most two runs side by side,
+   and his go.
+3. The batch is chosen: "The chosen batch" in `docs/batch-plan.md`
+   (approved 1 Dec), about 70 Scout-sorties, about 13 h with two runs
+   side by side. If he allows a run: the smoke test, then the 79 m runs
+   on six worlds, then the rule check and the event list, then report and
+   wait. He asked for exactly that: "once its done dont do anything more
+   just report back and wait."
+4. Then his inspection, then the 358 m runs and Figure 1b.
 
 ## How Joseph wants to be worked with
 

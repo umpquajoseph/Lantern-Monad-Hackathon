@@ -6,6 +6,103 @@ tested about 1 km with 2 or 3 landmarks. This plan says which runs produce
 each number the paper needs, what they cost in machine time, and what was
 cut to fit 60 hours. Fix spacing is the batch's independent variable. No run has been made for it.
 
+The batch to run is "The chosen batch" below. Versions 1 and 2 further
+down are kept for reference and are not run.
+
+## The chosen batch (approved in chat, 1 Dec 2026)
+
+Version 1 is about 300 Scout-sorties, about 100 h one run at a time: more
+than this machine can be left on. This batch is about 70 Scout-sorties,
+one night with two runs side by side.
+
+**Machine time.** A 2 Scout x 2 sortie run at 79 m took 1.26 to 1.39 h in
+`drive-believed5`, alone or three side by side: about 20 min per
+Scout-sortie. Longer spacings took up to 27 min per Scout-sortie
+(`fix-e95-cal2`, older code). With `--jobs 2` the batch takes about 13 h.
+Read free memory before each launch and say the figures first
+(`ops/HANDOFF.md`).
+
+**Worlds.** A world's crater density, drift and dock error come from its
+seed alone, the same at every site (`sim/campaign.py`
+`draw_world_values`, `sim/terrain.py` `campaign_world`). So each site gets
+its own two seeds, which gives six crater densities. Seeds 1 to 6 are
+taken as they come; their draws were read without running a sim:
+
+| site | seed | craters 10 m and up per km² | drift drawn | dock registration sigma |
+|---|---|---|---|---|
+| haynes | 1 | 417 | 3.8% | 1.9 m |
+| haynes | 2 | 213 | 1.3% | 3.2 m |
+| s89_134e | 3 | 133 | 2.7% | 0.9 m |
+| s89_134e | 4 | 1,322 | 1.2% | 3.2 m |
+| s89_014e | 5 | 914 | 1.9% | 0.7 m |
+| s89_014e | 6 | 447 | 2.1% | 4.9 m |
+
+Both spacings run on the same six worlds: the same craters in the same
+places, so the two are compared world by world. The spacing setting does
+not touch the world.
+
+**Runs, in order.**
+
+1. **Smoke test**, as in "Before any batch run" item 2, with its
+   one-Scout hand-check run. About 1 h. Then the rule check.
+2. **79 m (`false_match`) on the six worlds.** 6 runs, 24 Scout-sorties,
+   about 4.2 h. One call per site:
+
+   ```
+   python -m sim.batch --batch-id paper-haynes --worlds 2 --seed0 1 --jobs 2 --no-hand-run --set site=haynes nav=camera map_refinement=True n_scouts=2 sorties_per_scout=2 fixed_row=false_match
+   python -m sim.batch --batch-id paper-s89_134e --worlds 2 --seed0 3 --jobs 2 --no-hand-run --set site=s89_134e nav=camera map_refinement=True n_scouts=2 sorties_per_scout=2 fixed_row=false_match
+   python -m sim.batch --batch-id paper-s89_014e --worlds 2 --seed0 5 --jobs 2 --no-hand-run --set site=s89_014e nav=camera map_refinement=True n_scouts=2 sorties_per_scout=2 fixed_row=false_match
+   ```
+
+   **Then stop.** Rule check and event list for each site, watch a
+   sortie play in Mission Control, report, and wait for the go. These six
+   runs are also the first complete runs of the current code.
+3. **358 m (`best`) on the same worlds.** The same three calls with
+   `--sweep fixed_row=false_match,best` in place of `fixed_row=false_match`.
+   A run's folder is its seed and settings hash (`sim/batch.py`
+   `_row_path`), so the 79 m runs are skipped as finished and each site's
+   `summary.csv` then holds both spacings. 6 runs, 24 Scout-sorties, about
+   5.4 h.
+4. **Figure 1b.** haynes, seed 3, density 336 (version 1's D), map
+   refinement on and off, 2 Scouts x 4 sorties. 2 runs side by side, 16
+   Scout-sorties, about 2.7 h.
+
+   ```
+   python -m sim.batch --batch-id paper-d --worlds 1 --seed0 3 --jobs 2 --no-hand-run --world-set crater_n_ge10_per_km2=336 --set site=haynes nav=camera n_scouts=2 sorties_per_scout=4 --sweep map_refinement=True,False
+   ```
+
+**Figure 1a.** `sim/figures.py` reads one folder, so the three site
+folders' `summary.csv`, `by_sortie.csv` and `drills.csv` are combined into
+one first. Its four density bins get one or two worlds each; drawing the
+six worlds as points is a change to `sim/figures.py` not yet made. The
+outputs listed under "Outputs per site and spacing" below still apply.
+
+**What it can show.** Per spacing, 24 Scout-sorties on six worlds,
+compared world by world, and about 1,000 checks at 79 m (about 42 per
+Scout-sortie in `drive-believed3`). If all 24 come home with the reserve,
+the share home is at least 88% at 95% confidence (rule of three, 3/24).
+Enough for a proposal, not tight error bars.
+
+**What it cannot show.** It is evidence, not proof. Lantern detects less
+crater rim than A24 (paper-findings 16) and ends C23's traverses further
+off than C23 did (paper-findings 1), so it leans pessimistic about
+ShadowNav.
+
+**Crater density at the real sites is not known.** No crater count
+exists for haynes, s89_134e or s89_014e; draft item 16 asks for one. The
+runs draw from Minton 2019's lunar range (`sim/settings.py`
+`WorldRanges`), on average one crater of 10 m or more every 25 to 100 m.
+A check needs a mapped crater near the route when it falls due, so sparse
+ground makes checks late (paper-findings 18). The six densities show
+where that breaks the plan.
+
+**Dropped from version 1.**
+- The 250 m spacing (`a24_growth`): not a row of the draft's Table 1.
+- The dock contrast (C): each world draws its own dock error (sigma 0.7
+  to 4.9 m above), read from summary `dock_reg_err_m`.
+- The fleet table (E).
+- The hand-check runs after the smoke test.
+
 ## Machine time
 
 Measured on `fix-e95-cal2`, the first batch on drive's crater and

@@ -32,19 +32,32 @@ be that (it happened at 17:12 on 29 Nov).
 
 ## Where it stands
 
-**2 Dec, 22:09: the chosen batch is running overnight** on the
-open-points fix (`71f9298`; HEAD `ec53ea4` adds only notes), steps 2 to 4
-of `docs/batch-plan.md` (step 1 was `smoke-paper2`), from the leader
-session's background task. Progress: `data/campaigns/overnight.log`.
-Two runs side by side throughout, about 3 GB in all. Another project
-(MEWracle) shares the machine overnight, one job at a time capped at
-3.5 GB, and has been told Lantern's peak. The machine shuts down around
-09:00 on 3 Dec, so no step starts if its estimated length would pass
-08:45. The three 79 m calls and the 358 m calls should fit; the map test
-(step 4, `paper-d`, Figure 1b) is expected to be skipped and runs the
-next night. A stopped batch resumes by rerunning the same calls;
-finished runs are skipped. A 21:58 launch on one process was stopped
-after 10 minutes with no run finished.
+**3 Dec, 07:09: the overnight batch finished in part** on the
+open-points fix (`71f9298`), 22:09 to 07:09, two runs side by side, with
+an 08:45 cutoff because the machine shuts down at 09:00. Log:
+`data/campaigns/overnight.log`. Done: 79 m on all six worlds
+(`paper-haynes`, `paper-s89_134e`, `paper-s89_014e`) and 358 m on
+haynes and s89_134e. Skipped by the cutoff: 358 m on s89_014e and the
+map test (`paper-d`, Figure 1b). Rerunning the launcher's calls
+finishes them; finished runs are skipped. Run codes: at haynes
+`44f849e3` is 79 m and `fcb91d5c` 358 m; at s89_134e `ee2f3651` is 79 m
+and `b4c475db` 358 m; s89_014e `42e5cbdf` is 79 m.
+
+What it shows, before inspection:
+- 34 of 38 sorties docked. The 4 lost are every lost Scout in haynes
+  world 2, at both spacings, all `stranded` at one spot about 45 m from
+  the dock with charge and time left. One spot for four Scouts points at
+  a fault near the dock in that world, not at navigation. Not yet
+  explained.
+- No finds. One deposit fell in a surveyed area in 10 runs, and it was
+  missed, so the second Scout's confirmation is not tested here.
+- True position error while surveying (95th percentile), on the four
+  worlds with drift at 2.1 percent or less: 2.6 to 4.0 m at 79 m, 3.7 to
+  9.5 m at 358 m. On the two worlds with drift at 2.75 and 3.85 percent:
+  25 to 54 m at 79 m, 55 to 115 m at 358 m.
+- The rule check finds 35 broken steps in about 147,000 and 9 checks
+  later than the spacing with no stated reason. 9 sorties pass 22 h, the
+  worst by 3.8 h.
 
 Everything is merged on `lantern-workflow` at `f480d85`
 (`C:\Monad-Hackathon-Project`), pushed. `main` takes nothing without
@@ -52,12 +65,8 @@ Joseph's word. Workers `drive` and `audit` have folders in
 `.claude\worktrees\` and branches `lantern-drive` (`32f4c26`) and
 `lantern-audit`; both are merged.
 
-**No paper number is final. The paper batch has never run.** It is held
-until Joseph has inspected a sortie and said go.
-
-**The current code has had no complete full run.** `drive-believed6`
-(three sites, 2 Scouts x 2 sorties, 79 m) was killed about 10 minutes in;
-its folder holds only `launch.log`.
+**No paper number is final.** The batch above waits on Joseph's
+inspection and on the haynes world 2 stranding.
 
 ## What the sim is for
 

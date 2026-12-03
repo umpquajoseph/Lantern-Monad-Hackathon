@@ -32,6 +32,14 @@ be that (it happened at 17:12 on 29 Nov).
 
 ## Where it stands
 
+**2 Dec, 21:58: the chosen batch is running overnight** on `71f9298`,
+steps 2 to 4 of `docs/batch-plan.md` (step 1 was `smoke-paper2`), from
+the leader session's background task. Progress: `data/campaigns/overnight.log`.
+Before each call it reads free RAM: two runs side by side at 6 GB or
+more, else one. It began with one, because another project's run was
+using 2.6 GB (capped at 4 GB). A stopped batch resumes by rerunning the
+same calls; finished runs are skipped.
+
 Everything is merged on `lantern-workflow` at `f480d85`
 (`C:\Monad-Hackathon-Project`), pushed. `main` takes nothing without
 Joseph's word. Workers `drive` and `audit` have folders in

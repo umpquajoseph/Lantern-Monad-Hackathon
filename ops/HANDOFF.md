@@ -32,13 +32,19 @@ be that (it happened at 17:12 on 29 Nov).
 
 ## Where it stands
 
-**2 Dec, 21:58: the chosen batch is running overnight** on `71f9298`,
-steps 2 to 4 of `docs/batch-plan.md` (step 1 was `smoke-paper2`), from
-the leader session's background task. Progress: `data/campaigns/overnight.log`.
-Before each call it reads free RAM: two runs side by side at 6 GB or
-more, else one. It began with one, because another project's run was
-using 2.6 GB (capped at 4 GB). A stopped batch resumes by rerunning the
-same calls; finished runs are skipped.
+**2 Dec, 22:09: the chosen batch is running overnight** on the
+open-points fix (`71f9298`; HEAD `ec53ea4` adds only notes), steps 2 to 4
+of `docs/batch-plan.md` (step 1 was `smoke-paper2`), from the leader
+session's background task. Progress: `data/campaigns/overnight.log`.
+Two runs side by side throughout, about 3 GB in all. Another project
+(MEWracle) shares the machine overnight, one job at a time capped at
+3.5 GB, and has been told Lantern's peak. The machine shuts down around
+09:00 on 3 Dec, so no step starts if its estimated length would pass
+08:45. The three 79 m calls and the 358 m calls should fit; the map test
+(step 4, `paper-d`, Figure 1b) is expected to be skipped and runs the
+next night. A stopped batch resumes by rerunning the same calls;
+finished runs are skipped. A 21:58 launch on one process was stopped
+after 10 minutes with no run finished.
 
 Everything is merged on `lantern-workflow` at `f480d85`
 (`C:\Monad-Hackathon-Project`), pushed. `main` takes nothing without

@@ -1105,8 +1105,17 @@ class CameraSortie(Sortie):
         waypoint covers none of the stretch the survey left. This holds for
         the waypoint driven toward and the later waypoints of the same leg; a
         waypoint of another leg (the next lane's start) is never passed.
+        Only a waypoint that something after it brings the Scout back from
+        can be passed: the next waypoint of its leg, or the next leg's route,
+        planned from the Scout's estimate (the floor entry, a transit's or a
+        lane's end). Never passed: the dock end of the return (Sortie.run
+        homes on the dock from the route's end, _can_home), and a goal on no
+        leg (a find, a search point or a drill site: the work is done where
+        the drive ends).
         Logged as waypoint_skipped, reason passed_by_fix."""
         k = self._index_in(leg, gx, gy)
+        if k is None or (leg is self._return_leg and k == len(leg) - 1):
+            return False
         px, py = leg[k - 1] if k else start
         ux, uy = gx - px, gy - py
         n = math.hypot(ux, uy)

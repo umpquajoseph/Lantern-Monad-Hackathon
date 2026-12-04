@@ -75,5 +75,6 @@ confirmed. Each says: what the Scout did (run, sortie, time), what the real
 one would do and the source that says so, the code that causes it
 (file and function), how many sorties it touches, and whether it changes a
 paper number. A suspect you cleared gets one line in an `fyi` mail, so no
-one checks it again. Scripts go in your folder under
-`data/figures/hunt/`; commit and push `lantern-hunt`.
+one checks it again. Scripts and plots go in
+`C:\Monad-Hackathon-Project\data\figures\hunt\` (git-ignored, shared, kept
+across shutdown); name the files in your mails.

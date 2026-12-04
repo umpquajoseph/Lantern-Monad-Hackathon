@@ -154,7 +154,8 @@ def sortie_rules(T, s, so, es, st, case):
             # its route) and the drive there ran longer than the route. A
             # retry after a fix that gave none is due no sooner than
             # check_min_spacing_m after it (retry_floor_m, campaign_camera
-            # _plan_leg_fix), so its due_at_m may lie past the spacing.
+            # _plan_leg_fix), so its due_at_m may lie past the spacing: the
+            # floor set the due point when due_at_m equals retry_floor_m.
             over = e["d_since_fix_m"] - e["due_m"]
             ran_over = (not e.get("late") and e.get("depart_at_m") is not None and e.get("due_at_m") is not None
                         and e["depart_at_m"] <= e["due_at_m"] + 0.15)
@@ -163,7 +164,7 @@ def sortie_rules(T, s, so, es, st, case):
                   f"{case} check t {e['t']:.0f}", over)
             if over > 0.15 and ran_over:
                 T.note("a fix by the spacing: a retry after a fix that gave none, check_min_spacing_m on"
-                       if (e.get("retry_floor_m") or 0) > 0 else
+                       if (e.get("retry_floor_m") or 0) > 0 and abs(e["due_at_m"] - e["retry_floor_m"]) <= 0.15 else
                        "a fix by the spacing: planned in time, the drive to the survey ran longer", "exception", 1)
             if s.fix_stop_model == "exposure":
                 T.add("fix_exposure_stop_s at each photo point",

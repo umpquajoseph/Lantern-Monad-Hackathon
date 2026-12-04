@@ -639,10 +639,11 @@ class CameraSortie(Sortie):
         return best
 
     def _route_m(self, a, b):
-        """Length (m) of the global planner's route from a to b, inf when it finds none."""
+        """Length (m) of the route the Scout would plan from a to b (Rover.route,
+        set_goal's), inf when it finds none."""
         if math.dist(a, b) < 1e-6:
             return 0.0
-        p = self.rover.slope.plan(a, b)
+        p = self.rover.route(a, b)
         if not p or len(p) == 1 and math.dist(a, b) > 3.0:
             return math.inf
         q = [tuple(a)] + [tuple(v) for v in p]

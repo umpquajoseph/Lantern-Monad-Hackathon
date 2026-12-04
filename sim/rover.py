@@ -688,24 +688,28 @@ class Rover:
         k = int(np.argmin((ii + i0 - c0[0]) ** 2 + (jj + j0 - c0[1]) ** 2))
         return (sm.x0 + (jj[k] + j0 + 0.5) * sm.b, sm.y0 + (ii[k] + i0 + 0.5) * sm.b)
 
-    def set_goal(self, goal_xy):
-        """Plan from where the rover believes it is. A rover on its own
-        sensors plans the route on what its local plan reads too: the cells
-        its lidar and back-and-forth guard closed (haz_2m) and the lidar's
-        crater cost (cost_2m), laid on the map frame by its estimate
+    def route(self, start, goal_xy):
+        """The global route from start to goal_xy (SlopeMap.plan's list). A
+        rover on its own sensors plans it on what its local plan reads too:
+        the cells its lidar and back-and-forth guard closed (haz_2m) and the
+        lidar's crater cost (cost_2m), laid on the map frame by its estimate
         (_to_map_frame). Otherwise the route leads into ground the Scout
         already knows is closed, and the local plan must find the way round
-        within its LOCAL_PLAN_MAX_CELLS budget."""
-        self.goal = tuple(goal_xy)
-        self.path = [tuple(goal_xy)]
+        within its LOCAL_PLAN_MAX_CELLS budget. With no way round what the
+        Scout has closed (or not on its own sensors): the map's own route,
+        which the local plan follows as far as it can."""
+        path = [tuple(goal_xy)]
         if self.sensing:
-            self.path = self.slope.plan(self.estimate, goal_xy, blocked=self._to_map_frame(self.haz_2m, False),
-                                        cost=self._to_map_frame(self.cost_2m, 0.0))
-        if len(self.path) == 1:
-            # No way round what the Scout has closed (or not on its own
-            # sensors): the map's own route, which the local plan follows as
-            # far as it can.
-            self.path = self.slope.plan(self.estimate, goal_xy)
+            path = self.slope.plan(start, goal_xy, blocked=self._to_map_frame(self.haz_2m, False),
+                                   cost=self._to_map_frame(self.cost_2m, 0.0))
+        if len(path) == 1:
+            path = self.slope.plan(start, goal_xy)
+        return path
+
+    def set_goal(self, goal_xy):
+        """Plan from where the rover believes it is (route)."""
+        self.goal = tuple(goal_xy)
+        self.path = self.route(self.estimate, goal_xy)
         # plan() returns [goal] alone when no route exists, e.g. when the
         # rover starts on steep ground. Plan again once it has driven off it.
         self._replan = len(self.path) == 1 and math.dist(self.estimate, goal_xy) > 3.0

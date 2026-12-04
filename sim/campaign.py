@@ -75,6 +75,15 @@ def rnd(x, nd=3):
     return None if x is None else round(float(x), nd)
 
 
+def drill_xy(f):
+    """Where a confirmed find is drilled: its confirmed position, the find
+    and the matching reading fused by their bounds (crossing.
+    judge_search_detail, stored by the dock as confirm_est), or the find's
+    own est when there is none. Draft 4.4: a drill is for "a deposit
+    already located twice"."""
+    return f.get("confirm_est") or f["est"]
+
+
 def rng_for(seed: int, *key: int) -> np.random.Generator:
     return np.random.default_rng(np.random.SeedSequence([int(seed), *map(int, key)]))
 
@@ -1093,20 +1102,21 @@ class Sortie:
             if not self.drive_to(wx, wy, ACT["descent"]):
                 break
             self.corridor_k = k
-        items = [("search", f) for f in searches] + [("drill", f) for f in drills]
+        # Work items and where each is: a search at the find, a drill at
+        # the confirmed position (drill_xy).
+        items = [("search", f, f["est"]) for f in searches] + [("drill", f, drill_xy(f)) for f in drills]
         # Visit work items nearest-first, then the lanes reserved at launch.
         while items and not self.returning and not self.lost:
-            k = min(range(len(items)), key=lambda i: math.hypot(items[i][1]["est"][0] - self.ex,
-                                                                 items[i][1]["est"][1] - self.ey))
-            kind, f = items.pop(k)
+            k = min(range(len(items)), key=lambda i: math.hypot(items[i][2][0] - self.ex, items[i][2][1] - self.ey))
+            kind, f, xy = items.pop(k)
             if self.survey_used >= s.survey_m:
                 break
-            if not self.transit_to(c.route((self.ex, self.ey), f["est"])):
+            if not self.transit_to(c.route((self.ex, self.ey), xy)):
                 break
             if kind == "search":
                 self.search(f)
             elif self.drills_left > 0:
-                self.drill(f, f["est"])
+                self.drill(f, xy)
         ex, ey = c.entry
         # How the lane plan ends: "lanes" (every lane given was driven, end
         # to end or part-driven),
@@ -1478,7 +1488,7 @@ class Campaign:
                 searches.append(f)
                 f["_busy"] = so.sid
         drills = []
-        for f in sorted(self.finds, key=lambda f: math.hypot(f["est"][0] - self.entry[0], f["est"][1] - self.entry[1])):
+        for f in sorted(self.finds, key=lambda f: math.hypot(drill_xy(f)[0] - self.entry[0], drill_xy(f)[1] - self.entry[1])):
             if len(drills) >= s.drill_sites_max:
                 break
             if f["status"] == "confirmed" and f.get("_busy") is None:

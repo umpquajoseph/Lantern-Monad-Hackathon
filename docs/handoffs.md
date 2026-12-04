@@ -168,7 +168,8 @@ prints the same line in `launch.log`.
 
 Also top level: `world_ranges`, `corridor` (descent waypoints, map frame),
 `energy`, `standins`, `finds` (each find as the dock holds it at the end,
-with `history` and `confirm_est`), `pipeline` (each part's `NAME`),
+with `history` and `confirm_est`, the position a confirming search fused
+from the find and its matching reading, where every drill of it aims), `pipeline` (each part's `NAME`),
 `timing.frames` (`rendered`, `skipped_no_crater`, `skipped_camera_off`), and
 `ground`: the fine ground the camera saw,
 `{"file": "run_ground/<run_id>.npz", "x0", "y0", "cell", "bounds", "display"}`,

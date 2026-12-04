@@ -199,17 +199,23 @@ def merge_sightings(sightings, crater_map, s: Settings, next_index: int | None =
     2. Groups are grown greedily, best-bounded sighting first. A sighting
        joins a group when it agrees with every member (position within
        `merge_tol_m`, size within `merge_size_tol_frac`) and is independent
-       of every member (different sortie and anchor). So at most one
-       dock-anchored sighting is in a group.
+       of every member (different sortie and anchor). So a group holds one
+       sighting per sortie at most, and one dock-anchored sighting at most.
     3. A group of `sightings_to_add` or more becomes a crater. Its position
        is the inverse-variance mean of the members, its size the mean
        diameter, its bound95 the fused bound of independent members.
+    4. Already added: every sighting left that agrees with the new crater
+       (position within `merge_tol_m`, size within `merge_size_tol_frac`)
+       is more support for it, not a new crater (draft 4.3: a crater enters
+       the map once independent sightings agree). It joins `support` and
+       forms no group. Support does not move the crater: it may share a
+       member's sortie or anchor, so it is not independent of the members.
 
     The crater keeps the observers' errors: nothing here corrects them, so a
     misplaced crater stays misplaced and can cause wrong matches later
     (`crater_view`). Returns added craters {crater_id, x, y, d, bound95,
-    sightings, members, scouts, sorties}; members index into `sightings`,
-    and part 1 drops them from its pool.
+    sightings, members, support, scouts, sorties}; members and support
+    index into `sightings`, and part 1 drops both from its pool.
     """
     n = len(sightings)
     if n == 0:
@@ -252,13 +258,18 @@ def merge_sightings(sightings, crater_map, s: Settings, next_index: int | None =
         used[group] = True
         w = 1.0 / bb[group] ** 2
         xy = (w[:, None] * est[group]).sum(0) / w.sum()
+        d_new = float(dd[group].mean())
+        support = [int(j) for j in idx[tree.query_ball_point(xy, tol)]
+                   if not used[j] and _same_size(dd[j], d_new, s)]
+        used[support] = True
         added.append({
             "crater_id": f"C{k}",
             "x": round(float(xy[0]), 3), "y": round(float(xy[1]), 3),
-            "d": round(float(dd[group].mean()), 3),
+            "d": round(d_new, 3),
             "bound95": round(float(1.0 / math.sqrt(w.sum())), 3),
             "sightings": len(group),
             "members": [int(m) for m in group],
+            "support": sorted(support),
             "scouts": sorted({sightings[m]["scout"] for m in group}),
             "sorties": sorted({sightings[m]["sortie_id"] for m in group}),
         })
@@ -461,17 +472,42 @@ def score_search(find_true_xy, result: str, truth_ice, s: Settings, match_true_x
             "false_confirmed": false_c, "missed": result == "unconfirmed" and has}
 
 
-def score_added(added: dict, craters_missing, s: Settings) -> dict:
-    """Nearest missing crater to an added crater, its offset, and whether it is misplaced.
+def score_added(added: dict, true_craters, missing, s: Settings) -> dict:
+    """The true crater an added crater stands for, against every true crater.
 
-    Pass `truth.craters_missing` (the true craters absent from the starting
-    map), so `true_crater` indexes that list in the record. Sightings are
-    made only of craters absent from the map, so the nearest one is the
-    crater the sightings came from. `misplaced` (offset beyond
-    `map_match_tol_m`) means that true crater is still effectively missing.
+    It stands for the nearest true crater whose centre is within
+    `map_match_tol_m` and whose diameter is within `merge_size_tol_frac` of
+    its own (the rule campaign_camera's _map_truth uses for map rows).
+    `missing` marks the true craters absent from the starting map.
+
+    - stands_for "missing": a crater the starting map lacks. `true_crater`
+      indexes the missing craters in order (`true_craters[missing]`).
+    - stands_for "mapped": a crater the starting map already has, so the
+      addition duplicates it. `true_crater` is None.
+    - stands_for "none": no true crater qualifies. `misplaced` is True and
+      `true_crater` None.
+
+    `true_offset_m` is the centre offset from the crater it stands for, or
+    for "none" from the nearest true crater. Camera sightings are of every
+    unmatched rim, mapped craters' included, so all three happen.
     """
-    tc = np.asarray(craters_missing, dtype=np.float64).reshape(-1, 3)
+    tc = np.asarray(true_craters, dtype=np.float64).reshape(-1, 3)
+    miss = np.asarray(missing, dtype=bool)
     r = np.hypot(tc[:, 0] - added["x"], tc[:, 1] - added["y"])
-    j = int(np.argmin(r))
-    return {"true_crater": j, "true_offset_m": round(float(r[j]), 3),
-            "misplaced": bool(r[j] > s.map_match_tol_m)}
+    ok = (r <= s.map_match_tol_m) & _size_agrees(tc[:, 2], float(added["d"]), s)
+    if not ok.any():
+        j = int(np.argmin(r))
+        return {"stands_for": "none", "true_crater": None, "true_offset_m": round(float(r[j]), 3),
+                "misplaced": True}
+    j = int(np.flatnonzero(ok)[np.argmin(r[ok])])
+    if miss[j]:
+        return {"stands_for": "missing", "true_crater": int(miss[:j].sum()),
+                "true_offset_m": round(float(r[j]), 3), "misplaced": False}
+    return {"stands_for": "mapped", "true_crater": None, "true_offset_m": round(float(r[j]), 3),
+            "misplaced": False}
+
+
+def _size_agrees(d_true, d: float, s: Settings) -> np.ndarray:
+    """`_same_size` over an array of diameters."""
+    d_true = np.asarray(d_true, dtype=np.float64)
+    return np.abs(d_true - d) <= s.merge_size_tol_frac * np.maximum(d_true, d)

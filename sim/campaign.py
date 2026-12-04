@@ -1178,17 +1178,19 @@ class Campaign:
         self._grad = grad_from_slope(w.slope, w.height, w.cell)
         self._tan_lim = (math.tan(math.radians(s.pitch_limit_deg)), math.tan(math.radians(s.roll_limit_deg)))
         self.true_tree = cKDTree(w.craters[:, :2]) if len(w.craters) else None
-        # True craters absent from the starting map (crossing.score_added indexes these).
+        # True craters absent from the starting map: missing_mask over
+        # w.craters, craters_missing those rows in order (crossing.score_added).
         if w.map_index is not None:
             # Map rows carry orbital error, so membership comes from the cut's own index.
             miss = np.ones(len(w.craters), bool)
             miss[w.map_index] = False
-            self.craters_missing = w.craters[miss]
         elif len(w.craters) and len(w.map_start):
             dm, _ = cKDTree(w.map_start[:, :2]).query(w.craters[:, :2])
-            self.craters_missing = w.craters[dm > 1e-6]
+            miss = dm > 1e-6
         else:
-            self.craters_missing = w.craters
+            miss = np.ones(len(w.craters), bool)
+        self.missing_mask = miss
+        self.craters_missing = w.craters[miss]
         self.foot = footprint(s)
         self.map_rows = [list(map(float, r)) for r in w.map_start]
         self._rebuild_map()
@@ -1485,12 +1487,15 @@ class Campaign:
                 drop = set()
                 for a in added:
                     drop.update(a["members"])
+                    drop.update(a.get("support", []))
                     # true_crater indexes self.craters_missing here; record()
                     # re-indexes it into the record's truth.craters_missing.
-                    sc = X.score_added(a, self.craters_missing, s)
+                    sc = X.score_added(a, self.world.craters, self.missing_mask, s)
                     rec = {"crater_id": a["crater_id"], "x": rnd(a["x"], 2), "y": rnd(a["y"], 2),
                            "d": rnd(a["d"], 2), "after_sortie": so.sid, "sightings": a["sightings"],
-                           "bound95": rnd(a.get("bound95"), 2), "true_crater": sc["true_crater"],
+                           "support": len(a.get("support", [])),
+                           "bound95": rnd(a.get("bound95"), 2), "stands_for": sc["stands_for"],
+                           "true_crater": sc["true_crater"],
                            "true_offset_m": sc["true_offset_m"], "misplaced": sc["misplaced"],
                            "scouts": a.get("scouts"), "sorties": a.get("sorties")}
                     self.added.append(rec)
@@ -1624,6 +1629,7 @@ class Campaign:
             "deposits_in_area": len(in_area),
             "deposits_unfound": sum(1 for k in in_area if k not in hit),
             "added_misplaced": sum(bool(a.get("misplaced")) for a in self.added),
+            "added_duplicate": sum(a.get("stands_for") == "mapped" for a in self.added),
             "craters_added": len(self.added),
             "campaign_days": rnd(self.t_end / 86400, 2),
         })

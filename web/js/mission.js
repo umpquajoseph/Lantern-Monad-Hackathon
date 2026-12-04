@@ -1397,12 +1397,17 @@ function renderCraterMap(t) {
     for (const a of known) by.set(a.after_sortie, (by.get(a.after_sortie) || 0) + 1);
     const merges = [...by.entries()].slice(-8).reverse().map(([sid, n]) => `<li>after ${esc(sid)}: <b>+${n}</b></li>`).join("");
     const mis = known.filter((a) => a.misplaced).length;
+    const dup = known.filter((a) => a.stands_for === "mapped").length;
+    // Records with stands_for (crossing.score_added): misplaced is "no true crater of that size there".
+    const misText = known.some((a) => a.stands_for != null)
+      ? `${mis} of the added craters stand for no true crater of their size${dup ? `, ${dup} duplicate a crater already on the map` : ""}`
+      : `${mis} of the added craters are misplaced (still effectively missing)`;
     return `<div class="stats wide"><div class="stat"><b>${rec.crater_map.start.length}</b><span>from orbit</span></div>
       <div class="stat"><b style="color:#ffffff">+${known.length}</b><span>added so far</span></div>
       <div class="stat"><b>${added.length}</b><span>added by the end</span></div></div>
       <p class="small hint">The dock merges what every Scout saw after each sortie: a crater seen ${rec.settings.sightings_to_add || 2} times or more, not on the map, joins it. White on the map and on the ground; thicker for the latest merge.${rec.crater_map.scope ? ` Listed: ${esc(rec.crater_map.scope)}.` : ""}</p>
       ${merges ? `<ol class="merges">${merges}</ol>` : ""}
-      ${S.opts.truth ? `<p class="small truth">Hidden truth: ${mis} of the added craters are misplaced (still effectively missing); pale blue dashed circles on the map are true craters the map lacks.</p>` : ""}`;
+      ${S.opts.truth ? `<p class="small truth">Hidden truth: ${misText}; pale blue dashed circles on the map are true craters the map lacks.</p>` : ""}`;
   });
 }
 

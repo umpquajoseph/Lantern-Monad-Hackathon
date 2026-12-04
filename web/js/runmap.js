@@ -463,6 +463,9 @@ function drawSide() {
   const by = (st) => finds.filter((f) => f.status === st).length;
   const addedList = run.addedAfter(k), added = addedList.length;
   const misplaced = addedList.filter((c) => c.misplaced).length;
+  // crossing.score_added: stands_for "mapped" duplicates a start-map crater (records with stands_for).
+  const duplicate = addedList.filter((c) => c.stands_for === "mapped").length;
+  const foundMissing = new Set(addedList.filter((c) => !c.misplaced && c.true_crater != null).map((c) => c.true_crater)).size;
   $("mapstate").innerHTML = `<div class="cards">
     <div class="card"><h3>Ice map</h3><dl class="kv">
       ${["find", "confirmed", "unconfirmed", "drilled"].map((st) => `<dt><i class="sdot" style="background:${STATUS_COLOR[st]}"></i> ${st}</dt><dd>${by(st)}</dd>`).join("")}
@@ -471,7 +474,8 @@ function drawSide() {
       <dt>from orbit</dt><dd>${rec.crater_map.start.length}</dd>
       <dt>added</dt><dd>${added}</dd>
       ${state.truth ? `<dt style="color:var(--truth)">added in the wrong place (truth)</dt><dd style="color:var(--truth)">${misplaced}</dd>
-      <dt style="color:var(--truth)">still missing (truth)</dt><dd style="color:var(--truth)">${rec.truth.craters_missing.length - (added - misplaced)}</dd>` : ""}
+      ${duplicate ? `<dt style="color:var(--truth)">added again: already on the map (truth)</dt><dd style="color:var(--truth)">${duplicate}</dd>` : ""}
+      <dt style="color:var(--truth)">still missing (truth)</dt><dd style="color:var(--truth)">${rec.truth.craters_missing.length - foundMissing}</dd>` : ""}
     </dl></div></div>`;
 
   // Every sortie with its time bar.

@@ -123,8 +123,8 @@ One folder per run, `data/campaigns/<batch_id>/<run_id>/` (git-ignored).
   "crater_map": {
     "start": [[x, y, d]],
     "added": [{"crater_id": "C7", "x": 0, "y": 0, "d": 8.0, "after_sortie": "S2-03",
-               "bound95": 2.1, "sightings": 2, "true_crater": 12, "true_offset_m": 1.4,
-               "misplaced": false}]
+               "bound95": 2.1, "sightings": 2, "support": 3, "stands_for": "missing",
+               "true_crater": 12, "true_offset_m": 1.4, "misplaced": false}]
   },
   "sorties": [
     {"sortie_id": "S1-01", "scout": "S1", "n": 1, "t_start": 0.0, "t_end": 79200.0,
@@ -139,6 +139,19 @@ One folder per run, `data/campaigns/<batch_id>/<run_id>/` (git-ignored).
   "summary": {"...": "the summary row, for this run"}
 }
 ```
+
+`crater_map.added` (crossing.merge_sightings, score_added): `sightings`
+counts the independent members (one per sortie and anchor), which place
+the crater; `support` counts further agreeing sightings folded into it,
+which do not move it. `stands_for` is what the nearest true crater within
+`map_match_tol_m` and `merge_size_tol_frac` of size is: `missing`
+(`true_crater` indexes `truth.craters_missing`), `mapped` (a start-map
+crater added again; `true_crater` null), or `none` when no true crater
+qualifies (`misplaced` true, `true_crater` null). `true_offset_m` is from
+that crater, or for `none` from the nearest true crater. Records up to
+code `2f672de` have no `support` or `stands_for`: there `true_crater` is
+the nearest missing crater and `misplaced` means it is beyond
+`map_match_tol_m`.
 
 `fix_spacing` (only when `check_policy` is `fixed`; `sim/campaign.py`
 `spacing_status`): the draft 4.2 spacing (`drill_limit_m` - `e_fix_m`) /
@@ -262,7 +275,7 @@ reserve", Figure 1a), `sorties_below_reserve`, `sorties_fault_return`, `scouts_l
 `confirmed`, `false_confirmed`, `deposits_missed`, `area_km2`, `h_drive`,
 `h_check`, `h_reading`, `h_drill`, `h_wait`, `dock_reg_err_m`, `fixes`,
 `drills`, `drill_hit_rate`, `survey_err_p95_m`, `deposits_in_area`,
-`deposits_unfound` (in the area, and no find's reading was on it by the same footprint overlap; older rows: no find's true position inside its radius), `added_misplaced`, `craters_added`, `campaign_days`,
+`deposits_unfound` (in the area, and no find's reading was on it by the same footprint overlap; older rows: no find's true position inside its radius), `added_misplaced` (stand for no true crater), `added_duplicate` (stand for a start-map crater; newer rows only), `craters_added`, `campaign_days`,
 `nav`, `steps`, `s_per_step`, `rim_points`, `false_match_rate`,
 `unpaired_share`, `waypoints_skipped`, `searches_abandoned`, `searches`
 (search_end events), `confirm_rate` (confirmed / searches),

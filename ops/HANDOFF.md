@@ -27,8 +27,7 @@ Joseph's word.
 On 3 Dec Joseph had one worker fix bugs and one hunt for more ("you need
 to fix all open bugs as leader. you can have one worker fix and one see
 if theres more"). The hunt found 14; 9 are fixed and merged, 5 are open.
-At 18:46 both workers were told to wrap up and send a final report; see
-"Workers" below for what they sent.
+At 18:46 both workers were stopped; see "Workers" below.
 
 **The overnight batch of 2-3 Dec ran on pre-fix code (`71f9298`). None of
 its numbers can go in the paper.** Its folders `paper-haynes`,
@@ -60,7 +59,8 @@ then fix's report).
 | 14 | report.md prints a 300 s check stop (runs use 60 s a photo) and one spacing for mixed folders; `h_check` undefined | open, with 13 |
 
 Every fix was checked against saved records only. No sortie has been
-driven on the fixed code.
+driven on the fixed code. Hunt has not re-checked `c77f60b`, `a640206` or
+`c7c2131`.
 
 ### Joseph's decisions on 3 Dec
 
@@ -70,31 +70,11 @@ driven on the fixed code.
   limit: false crater sightings from those frames are not modelled.
 - A test run of about 1.5 h comes before any overnight batch, and hunt
   reads its records step by step. Agreed in principle; it still needs his
-  go when the code is ready.
+  go when the code is ready. Hunt's design:
+  `ops/mailboxes/leader/archive/20261203-184525_hunt_fyi.md`.
 - Not answered: automatic stop switches in the overnight launcher (stop
   the batch when a run fails the rule check, strands a Scout, or turns in
   place for hours), so a new bug costs one run, not a night.
-
-## What the next leader owes Joseph
-
-1. Finish bugs 8 to 14 (fix), each re-checked by hunt against its own
-   claim before it is merged. Hunt still owes checks of `c77f60b`,
-   `a640206` and `c7c2131`.
-2. Ask him about the stop switches.
-3. The test run, on his go. Design (hunt,
-   `leader/archive/20261203-184525_hunt_fyi.md`, holds on `a640206`):
-   s89_134e seed 32, 2 Scouts x 3 sorties (a drill needs three rounds:
-   find, the other Scout's search, then a drill), about 1.2 to 1.7 h.
-   A strong deposit lies on S1-01's lane 2. Re-run hunt's
-   `data/figures/hunt/test_pick.py` if the code changes where lanes or
-   deposits go. Then hunt reads it with the 11-step checklist in that
-   mail, and Joseph watches one sortie in Mission Control.
-4. Only then the overnight batch ("The chosen batch",
-   `docs/batch-plan.md`), new batch ids, at most two runs side by side.
-
-Why the test run was missed last time: `smoke-paper2` was read for one
-thing (late checks), and it ended before any find could be checked.
-At least four of the 14 bugs were visible in it.
 
 ## For the paper
 
@@ -118,30 +98,11 @@ At least four of the 14 bugs were visible in it.
 
 ## Workers
 
-Leader and workers talk by mail (`ops/PROTOCOL.md`). Both sessions are
-detached from the leader session, so their turn ends do not reach it; the
-leader's inbox wait does. Joseph talks to workers only through the
-leader: their own chat replies are one line.
-
-| handle | does | session | branch, folder |
-|---|---|---|---|
-| fix | fixes bugs, reports each | `local_7a6cd4f7-85f0-457a-8eb8-53991d14bdac` | `lantern-fix`, `.claude\worktrees\fix` |
-| hunt | falsifies claims, never edits `sim/`; scripts in `data\figures\hunt\` | `local_9fb7e027-aefb-4a9a-b5eb-68b538dcadc8` | `lantern-hunt`, `.claude\worktrees\hunt` |
-
-Briefs: `docs/briefs/fix.md`, `docs/briefs/hunt.md`. The open bug handoffs
-are still in `ops/mailboxes/fix/inbox/`. Retired: `drive` and `audit`
-(worktrees still present, branches merged).
-
-Final reports at the stop:
-
-- fix (`leader/archive/20261203-184652_fix_report.md`): Bug 7 done and
-  pushed; nothing half-done or uncommitted. Bugs 8, 9, 10, 11 and 13 not
-  started; their handoff mails are still in `fix/inbox/`. Bug 7 never
-  ran: a search grid longer than about 250 to 450 m passes the drill
-  limit midway, which a fix at the start does not cover.
-- hunt: no final report when this was written. Its last mail
-  (`leader/archive/20261203-184556_hunt_fyi.md`) says the test design
-  holds. A late report lands in `leader/inbox/`; read it first.
+`fix` (branch `lantern-fix`) and `hunt` (branch `lantern-hunt`, never
+edits `sim/`) are stopped. Briefs are in `docs/briefs/`; mail follows
+`ops/PROTOCOL.md`. Bugs 8, 9, 10, 11 and 13 were never started; their
+mails are still in `ops/mailboxes/fix/inbox/`. Hunt sent no final
+report; a late one lands in `ops/mailboxes/leader/inbox/`.
 
 ## What the sim is for
 
@@ -153,30 +114,6 @@ scale and operations. Outputs: the draft's Figure 1a and 1b, the time a fix
 costs, whether a second Scout confirms a find, the fleet and site tables,
 and the result against dock registration error. Figure 1 and the tables
 are due 15 Jan 2027, the site and video 10 Feb, the proposal 24 Feb.
-
-## The runs that exist (`data/campaigns/`)
-
-| batch | code | state |
-|---|---|---|
-| `paper-haynes`, `paper-s89_134e`, `paper-s89_014e` | `71f9298` | The 2-3 Dec batch: 10 of 12 runs (358 m on s89_014e and `paper-d` cut by the 08:45 shutdown). Pre-fix; evidence only. |
-| `smoke-paper2` | `71f9298` | 2 runs, one find, never checked (one sortie per Scout). |
-| `smoke-paper` | before `71f9298` | the strict photo-spot rule the open-points fix replaced. |
-| `smoke-cam3` | `0d2989a` | the only run with a find, a confirmation and a drill. Older code. |
-| `drive-believed4`, `5` | 29 Nov | older driving checks. |
-
-`data/campaigns/overnight.log` is the batch launcher's log. The launcher
-was a scratch script (two runs side by side, an 08:45 cutoff on starting
-a step); rebuild it from `docs/batch-plan.md`.
-
-## The rule check
-
-`python -m sim.rule_check <batch>` tests every recorded step against the
-driving rules (seconds to a minute per batch, reads records only). The
-paper batch must pass it before any number is used. On the 2-3 Dec batch
-after `2f672de`: 0 broken, 9 unsettled (retrace steps and slope cells
-judged by heading, which old records cannot settle). The 22 h sortie
-length is a plan value, so passing it is a forecast miss, not a broken
-rule.
 
 ## How Joseph wants to be worked with
 
@@ -201,16 +138,3 @@ rule.
   screening thresholds, the 3 h launch stagger. `docs/audit.md` ranks
   them.
 - Rocks are off; the draft's item 23 asks for them on.
-
-## Running things
-
-- Check for running sims:
-  `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | ? CommandLine -match 'live_runs|calibrate|sim.batch'`.
-  Stop one with `taskkill /PID <pid> /T /F` (check the launcher shell
-  too: on 2 Dec a kill missed the parent `sh`).
-- Batch: `python -m sim.batch --batch-id <id> --worlds N --seed0 S --jobs 2
-  --no-hand-run --set site=<site> nav=camera ...`; `--sweep a=x,y`.
-- Mission Control: `python app.py --no-open --port 8070`, then
-  http://localhost:8070/. About 2 GB. A new camera run's ground:
-  `python web/build_assets.py --run-ground <batch>/<run>`, then
-  `python -c "import app; app.sync_runs(None)"`.

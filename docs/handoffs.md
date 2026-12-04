@@ -201,7 +201,12 @@ truly over the pitch or roll limit for the heading driven
 (`orbital`, `lidar_steep`, `lidar_crater`).
 
 `outcome`: `ok` (home with the reserve), `below_reserve`, `fault_return`,
-`lost` (never home; the run goes on with one Scout fewer).
+`lost` (never home; the run goes on with one Scout fewer). A lost
+sortie's finds, verdicts, drills, lanes and sightings reach the dock at its
+`lost` event, through the relay beacons (`lost_data_relayed`, assumed), and
+a crater merge may follow then; with `lost_data_relayed` false they never
+do, and its lanes and assigned finds go back to the pool at launch +
+`sortie_h`. Records up to code `e829704` applied them at its launch.
 
 Events:
 

@@ -63,6 +63,15 @@ class Settings:
     dock_power_kw: float = S(1.5, "brief p.6 '1.5 kW dock'")
     contact_gap_max_days: float = S(11.0, "brief p.6 'lose contact with Earth for up to 11 days'")
     contact_gaps_per_month: float = S(1.0, ASSUMED)
+    # Whether a lost Scout's data reaches the dock: its finds, search
+    # verdicts, drills, lanes driven and crater sightings. True: sent through
+    # the relay beacons the Scouts drop on the descent (brief p.6 'dropping
+    # relay beacons every ~0.8 km'), reaching the dock at the time it is
+    # lost. False: none of it does; the dock learns only that it is overdue,
+    # at launch + sortie_h, and gives its lanes and finds out again. The
+    # link from Scout through beacons to the dock is draft item 18, open.
+    lost_data_relayed: bool = S(True, ASSUMED + "; brief p.6 relay beacons on the descent, link budget open "
+                                                "(draft 4.6 item 18)")
 
     # --------------------------------------------------------------- sortie
     sortie_h: float = S(22.0, "brief p.6 '22 h sortie'")

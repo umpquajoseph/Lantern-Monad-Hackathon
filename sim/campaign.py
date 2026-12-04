@@ -20,8 +20,10 @@ How a run works:
 - Position error is sampled, never computed by a filter (draft 4.2): after a
   fix the error is drawn from C23 Table 2 (trajectory 1 on a wrong match,
   2 and 3 pooled otherwise) and grows by drift_frac per metre driven.
-- A sortie's results reach the shared maps when it docks. Sorties that are
-  out at the same time plan on the maps as they stood at their launch.
+- A sortie's results reach the shared maps when it docks; a lost Scout's
+  at the time it is lost, or never (Settings.lost_data_relayed). Sorties
+  that are out at the same time plan on the maps as they stood at their
+  launch.
 
 Random streams are keyed by (seed, purpose, Scout, sortie number), so the
 same Scout's n-th sortie meets the same faults and draws under every design
@@ -1419,9 +1421,12 @@ class Campaign:
                 so = self._launch(sc, count[sc], t)
                 if so.outcome == "lost":
                     alive.discard(sc)
-                    self._apply(so, t_arr=None)
+                    heapq.heappush(heap, (self._loss_known_t(so), 0, seq, "lost", sc, so)); seq += 1
                 else:
                     heapq.heappush(heap, (so.t, 0, seq, "arrive", sc, so)); seq += 1
+            elif kind == "lost":
+                self._apply(payload, t_arr=t, data=s.lost_data_relayed)
+                self._sortie_record(payload)
             else:
                 so = payload
                 self._apply(so, t_arr=t)
@@ -1500,17 +1505,36 @@ class Campaign:
                                          **getattr(so, "extra", {})}
         return so
 
-    def _apply(self, so: Sortie, t_arr):
-        """What the dock does when a sortie ends: maps, finds, lanes, merge."""
+    def _loss_known_t(self, so: Sortie) -> float:
+        """When the dock learns what a lost sortie did: the time of its lost
+        event if its data is relayed (Settings.lost_data_relayed), else when
+        it is overdue (launch + sortie_h), never before the loss."""
+        t_lost = next((float(e["t"]) for e in so.events if e["type"] == "lost"), so.t)
+        if self.s.lost_data_relayed:
+            return t_lost
+        return max(t_lost, so.t_launch + self.s.sortie_h * 3600.0)
+
+    def _apply(self, so: Sortie, t_arr, data=True):
+        """What the dock does when a sortie's results reach it at t_arr (its
+        arrival, or a lost Scout's _loss_known_t): maps, finds, lanes, merge.
+        data False: a lost Scout whose data never reaches the dock. Its
+        lanes and the finds it was given go back to the pool; nothing else
+        changes. Its events stay in the record, which logs what happened."""
         s = self.s
         self.events.extend(so.events)
+        for f in self.finds:
+            if f.get("_busy") == so.sid:
+                f["_busy"] = None
+        if not data:
+            for lid in so.planned_lanes:
+                self.lane_state[lid] = "pending"
+            self.added_by_sortie[so.sid] = 0
+            self.map_size_after = len(self.map_rows)
+            return
         # A part-driven lane is not given out again: its end was given up
         # unreached, and a later sortie would give it up the same way.
         for lid in so.planned_lanes:
             self.lane_state[lid] = "done" if lid in so.lanes_done else "part" if lid in so.lanes_part else "pending"
-        for f in self.finds:
-            if f.get("_busy") == so.sid:
-                f["_busy"] = None
         by_id = {f["find_id"]: f for f in self.finds}
         for fid, result, det in so.search_results:
             f = by_id[fid]
@@ -1529,7 +1553,7 @@ class Campaign:
         self.rim_window.extend(so.rims)
         self.pool.extend(so.sightings)
         self.added_by_sortie[so.sid] = 0
-        if s.map_refinement and self.pool and t_arr is not None:
+        if s.map_refinement and self.pool:
             added = X.merge_sightings(self.pool, self.map_arr, s, len(self.added) + 1)
             if added:
                 drop = set()
@@ -1555,8 +1579,6 @@ class Campaign:
                 self.added_by_sortie[so.sid] = len(added)
                 self._rebuild_map()
         self.map_size_after = len(self.map_rows)
-        if t_arr is None:
-            self._sortie_record(so)
 
     def _sortie_record(self, so: Sortie):
         rec = {"sortie_id": so.sid, "scout": so.scout, "n": so.n, "t_start": rnd(so.rows[0][0], 1),

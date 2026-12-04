@@ -4,7 +4,8 @@ docs/campaign-spec.md sec. 1: every run navigates by camera vision. Each
 Scout, at every step (sim/rover.py STEP_M: 2 m driven, or one turn in place):
 
 1. renders its lamp-lit view at its true pose (sim/scene.py first_person),
-   when a crater rim could be in view (GATE_* below; otherwise no rim exists),
+   at every fix exposure, and on the drive when a true crater could be in
+   view (GATE_* below),
 2. finds crater rims in it (sim/vision.py Vision.rims),
 3. scans with the lidar and marks hazards (sim/lidar.py),
 4. moves its particle filter by its odometry (sim/nav.py). It corrects the
@@ -102,20 +103,25 @@ SIGHT_LINK_M = _D.sight_link_m   # sim/settings.py DriveModel.sight_link_m
 SIGHT_CELL_M = _D.sight_cell_m   # sim/settings.py DriveModel.sight_cell_m
 NEIGHBOURS = _D.sight_neighbours   # sim/settings.py DriveModel.sight_neighbours
 PROGRESS_EVERY = int(os.environ.get("LANTERN_CAM_PROGRESS", "0"))   # print a line every N Scout-steps (0: never)
-# Render gate: a step renders and runs vision only when some true crater's rim
-# could be in the camera's view. Otherwise the frame holds no rim, and a frame
-# without rims leaves the filter unchanged (nav.correct runs only on rims), so
-# skipping it changes nothing but Vision's random stream. Measured on run
-# live-nav-check2/w00003-c44d133e: 990 frames
-# outside a narrower gate (craters >= 10 m within 15 m) rendered, 0 with rims;
-# kept rims reached 19.7 m. Every crater counts here, out to 25 m.
+# Render gate, drive frames only: a drive step renders and runs vision only
+# when some true crater's rim could be in the camera's view. A fix exposure
+# (_observe) always renders, as a real camera does. The gate is a cost
+# measure, not physics: the detector does find false rims on bare ground
+# (docs/paper-findings.md, rim detection against A24: 3.6 false rim points a
+# frame, on 7 of 80 frames, committed settings), which a skipped frame never
+# shows. Those rims would feed crater sightings and the opportunistic filter.
+# Rendering every drive frame would add about 82% to a run's wall time (the
+# 10 paper runs: 84,154 of 168,088 frames gated, 0.40-0.53 s a frame).
+# Earlier measure, older detector: run live-nav-check2/w00003-c44d133e, 990
+# frames outside a narrower gate (craters >= 10 m within 15 m) rendered, 0
+# with rims; kept rims reached 19.7 m. Every crater counts here, out to 25 m.
 GATE_RANGE_M = 25.0          # assumed: kept rims reach 19.7 m (above); 5 m spare
 GATE_MARGIN_DEG = 5.0        # assumed: beyond the 30 deg half view (sim/scene.py HFOV_DEG)
 GATE_ON = os.environ.get("LANTERN_CAM_GATE", "1") != "0"   # 0: render every step (to check the gate)
 # A skipped frame still draws the frame's depth noise (Vision.noisy_depth: one
-# standard normal per pixel, the frame's only draw when it holds no rim), so a
-# gated run is step-for-step identical to an ungated one. Costs ~2.6 ms a step;
-# False saves it and leaves runs statistically the same, not identical.
+# standard normal per pixel), so the frames that are rendered see the noise an
+# ungated run's would; the runs differ only where a skipped frame would have
+# held false rims. Costs ~2.6 ms a step; False saves it.
 GATE_KEEP_STREAM = True
 # Settings.cam_fix_mode and Settings.fix_stop_model (sourced there).
 FIX_MODES = ("preplanned", "straight", "scheduled", "opportunistic")
@@ -1353,7 +1359,9 @@ class CameraSortie(Sortie):
         pose = tuple(float(v) for v in r.true)
         t0 = time.perf_counter()
         cam_ok = self.nav_ok      # a camera or lamp fault leaves the camera blind
-        look = cam_ok and rig.crater_in_view(pose)   # GATE_*: no crater in view, no rim in the frame
+        # GATE_*: drive frames with no true crater in view are not rendered; a
+        # fix exposure always is.
+        look = cam_ok and (self._fix_frame or rig.crater_in_view(pose))
         if cam_ok and (look or GATE_KEEP_STREAM):
             from sim.scene import FP_SIZE
             self.vis.rng.draw_ahead((FP_SIZE[1], FP_SIZE[0]))   # rims' depth noise, or the kept-stream draw

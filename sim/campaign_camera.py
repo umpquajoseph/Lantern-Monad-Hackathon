@@ -171,17 +171,26 @@ def _to_world(pts, x, y, h):
 
 
 def fit_circle(p):
-    """Kasa least-squares circle: (cx, cy, r, rms of radial residuals)."""
+    """Geometric least-squares circle: (cx, cy, r, rms of radial residuals).
+
+    Minimises the points' radial residuals |p - c| - r (Levenberg-Marquardt),
+    started from the algebraic (Kasa) circle. The algebraic fit alone
+    shrinks the radius on a partial arc, and a Scout sees only front arcs
+    (settings.py rim_detect_*: A24 p.10, C23 p.8)."""
+    from scipy.optimize import least_squares
     A = np.column_stack([p[:, 0], p[:, 1], np.ones(len(p))])
     b = p[:, 0] ** 2 + p[:, 1] ** 2
     (a, bb, c), *_ = np.linalg.lstsq(A, b, rcond=None)
     cx, cy = a / 2, bb / 2
     r2 = c + cx * cx + cy * cy
-    if r2 <= 0:
-        return cx, cy, 0.0, np.inf
-    r = math.sqrt(r2)
-    res = np.hypot(p[:, 0] - cx, p[:, 1] - cy) - r
-    return float(cx), float(cy), r, float(np.sqrt(np.mean(res ** 2)))
+    if not r2 > 0:
+        cx, cy = p.mean(0)
+        r2 = float(np.mean((p[:, 0] - cx) ** 2 + (p[:, 1] - cy) ** 2))
+    v = least_squares(lambda v: np.hypot(p[:, 0] - v[0], p[:, 1] - v[1]) - v[2],
+                      [cx, cy, math.sqrt(r2)], method="lm").x
+    r = abs(float(v[2]))
+    res = np.hypot(p[:, 0] - v[0], p[:, 1] - v[1]) - r
+    return float(v[0]), float(v[1]), r, float(np.sqrt(np.mean(res ** 2)))
 
 
 class CameraRig:

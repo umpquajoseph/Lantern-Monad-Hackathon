@@ -117,12 +117,11 @@ function dock() {
 // and for a while after with its result. This is the cross-check.
 function searchMarks() {
   const T0 = run.times[0], T1 = run.tEnd;
-  const findEv = new Map(cr.iceEvents.filter((e) => e.type === "find").map((e) => [e.find_id, e]));
   for (const e of cr.iceEvents) {
     if (e.type !== "search_start" || e.t > T1) continue;
     const end = cr.iceEvents.find((x) => x.type === "search_end" && x.find_id === e.find_id && x.sortie_id === e.sortie_id && x.t >= e.t);
     if ((end ? end.t : e.t) + SEARCH_LABEL_AFTER_S < T0) continue;
-    const f = findEv.get(e.find_id);
+    const f = cr.findAt(e.find_id, e.t);   // the find as the search began on it
     if (!f || !run.agencies.includes(e.scout)) continue;
     const col = SCOUT_COLOR[e.scout];
     const ring = world.ring(f.est[0], f.est[1], e.radius_m, world.lineMat(hexInt(col), 3, { dashed: true }));

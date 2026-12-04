@@ -541,7 +541,7 @@ function exitDrill() {
 // search_abandoned (docs/handoffs.md), or in a record without that event the
 // first turn back, dock arrival or loss of the same sortie after the start,
 // and `why` in words. Neither: still searching at the record's end.
-const STOP_WHY = { time: "turned back for time", energy: "turned back on energy", fault: "turned back on a fault", lost: "lost before the dock", budget: "its survey distance was spent", neutron: "its neutron spectrometer failed" };
+const STOP_WHY = { time: "turned back for time", energy: "turned back on energy", fault: "turned back on a fault", lost: "lost before the dock", budget: "its survey distance was spent", neutron: "its neutron spectrometer failed", turn_back: "turned back" };
 const PARTIAL_WHY = { no_readings: "no readings so far", no_match: "no reading matched so far", bound_too_large: "the combined position bound was too large to judge" };
 // event `lost` reason (docs/handoffs.md): a flat battery, the route ended far
 // from the dock, or the battery ran flat while the Scout was held in place

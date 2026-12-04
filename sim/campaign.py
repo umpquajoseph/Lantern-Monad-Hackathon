@@ -978,11 +978,14 @@ class Sortie:
             return "unreached"
         return None
 
-    def drill_abandoned(self, f, tgt, reason):
+    def drill_abandoned(self, f, tgt, reason, started=False):
         """An assigned drill not made: the find stays confirmed, open for a
         later sortie's drill. reason: as _not_at_work, 'budget' (survey_m
-        spent before it), or 'no_drill_left' (drill_sites_max used)."""
-        self.event("drill_abandoned", find_id=f["find_id"], reason=reason, target=[rnd(v, 2) for v in tgt],
+        spent before it), or 'no_drill_left' (drill_sites_max used).
+        started: the Scout had reached the site (given up during or after
+        its pre-drill fix)."""
+        self.event("drill_abandoned", find_id=f["find_id"], reason=reason, started=started,
+                   target=[rnd(v, 2) for v in tgt],
                    dist_m=rnd(math.hypot(tgt[0] - self.ex, tgt[1] - self.ey), 2), bound95=rnd(self.bound_stored, 2))
 
     def search(self, f) -> bool:
@@ -1031,21 +1034,30 @@ class Sortie:
         if not self.neutron_ok:
             self.search_dropped(f, "neutron")
             return False
+        # The radius from the searcher's bound at the find; the search, its
+        # event and its readings begin at the grid's first point.
         radius = X.search_area(f, self.bound_stored, s)
         pts = X.search_points(f, radius, s)
-        comb = math.hypot(f["bound95"], self.bound_stored)
-        self.event("search_start", find_id=f["find_id"], radius_m=rnd(radius, 2),
-                   find_bound95=f["bound95"], searcher_bound95=rnd(self.bound_stored, 2), combined_bound95=rnd(comb, 2))
-        readings, true_xy = [], []
-        n_pts = 0           # grid points reached and read; readings also holds those on the move
         self.grid_leg = [(float(px), float(py)) for px, py in pts]
         try:
-            return self._search_grid(f, pts, radius, comb, readings, true_xy, n_pts)
+            if not self.drive_to(float(pts[0][0]), float(pts[0][1]), ACT["search"]):
+                self.search_dropped(f, self._stop_reason())
+                return False
+            if not self.neutron_ok:
+                self.search_dropped(f, "neutron")
+                return False
+            comb = math.hypot(f["bound95"], self.bound_stored)
+            self.event("search_start", find_id=f["find_id"], radius_m=rnd(radius, 2),
+                       find_bound95=f["bound95"], searcher_bound95=rnd(self.bound_stored, 2),
+                       combined_bound95=rnd(comb, 2))
+            return self._search_grid(f, pts, radius, comb, [], [], 0)
         finally:
             self.grid_leg = None
 
     def _search_grid(self, f, pts, radius, comb, readings, true_xy, n_pts) -> bool:
-        """Drive a search's grid, read at each point, and judge it (search)."""
+        """Drive a search's grid from its first point, read at each point,
+        and judge it (search). n_pts: grid points reached and read;
+        readings also holds those on the move."""
         s = self.s
         for px, py in pts:
             stop = None
@@ -1089,6 +1101,8 @@ class Sortie:
         self.event("search_end", find_id=f["find_id"], radius_m=rnd(radius, 2), result=det["result"],
                    reason=det.get("reason"), combined_bound95=rnd(comb, 2),
                    match_combined_bound95=det.get("combined_bound95"), bound_over_limit=bool(over),
+                   confirm_est=([rnd(v, 2) for v in det["est"]] if det["result"] == "confirmed"
+                                and det.get("est") is not None else None),
                    truth_has_deposit=bool(sc["truth_has_deposit"]), find_deposits=sc["find_deposits"],
                    match_deposits=sc["match_deposits"],
                    false_confirmed=bool(sc["false_confirmed"]), missed=bool(sc["missed"]))
@@ -1106,11 +1120,13 @@ class Sortie:
             self.drill_abandoned(f, tgt, self._stop_reason())
             return False
         why = self._not_at_work(tgt)
-        if why is None:
-            self.work_check("drill")
-            why = self._not_at_work(tgt)
         if why:
             self.drill_abandoned(f, tgt, why)
+            return False
+        self.work_check("drill")
+        why = self._not_at_work(tgt)
+        if why:
+            self.drill_abandoned(f, tgt, why, started=True)
             return False
         s = self.s
         self.stop(s.drill_h * 3600, "drill", self.em["p_drill_w"], ACT["drill"])
@@ -1201,6 +1217,11 @@ class Sortie:
                 break
             k = min(range(len(items)), key=lambda i: math.hypot(items[i][2][0] - self.ex, items[i][2][1] - self.ey))
             kind, f, xy = items.pop(k)
+            if kind == "search" and not self.neutron_ok:
+                # A Scout that cannot read does not drive to a search. A
+                # drill needs the drill, not the spectrometer.
+                self.search_dropped(f, "neutron")
+                continue
             if not self.transit_to(c.route((self.ex, self.ey), xy)):
                 items.append((kind, f, xy))
                 why = self._stop_reason()
@@ -1655,6 +1676,23 @@ class Campaign:
             if det.get("est") is not None:
                 f["confirm_est"] = [rnd(v, 2) for v in det["est"]]
         for f in so.new_finds:
+            # find_sep_m at the dock too: a find within it of one the dock
+            # already holds (any status but unconfirmed, as _nearest_find) is
+            # a reading of that find, logged in passing by a Scout out at the
+            # same time, not a second find (draft 4.4: the check is the other
+            # Scout's deliberate search on a later sortie). It is absorbed and
+            # changes nothing: the held find keeps its own reading, so its
+            # searcher's check stays independent of the finder's.
+            held = [g for g in self.finds if g.get("status") != "unconfirmed"
+                    and math.hypot(g["est"][0] - f["est"][0], g["est"][1] - f["est"][1]) <= s.find_sep_m]
+            if held:
+                g = min(held, key=lambda g: math.hypot(g["est"][0] - f["est"][0], g["est"][1] - f["est"][1]))
+                g.setdefault("absorbed", []).append(f["find_id"])
+                self.events.append({"t": rnd(t_arr, 1), "sortie_id": so.sid, "scout": so.scout, "type": "find_absorbed",
+                                    "x": rnd(self.world.dock[0], 2), "y": rnd(self.world.dock[1], 2),
+                                    "find_id": f["find_id"], "into": g["find_id"],
+                                    "dist_m": rnd(math.hypot(g["est"][0] - f["est"][0], g["est"][1] - f["est"][1]), 2)})
+                continue
             f["history"] = [[so.sid, "find"]]
             f["_busy"] = None
             self.finds.append(f)

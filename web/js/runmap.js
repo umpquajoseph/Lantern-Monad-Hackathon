@@ -234,7 +234,7 @@ function draw() {
 
   // Hidden truth, behind the reveal: craters missing from the map, the real ice, true paths.
   if (state.truth) {
-    // An added crater counts as found only if it is in the right place (crossing: `misplaced`).
+    // An added crater counts as found only if it stands for a missing crater (crossing.score_added).
     const addedTrue = new Set(added.filter((c) => !c.misplaced && c.true_crater != null).map((c) => c.true_crater));
     ctx.setLineDash([3, 3]);
     ctx.strokeStyle = "rgba(216,243,255,.55)";
@@ -247,7 +247,8 @@ function draw() {
       ctx.arc(sx(x), sy(y), r * view.s, 0, 2 * Math.PI);
     });
     ctx.stroke();
-    // Added in the wrong place: an orange cross over the Scouts' ring, a line to the real crater.
+    // Misplaced additions: an orange cross over the Scouts' ring, and in older records
+    // (true_crater set) a line to the missing crater it was placed too far from.
     ctx.strokeStyle = css("--truth-miss");
     ctx.lineWidth = 1.5;
     for (const c of added) {
@@ -410,6 +411,9 @@ function tooltip(f) {
 // ------------------------------------------------------------------- side
 function drawSide() {
   const run = state.run, rec = run.rec, k = state.k;
+  // Records with stands_for (crossing.score_added): misplaced is "no true crater of its size
+  // within map_match_tol_m"; older records: placed too far from the missing crater it found.
+  const scored = (rec.crater_map.added || []).some((c) => c.stands_for != null);
   $("truth-btn").classList.toggle("on", state.truth);
   $("truth-btn").setAttribute("aria-pressed", String(state.truth));
   $("truth-btn").textContent = state.truth ? "Hide hidden truth" : "Reveal hidden truth";
@@ -426,7 +430,7 @@ function drawSide() {
     ${state.truth ? `<h3 style="color:var(--truth)">Hidden truth: the Scouts never see this</h3><ul>
     <li class="truthrow"><i class="sw ring dash" style="--c:var(--truth)"></i>Real ice deposit</li>
     <li class="truthrow"><i class="sw ring dash" style="--c:var(--truth-miss)"></i>Crater missing from their map</li>
-    <li class="truthrow"><span style="color:var(--truth-miss);width:14px;text-align:center;font-weight:600">✕</span>Added in the wrong place, line to the real crater</li>
+    <li class="truthrow"><span style="color:var(--truth-miss);width:14px;text-align:center;font-weight:600">✕</span>${scored ? "Added, but no real crater of that size there" : "Added in the wrong place, line to the real crater"}</li>
     <li class="truthrow"><i class="sw line" style="--c:#fff"></i>Where this sortie really drove</li>
     <li class="truthrow"><i class="sw sq" style="--c:var(--truth)"></i>Where a find's reading really was</li></ul>` : ""}`;
 
@@ -473,7 +477,7 @@ function drawSide() {
     <div class="card"><h3>Crater map</h3><dl class="kv">
       <dt>from orbit</dt><dd>${rec.crater_map.start.length}</dd>
       <dt>added</dt><dd>${added}</dd>
-      ${state.truth ? `<dt style="color:var(--truth)">added in the wrong place (truth)</dt><dd style="color:var(--truth)">${misplaced}</dd>
+      ${state.truth ? `<dt style="color:var(--truth)">${scored ? "added, no real crater of that size there" : "added in the wrong place"} (truth)</dt><dd style="color:var(--truth)">${misplaced}</dd>
       ${duplicate ? `<dt style="color:var(--truth)">added again: already on the map (truth)</dt><dd style="color:var(--truth)">${duplicate}</dd>` : ""}
       <dt style="color:var(--truth)">still missing (truth)</dt><dd style="color:var(--truth)">${rec.truth.craters_missing.length - foundMissing}</dd>` : ""}
     </dl></div></div>`;

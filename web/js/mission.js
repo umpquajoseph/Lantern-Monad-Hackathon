@@ -1135,7 +1135,8 @@ class MissionMap extends MapView {
         });
         c.stroke();
         c.setLineDash([]);
-        // Added in the wrong place: a cross over it and a line to the real crater.
+        // Misplaced additions: a cross over it, and in older records (true_crater set)
+        // a line to the missing crater it was placed too far from.
         c.strokeStyle = "#ff9b5e";
         c.lineWidth = 1.5;
         for (const a of known) {

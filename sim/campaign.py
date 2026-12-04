@@ -1620,11 +1620,11 @@ class Campaign:
     def _loss_known_t(self, so: Sortie) -> float:
         """When the dock learns what a lost sortie did: the time of its lost
         event if its data is relayed (Settings.lost_data_relayed), else when
-        it is overdue (launch + sortie_h), never before the loss."""
-        t_lost = next((float(e["t"]) for e in so.events if e["type"] == "lost"), so.t)
+        it is overdue, launch + sortie_h: with no relay the dock cannot know
+        when the loss came, and its results never reach it."""
         if self.s.lost_data_relayed:
-            return t_lost
-        return max(t_lost, so.t_launch + self.s.sortie_h * 3600.0)
+            return next((float(e["t"]) for e in so.events if e["type"] == "lost"), so.t)
+        return so.t_launch + self.s.sortie_h * 3600.0
 
     def _apply(self, so: Sortie, t_arr, data=True):
         """What the dock does when a sortie's results reach it at t_arr (its

@@ -867,9 +867,10 @@ class Sortie:
                             bound95=rnd(sg["bound95"], 2), anchor=sg["anchor"])
             self.sightings.append(ev)
 
-    def work_check(self, why, force=False):
+    def work_check(self, why, force=False, work_m=0.0):
         """'before_work' fixes before a find is logged, a search and a drill;
-        `force` asks for one under any policy."""
+        `force` asks for one under any policy. work_m: the driving the work
+        ahead holds (a search's grid), for engines that weigh it."""
         if (force or self.s.check_policy == "before_work") and self.nav_ok and self._map_predicts() \
                 and self.d_chk >= self.s.check_min_spacing_m:
             self.check(why)
@@ -957,7 +958,9 @@ class Sortie:
             self.event("search_abandoned", find_id=f["find_id"], reason="unreached", dist_m=rnd(gap, 2),
                        radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None)
             return False
-        self.work_check("search")
+        pts0 = X.search_points(f, reach, s)      # the grid as planned from here (the drive it holds)
+        grid_m = sum(math.dist(p, q) for p, q in zip([(self.ex, self.ey)] + [tuple(v) for v in pts0], pts0))
+        self.work_check("search", work_m=grid_m)
         if self.anchor == "dock":
             # crossing brief: a search is fix-anchored, never on the dock's error alone.
             self.work_check("search", force=True)

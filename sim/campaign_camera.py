@@ -560,6 +560,7 @@ class CameraSortie(Sortie):
         self._last_fixed = False      # whether the last fix updated the filter (_close_fix)
         self.checks_unreached = 0     # fixes that reached no observation point (_close_fix)
         self._phase = None            # 'preplanned': the transit's or lane's waypoints (_leg_ahead)
+        self._work_try = None         # (why, odometer m) of the last work_check that sought a landmark
         self._return_leg = None       # 'preplanned': the return's waypoints, from the first return drive
         self._sync()
         self._sense_and_log(moved=False)    # the first frame, at the dock
@@ -636,8 +637,42 @@ class CameraSortie(Sortie):
     def _map_predicts(self):
         return not self.opportunistic       # check() looks for its own landmark
 
-    def work_check(self, why, force=False):
-        pass
+    def work_check(self, why, force=False, work_m=0.0):
+        """A fix before a search or a drill when the stored bound would pass
+        drill_limit_m by the work's end (now, plus drift_frac over work_m, the
+        search grid's driving): draft 4.2 keeps the 95th-percentile error
+        under the drill-site limit along the whole sortie, and a search's
+        matching reading is where the drill goes. `force` (a search on the
+        dock's error alone, Sortie.search) asks for one whatever the bound.
+        A find is logged with the bound it has (draft 4.4 stores the bound
+        with the reading); no fix first.
+
+        The fix: a half survey of the mapped landmark that adds the least
+        driving from here round it and back (_pick_landmark back_to); before
+        a drill the Scout then drives back to the drill site, before a search
+        it goes on to the grid. Fix modes with a landmark survey only
+        ('preplanned', 'scheduled'), and none while a fix is under way. One
+        try per work site: Sortie.search asks again when the Scout is still on
+        the dock's error, which a try that found no landmark leaves it on."""
+        s = self.s
+        if why not in ("search", "drill") or self.opportunistic or self._fix is not None or not self.nav_ok:
+            return
+        if not force and self.bound_stored + s.drift_frac * work_m <= s.drill_limit_m:
+            return
+        key = (why, round(self.rover.distance, 3))
+        if self._work_try == key:
+            return
+        self._work_try = key
+        site = (self.ex, self.ey)
+        lm = self._pick_landmark(back_to=site)
+        if lm is None:
+            self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
+                       reason="no_landmark", reach_m=s.fix_reach_m, d_since_fix_m=rnd(self.d_fix, 1),
+                       true_err_m=rnd(math.hypot(self.errx, self.erry), 3), before=why)
+            return
+        self._survey(*lm, why=why, in_step=False)
+        if why == "drill" and not self.lost and self.nav_ok:
+            self.transit_to([site])
 
     def _fix_stops_s(self, n):
         """Seconds stopped at each of a fix's n planned observation points, and
@@ -690,24 +725,40 @@ class CameraSortie(Sortie):
             return None
         return keep
 
-    def _pick_landmark(self):
+    def _pick_landmark(self, back_to=None):
         """The mapped crater, fix_crater_d_m across and ahead of the Scout toward
         its current goal, whose near rim lies within fix_reach_m of the
         estimate, whose half survey ends where the planned route on to the goal
         runs about straight, and which adds the least driving on the way to
         that goal.
+        back_to: a fix taken where the Scout stands, to come back after (a
+        work site, work_check): any such crater, the one whose survey adds
+        the least driving from here round it and back on the Scout's own
+        route (Rover.route).
         (row, cx, cy, d, points) or None."""
         s, c = self.s, self.c
         if c.map_tree is None or not len(c.map_arr):
             return None
         lo, hi = s.fix_crater_d_m
         ex, ey = self.ex, self.ey
-        gx, gy = self.goal_xy
+        gx, gy = self.goal_xy if back_to is None else back_to
         direct = None                    # planned route from here to the goal, m (computed once needed)
         best, best_cost = None, None
         for i in c.map_tree.query_ball_point((ex, ey), s.fix_reach_m + hi / 2):
             cx, cy, d = (float(v) for v in c.map_arr[i, :3])
             if not lo <= d <= hi or math.hypot(cx - ex, cy - ey) - d / 2 > s.fix_reach_m:
+                continue
+            if back_to is not None:
+                pts = self._open_points(self._survey_points(cx, cy, d))
+                if pts is None:
+                    continue
+                back = self._route_m(pts[-1], back_to)
+                if not math.isfinite(back):
+                    continue
+                arc = sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
+                cost = math.dist((ex, ey), pts[0]) + arc + back
+                if best_cost is None or cost < best_cost:
+                    best, best_cost = (int(i), cx, cy, d, pts), cost
                 continue
             # Only a crater ahead, toward the goal: A24 sec. III-E2's landmarks
             # are craters the "planned trajectory" drives toward, and a half

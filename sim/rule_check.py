@@ -12,11 +12,16 @@ Each rule is judged as the Scout must judge it: the map read where it believed
 it was when it chose the step (est - true at the row before the move), the
 lidar map as it stood before the step (steps.npz map_* replayed from empty),
 the arc actually driven, sampled as Rover._feasible_many samples it. The record
-keeps positions in float32, so a sample within that rounding of a cell edge is
-given the benefit of the doubt. Not tested, because the record lacks what they
-need: lidar slope cells some heading may cross (no gradient recorded), the
-time and energy forecasts' inputs, retrace steps (not marked per step) and the
-neutron reading spacing (readings under the threshold are not recorded).
+keeps positions in float32, so where that rounding could put a point on either
+side of a cell edge, or the held offset on either side of a half cell, the
+step gets the reading that excuses it most (_leaves). A retrace step
+(Rover._retrace_step) backs along the track ignoring the map, so the map rules
+count it a stated exception; records before steps.npz `retrace` do not mark
+them, and there a backed step in a sortie with retraces that breaks a map rule
+is unsettled. Not tested, because the record lacks what they need: lidar slope
+cells some heading may cross (no gradient recorded), the time and energy
+forecasts' inputs and the neutron reading spacing (readings under the
+threshold are not recorded).
 
 Record conventions used here (docs/handoffs.md): steps.npz `<sid>.step` columns
 t, true_x, true_y, true_heading, est_x, est_y, est_heading, bound95, energy,
@@ -143,10 +148,18 @@ def sortie_rules(T, s, so, es, st, case):
         T.add("after turn-back, only the return", "broken" if bad else "obeyed", case, bad)
     for e in es:
         if e["type"] == "check" and e.get("d_since_fix_m") is not None:
+            # Judged where the survey leaves the route (d_since_fix_m, at the
+            # fix's start). Stated exceptions: the plan chose a late landmark
+            # (late), or the plan left in time (depart_at_m <= due_at_m along
+            # its route) and the drive there ran longer than the route.
             over = e["d_since_fix_m"] - e["due_m"]
+            ran_over = (not e.get("late") and e.get("depart_at_m") is not None and e.get("due_at_m") is not None
+                        and e["depart_at_m"] <= e["due_at_m"] + 0.15)
             T.add("a fix by the spacing (late: stated exception)",
-                  "obeyed" if over <= 0.15 else ("exception" if e.get("late") else "broken"),
+                  "obeyed" if over <= 0.15 else ("exception" if e.get("late") or ran_over else "broken"),
                   f"{case} check t {e['t']:.0f}", over)
+            if over > 0.15 and ran_over:
+                T.note("a fix by the spacing: planned in time, the drive to the survey ran longer", "exception", 1)
             if s.fix_stop_model == "exposure":
                 T.add("fix_exposure_stop_s at each photo point",
                       "obeyed" if abs(e["stop_s"] - e["stops"] * s.fix_exposure_stop_s) < 0.5 else "broken",
@@ -157,6 +170,42 @@ def sortie_rules(T, s, so, es, st, case):
         T.add("drill only a confirmed find", "obeyed" if e["find_id"] in conf else "broken", case, 1)
     T.add("at most drill_sites_max drills", "obeyed" if len(drills) <= s.drill_sites_max else "broken",
           case, len(drills))
+
+
+RETRACE_UNSETTLED = "map rules: unsettled (a backed step in a sortie with retraces, retrace steps not marked)"
+
+
+def _backed(st, k):
+    """Whether the move from row k-1 to row k was driven backwards: the chord
+    points behind the body (the chord heading less half the turn)."""
+    dh = float(_wrap(st[k, 3] - st[k - 1, 3]))
+    return abs(_wrap(math.atan2(st[k, 2] - st[k - 1, 2], st[k, 1] - st[k - 1, 1]) - dh / 2 - st[k - 1, 3])) > math.pi / 2
+
+
+def _retrace_rows(z, sid, so, st):
+    """Per row: 1 when the move to it was a retrace step (steps.npz retrace), 0
+    when not, -1 unknown (a record without the mark: a backed move in a sortie
+    with retraces)."""
+    if f"{sid}.retrace" in z.files:
+        return z[f"{sid}.retrace"].astype(np.int8)
+    out = np.zeros(len(st), np.int8)
+    if so.get("retraces", 0):
+        for k in range(1, len(st)):
+            if math.hypot(st[k, 1] - st[k - 1, 1], st[k, 2] - st[k - 1, 2]) >= 1e-3 and _backed(st, k):
+                out[k] = -1
+    return out
+
+
+def _add_map(T, rule, verdict, rt, where, val):
+    """A map rule's verdict on one step. A retrace step ignores the map
+    (Rover._retrace_step): broken there is a stated exception; unmarked, it
+    is unsettled (RETRACE_UNSETTLED)."""
+    if verdict == "broken" and rt == 1:
+        verdict = "exception"
+    elif verdict == "broken" and rt == -1:
+        T.add(RETRACE_UNSETTLED, "broken", f"{where} ({rule})", val)
+        return
+    T.add(rule, verdict, where, val)
 
 
 def _step_arc(st, k, c, turn_deg=None):
@@ -181,79 +230,100 @@ def _step_arc(st, k, c, turn_deg=None):
     # Direction of travel at the start: the body heading, plus pi when backed
     # (the chord points behind the body). Taken from the heading, not the float32
     # chord, so the first sample is judged at the heading it stands at, as in the code.
-    back = abs(_wrap(math.atan2(yb - ya, xb - xa) - dh / 2 - ha)) > math.pi / 2
-    phi0 = ha + (math.pi if back else 0.0)
+    phi0 = ha + (math.pi if _backed(st, k) else 0.0)
     px, py, phi = arc_points(xa, ya, phi0, d, dh, f)
     return px, py, phi, (st[k - 1, 4] - xa, st[k - 1, 5] - ya), ha
 
 
-def _leaves(mask):
+def _leaves(mask, may=None):
     """_feasible_many's rule for a step that starts on closed ground: it may cross
     closed samples only in one run from where it stands and must end clear.
-    'obeyed' (never on closed ground), 'exception' (stepped off), 'broken'."""
+    mask: the samples closed on every reading the record allows; may: those
+    closed on some reading (default mask). The reading that excuses the step
+    most: it stands on closed ground if it may (as slope_rule reads where it
+    stands at its most severe), the run off it goes on over samples that may be
+    closed, and only a sample closed on every reading breaks the rule.
+    'obeyed' (never surely on closed ground), 'exception' (stepped off), 'broken'."""
+    may = mask if may is None else may
     if not mask.any():
         return "obeyed"
-    if mask[0]:
-        lead = np.logical_and.accumulate(mask)
+    if may[0]:
+        lead = np.logical_and.accumulate(may)
         return "broken" if ((mask & ~lead).any() or mask[-1]) else "exception"
     return "broken"
 
 
-def keepout_rule(T, keep2m, keep, x0, y0, rows, st, c, eps, case):
+def keepout_rule(T, keep2m, keep, x0, y0, rows, st, c, eps, rt, case):
     """Mapped-crater keep-out (SlopeMap.block_craters on the start map,
     crater_keepout_m): no sample of the arc driven lies in a closed 2 m cell,
     the map read where the Scout believed it was when it chose the step
     (base_ok_at: true cell [i, j] takes map cell [i + di, j + dj], (di, dj) the
-    held offset rounded to whole cells). The Scout cannot know the estimate
-    after the step, so that one is not used. Exceptions (_feasible_many):
-    stepping off a keep-out it stands in, in one run, ending clear; the goal's
-    own cell is open. Also: the believed position never inside a mapped rim."""
+    held offset rounded to whole cells, SlopeMap.map_shift). The Scout cannot
+    know the estimate after the step, so that one is not used. Exceptions
+    (_feasible_many): stepping off a keep-out it stands in, in one run, ending
+    clear; the goal's own cell is open; a retrace step (_add_map). Also: the
+    believed position never inside a mapped rim."""
     b = PLAN_CELL_M
+    box = [(sx * eps, sy * eps) for sx in (-1, 1) for sy in (-1, 1)]
+    rank = {"obeyed": 0, "exception": 1, "broken": 2}
     for k in range(1, len(st)):
         a = _step_arc(st, k, c)
         if a is None:
             continue
         px, py, _, (ox, oy), _ = a
         where = f"{case} step {k - 1} act {int(st[k, 9])}"
-        di, dj = int(round(oy / b)), int(round(ox / b))
         ti, tj = np.floor((py - y0) / b).astype(int), np.floor((px - x0) / b).astype(int)
-        # A sample within the record's float32 rounding (eps) of a cell edge
-        # counts as closed only if the cells on both sides are.
-        kept = np.ones(len(px), bool)
-        for ey_ in (-eps, eps):
-            for ex_ in (-eps, eps):
+        # The goal's own cell, true frame; within the record's rounding, any
+        # cell the goal may lie in.
+        gx, gy = st[k, 10] - ox, st[k, 11] - oy
+        goal = np.zeros(len(px), bool)
+        for ex_, ey_ in box:
+            goal |= (ti == math.floor((gy + ey_ - y0) / b)) & (tj == math.floor((gx + ex_ - x0) / b))
+        # The held offset within the record's rounding of a half cell rounds
+        # either way (map_shift): each shift it may have taken is read.
+        shifts = {(int(round((oy + ey_) / b)), int(round((ox + ex_) / b))) for ex_, ey_ in box + [(0.0, 0.0)]}
+        verdict = None
+        for di, dj in sorted(shifts):
+            # A sample within the record's float32 rounding (eps) of a cell
+            # edge: closed on every reading (kept) or on some (kept_any).
+            kept = np.ones(len(px), bool)
+            kept_any = np.zeros(len(px), bool)
+            for ex_, ey_ in box:
                 ki = np.floor((py + ey_ - y0) / b).astype(int) + di
                 kj = np.floor((px + ex_ - x0) / b).astype(int) + dj
                 ins = (ki >= 0) & (ki < keep2m.shape[0]) & (kj >= 0) & (kj < keep2m.shape[1])
                 cell = np.zeros(len(px), bool)
                 cell[ins] = keep2m[ki[ins], kj[ins]]
                 kept &= cell
-        gi, gj = int(math.floor((st[k, 11] - oy - y0) / b)), int(math.floor((st[k, 10] - ox - x0) / b))
-        goal = (ti == gi) & (tj == gj)
-        verdict = _leaves(kept & ~goal)
-        if verdict == "obeyed" and (kept & goal).any():
-            verdict = "exception"
+                kept_any |= cell
+            v = _leaves(kept & ~goal, kept_any & ~goal)
+            if v == "obeyed" and (kept & goal).any():
+                v = "exception"
+            if verdict is None or rank[v] < rank[verdict]:
+                verdict = v
         depth = 0.0
         if verdict == "broken" and len(rows):
             bx, by = px + ox, py + oy
             depth = float(max(r[2] / 2 + keep - np.hypot(bx - r[0], by - r[1]).min() for r in rows))
-        T.add("no step crosses a mapped crater's keep-out (offset held when chosen)", verdict, where, depth)
+        _add_map(T, "no step crosses a mapped crater's keep-out (offset held when chosen)", verdict, rt[k], where, depth)
         ex, ey = st[k, 4], st[k, 5]
         rim = bool(len(rows)) and bool((np.hypot(rows[:, 0] - ex, rows[:, 1] - ey) < rows[:, 2] / 2).any())
         T.add("never inside a mapped crater's rim (believed)", "broken" if rim else "obeyed", where, 1)
 
 
-def lidar_rule(T, z, sid, st, x0, y0, c, eps, case):
+def lidar_rule(T, z, sid, st, x0, y0, c, eps, rt, case):
     """Lidar no-go cells on the arc driven, the map as it stood before the step
     (steps.npz map_* replayed), marked on the SlopeMap grid as Rover.add_hazards
     marks them: crater and rock within ceil(ROVER_HALF_WIDTH_M / cell) cells;
     slope cells no heading may cross (map_v 3) their own cell only. Slope cells
     some heading may cross (map_v 4) are judged by heading on a gradient the
     record does not keep: a step that crosses one is not judged on it, and one
-    that starts on one and breaks the other marks is unsettled (standing on it
-    over the limits would excuse the step). Records before map_v 4 call every
-    slope cell 3: there every slope cell is treated as 4. Standing on a mark, a
-    step may leave it in one run and must end clear."""
+    that breaks the other marks but would not if those it may stand on or step
+    off over were over the limits at its heading is unsettled
+    (_feasible_many's on_haz and run off it count them then). Records before
+    map_v 4 call every slope cell 3: there every slope cell is treated as 4.
+    Standing on a mark, a step may leave it in one run and must end clear. A
+    retrace step: _add_map."""
     rr = int(math.ceil(ROVER_HALF_WIDTH_M / c))
     mo, mij, mv = z[f"{sid}.map_o"], z[f"{sid}.map_ij"], z[f"{sid}.map_v"]
     nogo3 = 3 if bool((mv == 4).any()) else -1
@@ -279,19 +349,23 @@ def lidar_rule(T, z, sid, st, x0, y0, c, eps, case):
                     r = np.where(np.isin(C[:, 2], (1, 2)), rr, 0)
                     go = np.isin(C[:, 2], (1, 2, nogo3))
                     # A sample within the record's float32 rounding (eps) of a
-                    # cell edge hits a mark only if it does on both sides.
+                    # cell edge hits a mark on every reading (hit) or on some (hit_any).
                     hit = np.ones((len(px), len(C)), bool)
+                    hit_any = np.zeros((len(px), len(C)), bool)
                     for ex_, ey_ in [(sx_ * eps, sy_ * eps) for sx_ in (-1, 1) for sy_ in (-1, 1)]:
                         sx = np.rint((px + ex_ - x0) / c).astype(int)[:, None]
                         sy = np.rint((py + ey_ - y0) / c).astype(int)[:, None]
-                        hit &= (np.abs(sx - hx[None]) <= r[None]) & (np.abs(sy - hy[None]) <= r[None])
-                    haz = (hit & go[None]).any(axis=1)
+                        h_ = (np.abs(sx - hx[None]) <= r[None]) & (np.abs(sy - hy[None]) <= r[None])
+                        hit &= h_
+                        hit_any |= h_
+                    haz, haz_any = (hit & go[None]).any(axis=1), (hit_any & go[None]).any(axis=1)
                     soft = (hit & ~go[None]).any(axis=1)      # slope cells judged by heading, gradient not recorded
-                    verdict = _leaves(haz)
-                    if verdict == "broken" and soft[0] and not haz[0]:
-                        T.add("lidar no-go cells: unsettled (starts on a slope cell judged by heading)", "broken", where, 1)
+                    soft_any = (hit_any & ~go[None]).any(axis=1)
+                    verdict = _leaves(haz, haz_any)
+                    if verdict == "broken" and rt[k] == 0 and _leaves(haz, haz_any | soft_any) != "broken":
+                        T.add("lidar no-go cells: unsettled (a slope cell judged by heading could excuse it)", "broken", where, 1)
                     else:
-                        T.add("lidar no-go cells, the arc driven", verdict, where, int(haz.sum()))
+                        _add_map(T, "lidar no-go cells, the arc driven", verdict, rt[k], where, int(haz.sum()))
                     if soft.any():
                         T.note("lidar slope cells some heading may cross: crossed, heading not judged", "exception", 1)
         for (i, j), v in zip(mij[mo[k]:mo[k + 1]], mv[mo[k]:mo[k + 1]]):
@@ -303,14 +377,14 @@ def lidar_rule(T, z, sid, st, x0, y0, c, eps, case):
                 blk.pop((i, j), None)
 
 
-def slope_rule(T, sm, st, eps, case):
+def slope_rule(T, sm, st, eps, rt, case):
     """Pitch and roll by heading on the orbital map (_feasible_many), every
     step, straight or curved, sampled on the arc driven at the direction of
     travel there, the map read where the Scout believed it was when it chose
     the step: every half cell, and on a turning step every
     SLOPE_TURN_SAMPLE_DEG of heading, so the rule sees the ground between the
     code's own samples. Standing over the limits it may move onto ground no
-    steeper, ending less steep (stated exception)."""
+    steeper, ending less steep (stated exception). A retrace step: _add_map."""
     c = sm.cell
     for k in range(1, len(st)):
         a = _step_arc(st, k, c, turn_deg=SLOPE_TURN_SAMPLE_DEG)
@@ -328,29 +402,52 @@ def slope_rule(T, sm, st, eps, case):
         rule = "orbital pitch and roll, curved steps (arc)" if curved else "orbital pitch and roll, straight steps"
         if here > 1.0:
             ok = bool(np.all(sv <= here) and sv[-1] < here)
-            T.add(rule, "exception" if ok else "broken", f"{case} step {k - 1}", float(sv.max()))
+            _add_map(T, rule, "exception" if ok else "broken", rt[k], f"{case} step {k - 1}", float(sv.max()))
         else:
-            T.add(rule, "obeyed" if np.all(sv <= 1.0) else "broken", f"{case} step {k - 1}", float(sv.max()))
+            _add_map(T, rule, "obeyed" if np.all(sv <= 1.0) else "broken", rt[k], f"{case} step {k - 1}", float(sv.max()))
 
 
-def guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, case):
-    """Back-and-forth cells (Rover._note_move, _feasible_many back_in; sorties
-    with no retrace, whose steps the record does not mark), a waypoint given up
-    not driven to again (drive_to _gave_up), photo points facing the landmark
-    (_observe) and taken at their observation points (_survey), the filter updating only during fixes, search rules."""
+def guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, z, sid, rt, eps, case):
+    """Back-and-forth cells (Rover._note_move, _feasible_many back_in), a
+    waypoint given up not driven to again (drive_to _gave_up), photo points
+    facing the landmark (_observe) and taken at their observation points
+    (_survey), the filter updating only during fixes, search rules.
+
+    Back-and-forth: no step ends in a cell the guard closed, other than the one
+    it starts in, every reading of the end within the record's rounding. The
+    cells are steps.npz pingpong, closed from their row on. Records without
+    it: replayed from the moves as _note_move fires, in sorties with no
+    retrace (retrace steps not marked); a firing whose turnaround lies in the
+    cell the Scout stands in closes the local plan's next cell, which the
+    record does not keep, so that firing is not judged."""
     b = PLAN_CELL_M
-    if so.get("retraces", 0) == 0:
-        moves, closed = [], set()
+    box = [(sx * eps, sy * eps) for sx in (-1, 1) for sy in (-1, 1)]
+
+    def cells(p):
+        return {(int((p[1] + ey_ - y0) // b), int((p[0] + ex_ - x0) // b)) for ex_, ey_ in box}
+
+    rec = z[f"{sid}.pingpong"] if f"{sid}.pingpong" in z.files else None
+    if rec is not None or so.get("retraces", 0) == 0:
+        moves, closed, j = [], set(), 0
         for k in range(1, len(st)):
+            while rec is not None and j < len(rec) and rec[j, 0] <= k - 1:
+                closed.add((int(rec[j, 1]), int(rec[j, 2])))
+                j += 1
             if math.hypot(st[k, 1] - st[k - 1, 1], st[k, 2] - st[k - 1, 2]) < 1e-3:
                 continue
-            si = (int((st[k - 1, 2] - y0) // b), int((st[k - 1, 1] - x0) // b))
-            ei = (int((st[k, 2] - y0) // b), int((st[k, 1] - x0) // b))
-            T.add("no step ends in a back-and-forth cell", "broken" if ei in closed and ei != si else "obeyed",
-                  f"{case} step {k - 1}", 1)
+            si, ei = cells(st[k - 1, 1:3]), cells(st[k, 1:3])
+            bad = all(e in closed and e not in si for e in ei)
+            T.add("no step ends in a back-and-forth cell",
+                  ("exception" if rt[k] == 1 else "broken") if bad else "obeyed", f"{case} step {k - 1}", 1)
+            if rec is not None:
+                continue
             moves = (moves + [st[k, 1:3].copy()])[-3:]
             if len(moves) == 3 and np.hypot(*(moves[2] - moves[0])) < 0.5:
-                closed.add((int((moves[1][1] - y0) // b), int((moves[1][0] - x0) // b)))
+                mid = cells(moves[1])
+                if len(mid) == 1 and not (mid & cells(moves[2])):
+                    closed |= mid
+                else:
+                    T.note("back-and-forth firings whose cell the record does not keep: not judged", "exception", 1)
                 moves = []
     for i, e in enumerate(es):
         if e["type"] == "waypoint_skipped" and e["reason"] != "passed_by_fix":
@@ -448,11 +545,12 @@ def check_batch(bdir: Path, slope=True) -> Tally:
             reach = float(rows[:, 2].max()) / 2 + keep + STEP_M if len(rows) else 0.0
             near = ((rows[:, 0] > st[:, 4].min() - reach) & (rows[:, 0] < st[:, 4].max() + reach)
                     & (rows[:, 1] > st[:, 5].min() - reach) & (rows[:, 1] < st[:, 5].max() + reach))
-            keepout_rule(T, keep2m, keep, x0, y0, rows[near], st, float(g["cell"]), eps, case)
-            lidar_rule(T, z, sid, st, x0, y0, float(g["cell"]), eps, case)
+            rt = _retrace_rows(z, sid, so, st)
+            keepout_rule(T, keep2m, keep, x0, y0, rows[near], st, float(g["cell"]), eps, rt, case)
+            lidar_rule(T, z, sid, st, x0, y0, float(g["cell"]), eps, rt, case)
             if sm is not None:
-                slope_rule(T, sm, st, eps, case)
-            guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, case)
+                slope_rule(T, sm, st, eps, rt, case)
+            guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, z, sid, rt, eps, case)
         del sm
     return T
 

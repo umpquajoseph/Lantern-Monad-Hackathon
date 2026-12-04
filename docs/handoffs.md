@@ -244,6 +244,8 @@ offset array `o` of length K+1 (step k owns rows `o[k]:o[k+1]`).
 | `<sid>.plan_o`, `<sid>.plan` | int32, float32 (P, 2) | the route about to be driven, true frame, about 20 m |
 | `<sid>.map_o`, `<sid>.map_ij`, `<sid>.map_v` | int32, int32 (C, 2), uint8 | lidar map cells whose verdict changed at each step (0 none, 1 crater, 2 rock, 3 slope no heading may cross, 4 slope some heading may cross: within pitch and roll at some heading on the cell's footprint gradient, the rover's own rule, sim/rover.py add_hazards; the rover closes 3 and judges 4 per step by heading); replay from empty. Records before 4 existed call every slope cell 3 |
 | `<sid>.steep`, `<sid>.steep_why` | float32 (S, 5), uint8 | `[step, x, y, true deg, orbital deg]` (orbital: the map's slope where the Scout believed the point was); why 0-4 unflagged (as above), 5 orbital, 6 lidar_steep, 7 lidar_crater |
+| `<sid>.retrace` | uint8 (K) | 1 where the move logged at that row was a retrace step (sim/rover.py `_retrace_step`: backed along the track, ignoring the map). Absent in older runs |
+| `<sid>.pingpong` | int32 (B, 3) | `[row, i, j]`: each 2 m planning cell (true frame, row `i` along y, column `j` along x from the ground's `x0`, `y0`) the back-and-forth guard closed (sim/rover.py `_note_move`), at the row of the move that fired it; closed for the rest of the sortie. Absent in older runs |
 | `map_craters`, `true_craters` | float32 (M, 3), (N, 3) | every crater a rim paired with or lay on |
 | `lidar_el_deg`, `lidar_az_deg`, `map_cell_m` | float32 | beam angles; map cell side (0.5 m) |
 

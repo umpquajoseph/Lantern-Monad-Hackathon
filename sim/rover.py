@@ -587,6 +587,7 @@ class Rover:
         # every step, which would reopen them; it ORs these back in.
         self.pingpong_2m = np.zeros(slope.deg.shape, dtype=bool)
         self.pingpong_blocks = 0
+        self.pingpong_cells = []  # (i, j) of each cell _note_move closed, in order (for the record)
         self._moves = []          # sensing rovers: true xy after each of the last three moves
         self.cost_2m = np.zeros(slope.deg.shape, dtype=np.float32)    # extra cost per planning cell
         self.point_turns = 0      # sensing runs: turns in place
@@ -1071,6 +1072,7 @@ class Rover:
             self.pingpong_2m[bi, bj] = True
             self.haz_2m[bi, bj] = True
             self.pingpong_blocks += 1
+            self.pingpong_cells.append((bi, bj))
             self._check_due = True    # rocking: is every way out closed? (next step)
             self._moves = []
 

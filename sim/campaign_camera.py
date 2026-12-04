@@ -416,7 +416,9 @@ class CameraSortie(Sortie):
         self._orb_sum = 0.0
         self.goal_xy = (float(wx), float(wy))
         self.st = {k: [] for k in ("step", "bound_stored", "particles", "rims", "rim_map", "rim_map_m", "rim_true", "rim_wrong", "lidar",
-                                   "haz", "haz_kind", "plan", "map_ij", "map_v", "steep", "steep_why")}
+                                   "haz", "haz_kind", "plan", "map_ij", "map_v", "steep", "steep_why",
+                                   "retrace", "pingpong")}
+        self._row_retrace = False     # the move _sense_and_log logs next was a retrace step (_step)
         self.st_o = {k: [0] for k in ("rim", "haz", "plan", "map")}
         self.pass_ = None
         self.gap = 0
@@ -1252,8 +1254,16 @@ class CameraSortie(Sortie):
         s, r, rig = self.s, self.rover, self.rig
         tp = time.perf_counter()
         n_steep = len(r.steep_steps)
+        n_rt, n_pp = r.retrace_steps, len(r.pingpong_cells)
         d, dh = r.follow()
         rig.t["planner"] += time.perf_counter() - tp
+        # For the record (steps.npz retrace, pingpong): whether this move was a
+        # retrace step (Rover._retrace_step, which ignores the map), and the
+        # cells the back-and-forth guard closed on it (Rover._note_move), at the
+        # row this move is logged as.
+        self._row_retrace = r.retrace_steps > n_rt
+        k_row = len(self.st["step"])
+        self.st["pingpong"] += [[k_row, int(i), int(j)] for i, j in r.pingpong_cells[n_pp:]]
         if len(r.steep_steps) > n_steep:
             self._tally_steep(r.steep_steps[n_steep:])
         if d == 0.0:
@@ -1399,6 +1409,8 @@ class CameraSortie(Sortie):
         part = np.column_stack([nav.p[:, 0] - self.ex, nav.p[:, 1] - self.ey, w]).astype(np.float16)
         self.st["step"].append([self.t, pose[0], pose[1], pose[2], self.ex, self.ey, est_h, self.bound,
                                 self.energy, self.act, self.goal_xy[0], self.goal_xy[1]])
+        self.st["retrace"].append(int(self._row_retrace))
+        self._row_retrace = False
         self.st["bound_stored"].append(self.bound_stored)
         self.st["particles"].append(part)
         self.st["rims"].append(np.asarray(rims, np.float16).reshape(-1, 2))
@@ -1562,6 +1574,8 @@ class CameraSortie(Sortie):
             f"{sid}.map_v": cat("map_v", np.uint8, ()),
             f"{sid}.steep": np.asarray(st["steep"], np.float32).reshape(-1, 5),
             f"{sid}.steep_why": np.asarray(st["steep_why"], np.uint8),
+            f"{sid}.retrace": np.asarray(st["retrace"], np.uint8),
+            f"{sid}.pingpong": np.asarray(st["pingpong"], np.int32).reshape(-1, 3),
             "map_cell_m": np.float32(self.lid.memory.c),
         }
 

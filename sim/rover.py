@@ -117,8 +117,9 @@ LOOP_ERASE_M = _D.loop_erase_m   # sim/settings.py DriveModel.loop_erase_m
 ROVER_HALF_WIDTH_M = _Settings().track_m / 2 + _D.wheel_width_m / 2   # sim/settings.py Settings.track_m, DriveModel.wheel_width_m
 
 PLANNER_STANDIN = ("planner: A* on a 2 m grid; a cell is blocked if any point within the rover's half "
-                   "width is over 15 deg across 2 m, measured on the 0.25 m grid. Followed by the "
-                   "rover's estimate, with a local slope check each step (sim/rover.py)")
+                   "width is over 15 deg across 2 m, measured on the 0.25 m grid. The route also avoids "
+                   "the cells the Scout's own lidar closed. Followed by the rover's estimate, with a "
+                   "local slope check each step (sim/rover.py)")
 
 
 SLOPE_TESTS = ("footprint", "widened", "point")
@@ -322,19 +323,22 @@ class SlopeMap:
     def inside(self, x, y):
         return (self.x0 + MAP_MARGIN_M <= x <= self.x1 - MAP_MARGIN_M) and (self.y0 + MAP_MARGIN_M <= y <= self.y1 - MAP_MARGIN_M)
 
-    def _may_connect(self, s, g):
+    def _may_connect(self, s, g, blocked=None):
         """False only when no path joins planning cells s and g through the
         open cells plan() uses with no hazards (open to some move, off the
         margin), s and g themselves open. Hazards only close cells, and a
         cell open to some move is a superset of what plan() enters, so False
-        holds for any plan() call. 8-connected components, cached."""
+        holds for any plan() call. 8-connected components, cached. With
+        `blocked` (map frame) those cells are closed too, for that call only."""
+        from scipy.ndimage import label
         if getattr(self, "_labels", None) is None:
-            from scipy.ndimage import label
             ok = self._base_ok().any(axis=0)
             self._labels, _ = label(ok, structure=np.ones((3, 3), int))
         if max(abs(s[0] - g[0]), abs(s[1] - g[1])) <= 1:
             return True
         L = self._labels
+        if blocked is not None:
+            L, _ = label((L > 0) & ~blocked, structure=np.ones((3, 3), int))
 
         def around(c):
             blk = L[max(c[0] - 1, 0):c[0] + 2, max(c[1] - 1, 0):c[1] + 2]
@@ -426,7 +430,7 @@ class SlopeMap:
                     int(np.clip(math.floor((p[0] - self.x0) / self.b), 0, nx - 1)))
 
         s, g = cell(start_xy), cell(goal_xy)
-        if max_expand is None and not self._may_connect(s, g):
+        if max_expand is None and not self._may_connect(s, g, blocked):
             # A* would search every cell it can reach and then give up: the
             # same answer, without the search (seconds on a 2 km run ground).
             return [tuple(goal_xy)]
@@ -504,6 +508,8 @@ class SlopeMap:
         if max_expand is None and len(pts) >= 2:
             # The global route: grid corners cut, then waypoints every 2 cells (4 m).
             free = base8.all(axis=0)
+            if blocked is not None:
+                free &= ~blocked
             free[s[0], s[1]] = free[g[0], g[1]] = True
             line = self.straighten([tuple(start_xy)] + pts + [tuple(goal_xy)], free)
             return self.resample(line, 2 * self.b)
@@ -596,6 +602,7 @@ class Rover:
         self.blind_turned_deg = 0.0   # turned in place since the planner last found a way (no route)
         self._here_dist = None        # self.distance where the no-route turns in _turned_here were made
         self._turned_here = 0.0       # degrees turned there for want of a route
+        self._replanned_at = -1.0     # _turned_here when the route was last planned again there
         self.reversals = 0        # sensing runs: steps driven backwards out of a dead end
         self._backed_from = None  # where the last reversal started (one reversal per dead end)
         self.last_reverse = False # the last step was driven backwards (odometry reads it)
@@ -682,12 +689,42 @@ class Rover:
         return (sm.x0 + (jj[k] + j0 + 0.5) * sm.b, sm.y0 + (ii[k] + i0 + 0.5) * sm.b)
 
     def set_goal(self, goal_xy):
-        """Plan from where the rover believes it is."""
+        """Plan from where the rover believes it is. A rover on its own
+        sensors plans the route on what its local plan reads too: the cells
+        its lidar and back-and-forth guard closed (haz_2m) and the lidar's
+        crater cost (cost_2m), laid on the map frame by its estimate
+        (_to_map_frame). Otherwise the route leads into ground the Scout
+        already knows is closed, and the local plan must find the way round
+        within its LOCAL_PLAN_MAX_CELLS budget."""
         self.goal = tuple(goal_xy)
-        self.path = self.slope.plan(self.estimate, goal_xy)
+        self.path = [tuple(goal_xy)]
+        if self.sensing:
+            self.path = self.slope.plan(self.estimate, goal_xy, blocked=self._to_map_frame(self.haz_2m, False),
+                                        cost=self._to_map_frame(self.cost_2m, 0.0))
+        if len(self.path) == 1:
+            # No way round what the Scout has closed (or not on its own
+            # sensors): the map's own route, which the local plan follows as
+            # far as it can.
+            self.path = self.slope.plan(self.estimate, goal_xy)
         # plan() returns [goal] alone when no route exists, e.g. when the
         # rover starts on steep ground. Plan again once it has driven off it.
         self._replan = len(self.path) == 1 and math.dist(self.estimate, goal_xy) > 3.0
+
+    def _to_map_frame(self, a, fill):
+        """A true-frame 2 m grid laid on the map frame by the estimate's
+        offset, in whole cells (SlopeMap.map_shift, the inverse of
+        base_ok_at): map cell [i, j] takes true cell [i - di, j - dj]; cells
+        beyond it take fill."""
+        di, dj = self.slope.map_shift(self._map_off())
+        if di == 0 and dj == 0:
+            return a
+        out = np.full_like(a, fill)
+        ny, nx = a.shape
+        i0, i1 = max(0, di), min(ny, ny + di)
+        j0, j1 = max(0, dj), min(nx, nx + dj)
+        if i0 < i1 and j0 < j1:
+            out[i0:i1, j0:j1] = a[i0 - di:i1 - di, j0 - dj:j1 - dj]
+        return out
 
     def follow(self):
         """One step along the planned path. Returns (dist, dheading).
@@ -779,10 +816,19 @@ class Rover:
             return 0.0, 0.0
         h = self.true[2]
         if route is None:
+            if self._here_dist != self.distance:
+                self._here_dist, self._turned_here, self._replanned_at = self.distance, 0.0, -1.0
+            if self._replanned_at < self._turned_here and (self._turned_here == 0.0 or self._turned_here >= 360.0):
+                # The route may predate what now closes the way: plan it again
+                # on the map as it stands (set_goal), on the first no-route here
+                # and after a full turn here has shown all it can.
+                self._replanned_at = self._turned_here
+                self.set_goal(self.goal)
+                tgt = self._waypoint_target()
+                route = self._local_route(x, y, tgt, off, cost=self.cost_2m)
+        if route is None:
             self.local_plan = [(x, y)]
             self._check_due = True
-            if self._here_dist != self.distance:
-                self._here_dist, self._turned_here = self.distance, 0.0
             if self._turned_here >= 360.0:
                 # It has turned a full circle here since it last moved: its
                 # map already holds what a turn shows from here, so it does

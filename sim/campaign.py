@@ -1630,9 +1630,7 @@ class Campaign:
         cell = self.world.cell
         in_area = [k for k, d in enumerate(self.world.ice)
                    if (int(round((d["x"] - self.world.x0) / cell)), int(round((d["y"] - self.world.y0) / cell))) in cov_set]
-        row = {"run_id": self.run_id, "seed": self.seed}
-        for k in SWEPT:
-            row[k] = getattr(s, k)
+        row = {"run_id": self.run_id, "seed": self.seed, **summary_settings(s)}
         for k, v in self.world.draws.items():
             if k == "dock_reg_err":
                 row["dock_reg_err_m"] = rnd(math.hypot(*v), 3)
@@ -1657,6 +1655,7 @@ class Campaign:
             "deposits_missed": sum(bool(e.get("missed")) for e in ends),
             "area_km2": rnd(len(cov_set) * cell * cell / 1e6, 4),
             "h_drive": rnd(sum(r["time_s"]["drive"] for r in sr) / 3600, 2),
+            # Stopped time at checks only; the driving round a check's survey is in h_drive.
             "h_check": rnd(sum(r["time_s"]["check"] for r in sr) / 3600, 2),
             "h_reading": rnd(sum(r["time_s"]["reading"] for r in sr) / 3600, 2),
             "h_drill": rnd(sum(r["time_s"]["drill"] for r in sr) / 3600, 2),
@@ -1694,6 +1693,7 @@ class Campaign:
                 "unpaired_share": rnd(sum(e["rim_unpaired"] for e in ex) / (pts + sum(e["rim_unpaired"] for e in ex)), 4)
                 if pts else None,
                 "waypoints_skipped": sum(e["waypoints_skipped"] for e in ex),
+                "h_check_with_drive": check_with_drive_h(ev),
             })
         return row
 
@@ -1846,14 +1846,49 @@ class Campaign:
         return root
 
 
-# Design choices swept on purpose; every one goes in summary.csv.
-SWEPT = ["site", "nav", "n_scouts", "check_policy", "map_refinement", "top_speed_mps", "check_stop_s", "drill_limit_m",
-         "avg_load_w", "sightings_to_add", "drift_mode", "star_tracker",
+# Design choices swept on purpose; every one goes in summary.csv, as does
+# every other Settings field a run holds off its default (summary_settings).
+SWEPT = ["site", "nav", "n_scouts", "check_policy", "fixed_row", "map_refinement", "top_speed_mps", "check_stop_s",
+         "drill_limit_m", "avg_load_w", "sightings_to_add", "drift_mode", "star_tracker",
          # the ground and the filter (docs/terrain/position.md; A24 eqs. 3-6), main case and test cases
          "ground_roughness", "ground_rough_rms_m", "slope_test", "cam_display", "crater_n_ge10_per_km2",
          "orbital_map_cut_m", "pf_scale_walk",
          # assumed inputs swept for sensitivity
          "p_wrong_per_missing", "confirm_bound_max_m", "bound_model"]
+
+
+def summary_settings(s: Settings, spacing_m=None) -> dict:
+    """A summary row's settings: the SWEPT fields, fix_spacing_m (the 'fixed'
+    policy's spacing, spacing_status; spacing_m when given, else computed;
+    None under other policies), then every other Settings field off its
+    default, which is all --set and --sweep can change."""
+    row = {k: getattr(s, k) for k in SWEPT}
+    if s.check_policy == "fixed":
+        row["fix_spacing_m"] = rnd(spacing_m if spacing_m is not None else spacing_status(s)["spacing_m"], 3)
+    else:
+        row["fix_spacing_m"] = None
+    d = Settings()
+    row.update({f.name: getattr(s, f.name) for f in fields(Settings)
+                if f.name not in row and getattr(s, f.name) != getattr(d, f.name)})
+    return row
+
+
+def summary_table(rows) -> list:
+    """summary.csv's rows. A Settings field one row carries and another does
+    not is at its default in the other (summary_settings), so it is filled
+    with the default there."""
+    names = {f.name for f in fields(Settings)}
+    d = Settings()
+    keys = [k for k in dict.fromkeys(k for r in rows for k in r) if k in names]
+    return [{**r, **{k: getattr(d, k) for k in keys if k not in r}} for r in rows]
+
+
+def check_with_drive_h(events):
+    """Hours of whole checks: each check event's fix_h, from the start of the
+    drive to its survey to the fix (driving and photo stops); None when no
+    check carries fix_h (sampled runs, whose checks are a stop only)."""
+    fh = [e["fix_h"] for e in events if e["type"] == "check" and e.get("fix_h") is not None]
+    return rnd(sum(fh), 2) if fh else None
 
 
 def parse_value(field_type, text):

@@ -267,19 +267,25 @@ offset array `o` of length K+1 (step k owns rows `o[k]:o[k+1]`).
 ### Summary row
 
 `data/campaigns/<batch_id>/summary.csv`, one row per run: `run_id`, `seed`,
-every swept Settings field, every world draw, then `sorties`, `sorties_ok`
+the Settings fields in `sim/campaign.py` `SWEPT` (with `fixed_row`),
+`fix_spacing_m` (the 'fixed' policy's spacing in metres, record
+`fix_spacing`; empty under other policies), every other Settings field the
+run held off its default (all that `--set` and `--sweep` can change; a
+column one row carries and another lacks holds the default there; older
+rows: `SWEPT` only, without `fixed_row` or `fix_spacing_m`), every world
+draw (a draw replaces the setting of the same name), then `sorties`, `sorties_ok`
 (home, no fault, at or above the reserve), `sorties_completed` (ok, survey
 done, planned drills drilled, the remaining drill slots fit in time and
 energy), `sorties_home_reserve` (home for any reason with at least
 `reserve_frac` of the battery: draft 4.6's "returning with the 25% battery
 reserve", Figure 1a), `sorties_below_reserve`, `sorties_fault_return`, `scouts_lost`,
 `drill_err_p95_m`, `checks_per_sortie` (checks that reached an observation point; newer rows leave out the sorties' `checks_unreached`), `wrong_match_rate`, `finds`,
-`confirmed`, `false_confirmed`, `deposits_missed`, `area_km2` (5 m cells within half a lane spacing of the true path driven with the spectrometer reading: all driving up to a spectrometer fault; older rows: lanes, transits and searches only), `h_drive`,
-`h_check`, `h_reading`, `h_drill`, `h_wait`, `dock_reg_err_m`, `fixes`,
+`confirmed`, `false_confirmed`, `deposits_missed`, `area_km2` (5 m cells within half a lane spacing of the true path driven with the spectrometer reading: all driving up to a spectrometer fault; older rows: lanes, transits and searches only), `h_drive` (all driving, a check's included),
+`h_check` (time stopped for checks only: camera runs by `fix_stop_model`, other runs `check_stop_s` per check), `h_reading`, `h_drill`, `h_wait`, `dock_reg_err_m`, `fixes`,
 `drills`, `drill_hit_rate`, `survey_err_p95_m`, `deposits_in_area` (deposits whose centre cell is in `area_km2`'s cells),
 `deposits_unfound` (in the area, and no find's reading was on it by the same footprint overlap; older rows: no find's true position inside its radius), `added_misplaced` (stand for no true crater), `added_duplicate` (stand for a start-map crater; newer rows only), `craters_added`, `campaign_days`,
 `nav`, `steps`, `s_per_step`, `rim_points`, `false_match_rate`,
-`unpaired_share`, `waypoints_skipped`, `searches_abandoned`, `searches`
+`unpaired_share`, `waypoints_skipped`, `h_check_with_drive` (camera runs, newer rows: the whole of every check, the sum of check events' `fix_h`: the drive to the survey, round it, and its stops; it overlaps `h_drive` and `h_check`), `searches_abandoned`, `searches`
 (search_end events), `confirm_rate` (confirmed / searches),
 `search_bound_over_limit` (searches flagged `bound_over_limit`; older rows
 `search_bound_too_large`), `search_no_match`, `search_no_readings`,
@@ -289,7 +295,11 @@ reserve", Figure 1a), `sorties_below_reserve`, `sorties_fault_return`, `scouts_l
 `false_match_rate` (the definition above, Figure 1b). `python -m sim.batch`
 also writes `drills.csv` (one row per drill: `run_id`, `sortie_id`,
 `true_err_m`, `miss_m`, `hit`; Figure 1a's drill-site error), `report.md`,
-`batch.json`, `fig1a.png`, `fig1b.png`.
+`batch.json`, `fig1a.png`, `fig1b.png`. The figures draw one series per
+check policy and `fixed_row`. `python -m sim.rebuild --out <new folder>
+[--by-world] <batch folder> ...` rebuilds these from saved records
+(record.json and row.json) with no sortie driven, pooling several folders
+(Figure 1a's sites); `--by-world` draws each run at its world's density.
 
 ### Cross-checks (`sim/crossing.py`, pure functions)
 

@@ -296,7 +296,18 @@ reserve", Figure 1a), `sorties_below_reserve`, `sorties_fault_return`, `scouts_l
 (search_end events), `confirm_rate` (confirmed / searches),
 `search_bound_over_limit` (searches flagged `bound_over_limit`; older rows
 `search_bound_too_large`), `search_no_match`, `search_no_readings`,
-`search_combined_bound_med_m`, `sortie_h_mean`.
+`search_combined_bound_med_m`, `sortie_h_mean`. `searches_abandoned`
+counts searches begun and not finished (`search_abandoned` with `started`
+not false); `searches_dropped` (newer rows) those given up before the grid
+(`started` false). With `lost_data_relayed` false the fields that read
+events, finds or coverage take the dock's view and leave out lost sorties
+whose data never arrived (`Campaign.unrelayed_sorties`): `drills`,
+`drill_hit_rate`, `drill_err_p95_m`, `searches`, `searches_abandoned`,
+`searches_dropped`, `confirmed`, `confirm_rate`, `false_confirmed`,
+`deposits_missed`, the `search_*` fields, `area_km2`, `deposits_in_area`
+and `deposits_unfound`; drills.csv leaves out their drills too. Fields
+from the sortie records (`sorties`, `fixes`, the `h_*` hours, rim and
+check counts, `scouts_lost`) and `survey_err_p95_m` count every sortie.
 `by_sortie.csv`: `run_id`, `sortie_n`, `checks`, `wrong_matches`,
 `map_craters`, `fixes`, `sorties`; camera runs add `rim_points` and
 `false_match_rate` (the definition above, Figure 1b). `python -m sim.batch`

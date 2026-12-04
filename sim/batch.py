@@ -64,7 +64,8 @@ def _run_one(job):
     if keep:
         c.save(batch_id, out_root)
     drills = [{"run_id": c.run_id, "sortie_id": e["sortie_id"], "true_err_m": e["true_err_m"],
-               "miss_m": e["miss_m"], "hit": e["hit"]} for e in c.events if e["type"] == "drill"]
+               "miss_m": e["miss_m"], "hit": e["hit"]} for e in c.events
+              if e["type"] == "drill" and e["sortie_id"] not in c.unrelayed_sorties()]
     out = {"summary": c.summary(), "by_sortie": c.by_sortie(), "drills": drills, "t_sim": t_sim}
     rp = _row_path(out_root, batch_id, seed, overrides)
     rp.parent.mkdir(parents=True, exist_ok=True)

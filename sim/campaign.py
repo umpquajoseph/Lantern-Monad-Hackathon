@@ -1679,10 +1679,20 @@ class Campaign:
                 self.events.append({"t": rnd(tt, 1), "sortie_id": None, "scout": None, "type": typ})
 
     # ------------------------------------------------------------ outputs
+    def unrelayed_sorties(self) -> set:
+        """Lost sorties whose data never reached the dock (lost_data_relayed
+        false): their finds, searches, drills and coverage are left out of
+        the summary and drills.csv, which take the dock's view."""
+        if self.s.lost_data_relayed:
+            return set()
+        return {r["sortie_id"] for r in self.sorties if r["outcome"] == "lost"}
+
     def summary(self) -> dict:
         s = self.s
         sr = self.sorties
-        ev = self.events
+        skip = self.unrelayed_sorties()
+        ev = [e for e in self.events if e.get("sortie_id") not in skip]
+        lost_finds = {e["find_id"] for e in self.events if e["type"] == "find" and e.get("sortie_id") in skip}
         drills = [e for e in ev if e["type"] == "drill"]
         ends = [e for e in ev if e["type"] == "search_end"]
         fixes = sum(r["fixes"] for r in sr)
@@ -1690,8 +1700,9 @@ class Campaign:
         # Deposits a find's reading was on (footprint overlap at the finder's true position).
         hit = set()
         for fid, xy in self.true_find_xy.items():
-            hit.update(X.deposits_under(xy, self.world.ice, s))
-        covered = self._covered_cells()
+            if fid not in lost_finds:
+                hit.update(X.deposits_under(xy, self.world.ice, s))
+        covered = self._covered_cells(skip)
         cov_set = set(map(tuple, covered.tolist())) if len(covered) else set()
         cell = self.world.cell
         in_area = [k for k, d in enumerate(self.world.ice)
@@ -1729,7 +1740,9 @@ class Campaign:
             # Additive (not in the handoffs list yet).
             "fixes": fixes,
             "searches": len(ends),
-            "searches_abandoned": sum(e["type"] == "search_abandoned" for e in ev),
+            # Begun and not finished (records without `started` logged only begun searches).
+            "searches_abandoned": sum(e["type"] == "search_abandoned" and e.get("started") is not False for e in ev),
+            "searches_dropped": sum(e["type"] == "search_abandoned" and e.get("started") is False for e in ev),
             "confirm_rate": rnd(sum(e["result"] == "confirmed" for e in ends) / len(ends), 3) if ends else None,
             "search_bound_over_limit": sum(bool(e.get("bound_over_limit")) for e in ends),
             "search_no_match": sum(e.get("reason") == "no_match" for e in ends),
@@ -1791,16 +1804,19 @@ class Campaign:
                 errs.append(np.hypot(a[:, 1] - a[:, 4], a[:, 2] - a[:, 5]))
         return rnd(np.percentile(np.concatenate(errs), 95), 3) if errs else None
 
-    def _covered_cells(self):
+    def _covered_cells(self, skip=frozenset()):
         """5 m cells within half a lane spacing of the true path driven with
         the neutron spectrometer reading: all driving (Sortie._after_move
-        reads on every drive), up to the sortie's spectrometer fault."""
+        reads on every drive), up to the sortie's spectrometer fault.
+        skip: sortie ids left out (unrelayed_sorties)."""
         dead = {}
         for e in self.events:
             if e["type"] == "fault" and e.get("module") == "neutron":
                 dead.setdefault(e["sortie_id"], e["t"])
         pts = []
         for sid, rows in self.poses.items():
+            if sid in skip:
+                continue
             a = np.asarray(rows, float)
             if sid in dead:
                 a = a[a[:, 0] <= dead[sid]]

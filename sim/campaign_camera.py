@@ -1752,9 +1752,15 @@ class CameraSortie(Sortie):
         pts: (N, 4) [x, y, camera x, camera y] (_pass_update)."""
         s = self.s
         for cx, cy, d, rms, n, d_sigma in sighting_fits(pts, s):
-            meas95 = R95_2D * math.hypot(s.rim_pos_noise_m, 0.5 * s.rim_size_err_frac * d)   # crossing.make_sighting's model
+            # Measurement part: crossing.make_sighting's model, assumed. It
+            # scales with the diameter only and ignores the range the arc was
+            # seen from. The fit's own covariance is not used: d_sigma reads
+            # 5 to 7 times too small on the recorded rims.
+            meas95 = R95_2D * math.hypot(s.rim_pos_noise_m, 0.5 * s.rim_size_err_frac * d)
+            # Navigation part: the stored bound, draft 4.2's e(d), as readings
+            # and finds store (the filter's own bound runs low under false matches).
             ev = self.event("sighting", est=[rnd(cx, 2), rnd(cy, 2)], d_est=rnd(d, 2),
-                            bound95=rnd(math.hypot(self.bound, meas95), 2), anchor=self.anchor,
+                            bound95=rnd(math.hypot(self.bound_stored, meas95), 2), anchor=self.anchor,
                             points=n, fit_rms_m=rnd(rms, 3), d_sigma_m=rnd(d_sigma, 3))
             self.sightings.append(ev)
 

@@ -1772,7 +1772,7 @@ class Campaign:
                 "unpaired_share": rnd(sum(e["rim_unpaired"] for e in ex) / (pts + sum(e["rim_unpaired"] for e in ex)), 4)
                 if pts else None,
                 "waypoints_skipped": sum(e["waypoints_skipped"] for e in ex),
-                "h_check_with_drive": check_with_drive_h(ev),
+                "h_check_with_drive": check_with_drive_h(self.events),   # every sortie, as the other h_* fields
             })
         return row
 

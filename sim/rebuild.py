@@ -62,7 +62,7 @@ def main():
     for p in src:
         if out == p or p in out.parents:
             raise SystemExit(f"--out {out} is a source folder or inside one ({p})")
-    if out.exists() and any(out.glob("*/record.json")):
+    if out.exists() and ((out / "record.json").exists() or any(out.glob("*/record.json"))):
         raise SystemExit(f"--out {out} holds run records; give a new folder")
     runs = []
     for p in src:

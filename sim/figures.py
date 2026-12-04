@@ -11,7 +11,8 @@ per policy.
     density, one line per series, with the error while surveying (the
     error drills inherit) beside it. Panels share one x axis (never two y
     scales on one panel). Density is binned (DENSITY_BINS), or with
-    --by-world each run is a point at its world's density.
+    --by-world each run is a point at its world's density, unjoined (the
+    worlds differ in site, drift and dock error too).
 1b (draft 4.3, 4.6): false-match rate and fixes per sortie against sortie
     number, with and without crater-map refinement, one column per series.
     Camera runs: the rim-point false-match rate the paper quotes (by_sortie
@@ -146,7 +147,7 @@ def fig1a(bdir: Path, runs, drills, by_world: bool = False):
                 nd[i] = len(e)
                 if e:
                     err[i] = np.percentile(e, 95)
-            ends.append(_draw1a(a1, a2, a3, xs, ok, sv, err, nd, k, pol))
+            ends.append(_draw1a(a1, a2, a3, xs, ok, sv, err, nd, k, pol, line=False))
             continue
         sv = np.full(len(mids), np.nan)
         ok = np.full(len(mids), np.nan)
@@ -210,16 +211,19 @@ def fig1a(bdir: Path, runs, drills, by_world: bool = False):
     return out
 
 
-def _draw1a(a1, a2, a3, x, ok, sv, err, nd, k, lab):
+def _draw1a(a1, a2, a3, x, ok, sv, err, nd, k, lab, line=True):
     """One Figure 1a series on its three panels; drill points hollow under
-    MIN_DRILLS. Returns its lines for _label_ends, per panel (a1, a2, a3)."""
+    MIN_DRILLS. line False: points only (by world, where worlds differ in
+    more than density). Returns its lines for _label_ends, per panel (a1,
+    a2, a3)."""
     c, m = SERIES[k % 4], MARKERS[k % 4]
-    a1.plot(x, ok, color=c, lw=2, marker=m, ms=7, mec="white", mew=1.2, label=lab)
-    a2.plot(x, err, color=c, lw=2, label=lab)
+    lw = 2 if line else 0
+    a1.plot(x, ok, color=c, lw=lw, marker=m, ms=7, mec="white", mew=1.2, label=lab)
+    a2.plot(x, err, color=c, lw=lw, label=lab)
     full = nd >= MIN_DRILLS
     a2.plot(x[full], err[full], ls="none", marker=m, ms=7, color=c, mec="white", mew=1.2)
     a2.plot(x[~full], err[~full], ls="none", marker=m, ms=7, mfc="white", mec=c, mew=1.5)
-    a3.plot(x, sv, color=c, lw=2, marker=m, ms=7, mec="white", mew=1.2, label=lab)
+    a3.plot(x, sv, color=c, lw=lw, marker=m, ms=7, mec="white", mew=1.2, label=lab)
     return [(x, ok, lab), (x, err, lab), (x, sv, lab)]
 
 

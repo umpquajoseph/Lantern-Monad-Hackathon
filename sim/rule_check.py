@@ -151,7 +151,10 @@ def sortie_rules(T, s, so, es, st, case):
             # Judged where the survey leaves the route (d_since_fix_m, at the
             # fix's start). Stated exceptions: the plan chose a late landmark
             # (late), or the plan left in time (depart_at_m <= due_at_m along
-            # its route) and the drive there ran longer than the route.
+            # its route) and the drive there ran longer than the route. A
+            # retry after a fix that gave none is due no sooner than
+            # check_min_spacing_m after it (retry_floor_m, campaign_camera
+            # _plan_leg_fix), so its due_at_m may lie past the spacing.
             over = e["d_since_fix_m"] - e["due_m"]
             ran_over = (not e.get("late") and e.get("depart_at_m") is not None and e.get("due_at_m") is not None
                         and e["depart_at_m"] <= e["due_at_m"] + 0.15)
@@ -159,7 +162,9 @@ def sortie_rules(T, s, so, es, st, case):
                   "obeyed" if over <= 0.15 else ("exception" if e.get("late") or ran_over else "broken"),
                   f"{case} check t {e['t']:.0f}", over)
             if over > 0.15 and ran_over:
-                T.note("a fix by the spacing: planned in time, the drive to the survey ran longer", "exception", 1)
+                T.note("a fix by the spacing: a retry after a fix that gave none, check_min_spacing_m on"
+                       if (e.get("retry_floor_m") or 0) > 0 else
+                       "a fix by the spacing: planned in time, the drive to the survey ran longer", "exception", 1)
             if s.fix_stop_model == "exposure":
                 T.add("fix_exposure_stop_s at each photo point",
                       "obeyed" if abs(e["stop_s"] - e["stops"] * s.fix_exposure_stop_s) < 0.5 else "broken",

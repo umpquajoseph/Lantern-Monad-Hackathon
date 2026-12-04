@@ -1441,6 +1441,7 @@ class Campaign:
             self.step_arrays.update(so.arrays)
             self.sortie_extra[so.sid] = {"steps": int(len(so.arrays[f"{so.sid}.step"])),
                                          "point_turns": so.point_turns, "waypoints_skipped": so.skipped,
+                                         "checks_unreached": so.checks_unreached,
                                          "pingpong_blocks": so.rover.pingpong_blocks,
                                          "reversals": so.rover.reversals,
                                          "retraces": so.rover.retraces,

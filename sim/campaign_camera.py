@@ -445,6 +445,10 @@ class CameraSortie(Sortie):
         self._skip_why = None         # why the last one was given up (_skip's reason)
         self._gave_up = None          # the waypoint the last drive gave up, until another is driven to
         self._passed = None           # 'preplanned': the leg a survey ended on (_passed_by_survey)
+        self._no_fix_leg = None       # 'preplanned': the leg on which the landmarks in _no_fix_rows
+        self._no_fix_rows = set()     # gave no fix (drive_to); not planned again on that leg
+        self._last_fixed = False      # whether the last fix updated the filter (_close_fix)
+        self.checks_unreached = 0     # fixes that reached no observation point (_close_fix)
         self._phase = None            # 'preplanned': the transit's or lane's waypoints (_leg_ahead)
         self._return_leg = None       # 'preplanned': the return's waypoints, from the first return drive
         self._sync()
@@ -727,7 +731,13 @@ class CameraSortie(Sortie):
         fixed = f["used"] > 0
         wrong = fixed and len(f["wrong"]) > 0.5 * f["pts"]
         cause = self._wrong_cause(f["wrong"]) if wrong else None
-        self.n_checks += 1
+        # A fix that reached no observation point took no exposure. Its check
+        # event is logged (stops 0); it is counted apart, not as a check.
+        if stops:
+            self.n_checks += 1
+        else:
+            self.checks_unreached += 1
+        self._last_fixed = fixed
         # A fix that updated nothing (no rim seen on any exposure: a shallow
         # landmark, or one out of view) is
         # known to the Scout as no fix: the distance since its last fix keeps
@@ -757,7 +767,7 @@ class CameraSortie(Sortie):
                    **extra)
 
     # ------------------------------------------------- 'preplanned' legs
-    def _plan_leg_fix(self, goal, ahead=()):
+    def _plan_leg_fix(self, goal, ahead=(), skip=()):
         """'preplanned': the landmark for the next fix, chosen along the leg
         being driven. A leg is one phase of the sortie's plan (the descent
         corridor, a transit, a lane, the return), which Sortie.run drives as
@@ -787,7 +797,14 @@ class CameraSortie(Sortie):
         landmark near the due point). The plan's `now` is True when the survey
         leaves the route before `goal` (drive_to does it on this waypoint);
         otherwise a later waypoint of the leg plans it again. None when the
-        early stretch lies past the leg or the leg holds no landmark."""
+        early stretch lies past the leg or the leg holds no landmark.
+
+        After a fix attempt (d_chk reset, _close_fix) a survey leaves the route
+        no sooner than check_min_spacing_m - d_chk along it, the rule the
+        other fix modes keep (check, _straight_tick): a fix that updated
+        nothing is due again at once, but not from where it failed. Rows in
+        `skip` (landmarks that gave no fix on this leg, drive_to) are not
+        candidates."""
         s, c, r = self.s, self.c, self.rover
         if c.map_tree is None or not len(c.map_arr):
             return None
@@ -799,8 +816,9 @@ class CameraSortie(Sortie):
         cum = np.concatenate([[0.0], np.cumsum(seg)])
         L = float(cum[-1])
         L_hop = float(cum[n_hop - 1])
-        due = max(0.0, self.spacing_nominal - self.d_fix)
-        lo_s = max(0.0, due - s.fix_plan_early_m)
+        floor = max(0.0, s.check_min_spacing_m - self.d_chk)
+        due = max(floor, self.spacing_nominal - self.d_fix)
+        lo_s = max(floor, due - s.fix_plan_early_m)
         if lo_s > L or L < 1e-6:
             return None
         lo, hi = s.fix_crater_d_m
@@ -811,6 +829,8 @@ class CameraSortie(Sortie):
             cand.update(q)
         best_in, best_late = None, None
         for i in sorted(cand):
+            if i in skip:
+                continue
             cx, cy, d = (float(v) for v in c.map_arr[i, :3])
             if not lo <= d <= hi:
                 continue
@@ -847,7 +867,7 @@ class CameraSortie(Sortie):
             # at the half circle's last point. The choice below is by where
             # the survey leaves the route.
             s_fix = sd + got[2]
-            plan = dict(row=int(i), cx=cx, cy=cy, d=d, pts=got[1], depart=pd, s_depart=sd, s_fix=s_fix, due=due,
+            plan = dict(row=int(i), cx=cx, cy=cy, d=d, pts=got[1], depart=pd, s_depart=sd, s_fix=s_fix, due=due, floor=floor,
                         along=(-math.cos(a_in), -math.sin(a_in)), R=R,
                         cost=got[0][0], late=sd > due, now=sd <= L_hop)
             if sd <= due:
@@ -1031,7 +1051,8 @@ class CameraSortie(Sortie):
                 return True
             self.goal_xy = (float(gx), float(gy))
             r.set_goal((gx, gy))
-            plan = self._plan_leg_fix((gx, gy), self._leg_ahead(gx, gy, act))
+            plan = self._plan_leg_fix((gx, gy), self._leg_ahead(gx, gy, act),
+                                      skip=self._no_fix_rows if self._no_fix_leg is leg else ())
             if plan is not None and not plan["now"]:
                 break                     # the survey leaves the route on a later waypoint of this leg
             if plan is None:
@@ -1049,9 +1070,15 @@ class CameraSortie(Sortie):
             self._survey(plan["row"], plan["cx"], plan["cy"], plan["d"], plan["pts"], why="preplanned",
                          in_step=False, late=bool(plan["late"]), detour_planned_m=rnd(plan["cost"], 1),
                          depart_at_m=rnd(plan["s_depart"], 1), fix_at_m=rnd(plan["s_fix"], 1),
-                         due_at_m=rnd(plan["due"], 1))
+                         due_at_m=rnd(plan["due"], 1), retry_floor_m=rnd(plan["floor"], 1))
             if self.lost:
                 return False
+            if not self._last_fixed:
+                # The same survey from the same leg would fail the same way:
+                # that landmark is not planned again on this leg.
+                if self._no_fix_leg is not leg:
+                    self._no_fix_leg, self._no_fix_rows = leg, set()
+                self._no_fix_rows.add(plan["row"])
             self._passed = leg
             if self._passed_by_survey(gx, gy, leg, start):
                 return True
@@ -1275,7 +1302,7 @@ class CameraSortie(Sortie):
         self.st["pingpong"] += [[k_row, int(i), int(j)] for i, j in r.pingpong_cells[n_pp:]]
         if len(r.steep_steps) > n_steep:
             self._tally_steep(r.steep_steps[n_steep:])
-        if d == 0.0:
+        if d == 0.0 and dh != 0.0:
             self.point_turns += 1
         self.k += 1
         if PROGRESS_EVERY and rig.steps % PROGRESS_EVERY == 0:

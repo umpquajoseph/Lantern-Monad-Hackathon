@@ -594,6 +594,8 @@ class Rover:
         self.n_hazard_cells = 0
         self.stuck_turns = 0      # turns in place because no way forward was clear
         self.blind_turned_deg = 0.0   # turned in place since the planner last found a way (no route)
+        self._here_dist = None        # self.distance where the no-route turns in _turned_here were made
+        self._turned_here = 0.0       # degrees turned there for want of a route
         self.reversals = 0        # sensing runs: steps driven backwards out of a dead end
         self._backed_from = None  # where the last reversal started (one reversal per dead end)
         self.last_reverse = False # the last step was driven backwards (odometry reads it)
@@ -777,14 +779,24 @@ class Rover:
             return 0.0, 0.0
         h = self.true[2]
         if route is None:
+            self.local_plan = [(x, y)]
+            self._check_due = True
+            if self._here_dist != self.distance:
+                self._here_dist, self._turned_here = self.distance, 0.0
+            if self._turned_here >= 360.0:
+                # It has turned a full circle here since it last moved: its
+                # map already holds what a turn shows from here, so it does
+                # not turn again. No way for this target either: a full turn's
+                # worth, for the caller's give-up (blind_turned_deg).
+                self.blind_turned_deg = max(self.blind_turned_deg, 360.0)
+                return 0.0, 0.0
             # No open way toward the target and none out: turn in place to
             # look at new ground, and check whether every way out is closed.
-            self.local_plan = [(x, y)]
             self.true = np.array([x, y, h + math.radians(self.point_turn_blind_deg)])
             self.point_turns += 1
             self.stuck_turns += 1
             self.blind_turned_deg += self.point_turn_blind_deg
-            self._check_due = True
+            self._turned_here += self.point_turn_blind_deg
             return 0.0, math.radians(self.point_turn_blind_deg)
         self.blind_turned_deg = 0.0
         self.local_plan = self._shortcut(route, off)   # true frame

@@ -245,7 +245,10 @@ def fit_circle_sightlines(p, o, x0):
     ground drop into shadow (sim/vision.py shadow test). A ray that misses
     the circle cannot be explained by range noise: it adds the distance it
     passes outside the circle over its bearing error at that range
-    (BEARING_SIGMA_RAD * s). r_sigma: the radius's 1-sigma from the fit
+    (BEARING_SIGMA_RAD * s). Not modelled: the detected lit edge lies just
+    inside the crest, more so where rays cross the rim obliquely, so arcs
+    seen from under 8 m fit to about 0.95 of true size (paper runs' rims,
+    data/figures/hunt/fix2_near_bias*.py). r_sigma: the radius's 1-sigma from the fit
     itself. Each residual is already in units of its own noise, so the
     covariance of (cx, cy, r) is inv(J^T J), J the residuals' Jacobian at
     the solution by central differences of FIT_JAC_STEP_M; inf when J^T J

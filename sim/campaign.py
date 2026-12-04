@@ -894,7 +894,8 @@ class Sortie:
         over the threshold is a find, unless a known find holds it
         (_nearest_find). A sortie's own find takes a stronger reading in its
         place only when that reading's bound is no larger, so a pass on the
-        way home cannot widen the search the other Scout makes."""
+        way home cannot widen the search the other Scout makes; a
+        find_update event records the move."""
         if not self.neutron_ok:
             return
         s = self.s
@@ -912,8 +913,10 @@ class Sortie:
         if near is not None:
             if near in self.new_finds and wt > near["reading_wt"] and self.bound_stored <= near["bound95"]:
                 near.update(est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound_stored, 2),
-                            reading_wt=rnd(wt, 3), anchor=self.anchor)
+                            pf_bound95=rnd(self.bound_filter, 2), reading_wt=rnd(wt, 3), anchor=self.anchor)
                 self.true_find_xy[near["find_id"]] = (self.tx, self.ty)
+                self.event("find_update", find_id=near["find_id"], est=near["est"], bound95=near["bound95"],
+                           pf_bound95=near["pf_bound95"], reading_wt=near["reading_wt"], anchor=self.anchor)
             return
         self.work_check("find")
         fid = self.c.next_find_id()

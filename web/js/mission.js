@@ -338,12 +338,11 @@ function searchMarks() {
   for (const m of marks) for (const o of [m.ring, m.lbl]) { world.scene.remove(o); if (o.geometry) o.geometry.dispose(); if (o.element) o.element.remove(); }
   marks = [];
   const run = S.run, cr = S.cr, T0 = run.times[0], T1 = run.tEnd;
-  const findEv = new Map(cr.iceEvents.filter((e) => e.type === "find").map((e) => [e.find_id, e]));
   for (const e of cr.iceEvents) {
     if (e.type !== "search_start" || e.t > T1) continue;
     const se = searchEnd(e), end = se.end;
     if (se.t1 + SEARCH_LABEL_AFTER_S < T0) continue;
-    const f = findEv.get(e.find_id);
+    const f = cr.findAt(e.find_id, e.t);   // the find as the search began on it
     if (!f || !run.agencies.includes(e.scout)) continue;
     const ring = world.ring(f.est[0], f.est[1], e.radius_m, world.lineMat(hexInt(scol(e.scout)), 3, { dashed: true }));
     const p = world.groundL(f.est[0], f.est[1]);

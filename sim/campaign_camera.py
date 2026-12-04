@@ -1215,6 +1215,23 @@ class CameraSortie(Sortie):
         s, r = self.s, self.rover
         leg = self._leg_list(act)
         start = (self.ex, self.ey)
+        surveyed = False
+
+        def drive(x, y):
+            # Inside a search grid, once a fix survey has left the grid, the
+            # way back to the grid point is a transit: not survey_m, and its
+            # readings are ordinary ones (draft 4.4), not the search's. The
+            # search's log reopens at the grid point (Sortie._search_grid).
+            if not (surveyed and act == ACT["search"]):
+                return self._drive(x, y, act)
+            log, self._search_log = self._search_log, None
+            self.transit = True
+            try:
+                return self._drive(x, y, ACT["survey"])
+            finally:
+                self.transit = False
+                self._search_log = log
+
         if self._passed is not None:
             if self._passed is leg and self._passed_by_survey(gx, gy, leg, start):
                 return True
@@ -1240,7 +1257,7 @@ class CameraSortie(Sortie):
                                reason="no_landmark_on_leg", reach_m=s.fix_reach_m, d_since_fix_m=rnd(self.d_fix, 1),
                                goal=[rnd(gx, 2), rnd(gy, 2)], true_err_m=rnd(math.hypot(self.errx, self.erry), 3))
                 break
-            if not self._drive(*plan["depart"], act):
+            if not drive(*plan["depart"]):
                 return False
             if self.lost or not self.nav_ok:
                 break
@@ -1248,6 +1265,7 @@ class CameraSortie(Sortie):
                          in_step=False, late=bool(plan["late"]), detour_planned_m=rnd(plan["cost"], 1),
                          depart_at_m=rnd(plan["s_depart"], 1), fix_at_m=rnd(plan["s_fix"], 1),
                          due_at_m=rnd(plan["due"], 1), retry_floor_m=rnd(plan["floor"], 1))
+            surveyed = True
             if self.lost:
                 return False
             if not self._last_fixed:
@@ -1260,7 +1278,7 @@ class CameraSortie(Sortie):
             if self._passed_by_survey(gx, gy, leg, start):
                 return True
             self._passed = None
-        return self._drive(gx, gy, act)
+        return drive(gx, gy)
 
     def _leg_list(self, act):
         """The waypoint list of the leg being driven, as Sortie.run drives it:

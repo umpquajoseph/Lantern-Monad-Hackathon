@@ -20,8 +20,10 @@ How a run works:
 - Position error is sampled, never computed by a filter (draft 4.2): after a
   fix the error is drawn from C23 Table 2 (trajectory 1 on a wrong match,
   2 and 3 pooled otherwise) and grows by drift_frac per metre driven.
-- A sortie's results reach the shared maps when it docks. Sorties that are
-  out at the same time plan on the maps as they stood at their launch.
+- A sortie's results reach the shared maps when it docks; a lost Scout's
+  at the time it is lost, or never (Settings.lost_data_relayed). Sorties
+  that are out at the same time plan on the maps as they stood at their
+  launch.
 
 Random streams are keyed by (seed, purpose, Scout, sortie number), so the
 same Scout's n-th sortie meets the same faults and draws under every design
@@ -71,6 +73,15 @@ POSE_COLS = ["t", "true_x", "true_y", "true_heading", "est_x", "est_y", "bound95
 
 def rnd(x, nd=3):
     return None if x is None else round(float(x), nd)
+
+
+def drill_xy(f):
+    """Where a confirmed find is drilled: its confirmed position, the find
+    and the matching reading fused by their bounds (crossing.
+    judge_search_detail, stored by the dock as confirm_est), or the find's
+    own est when there is none. Draft 4.4: a drill is for "a deposit
+    already located twice"."""
+    return f.get("confirm_est") or f["est"]
 
 
 def rng_for(seed: int, *key: int) -> np.random.Generator:
@@ -892,7 +903,8 @@ class Sortie:
         over the threshold is a find, unless a known find holds it
         (_nearest_find). A sortie's own find takes a stronger reading in its
         place only when that reading's bound is no larger, so a pass on the
-        way home cannot widen the search the other Scout makes."""
+        way home cannot widen the search the other Scout makes; a
+        find_update event records the move."""
         if not self.neutron_ok:
             return
         s = self.s
@@ -910,8 +922,10 @@ class Sortie:
         if near is not None:
             if near in self.new_finds and wt > near["reading_wt"] and self.bound_stored <= near["bound95"]:
                 near.update(est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound_stored, 2),
-                            reading_wt=rnd(wt, 3), anchor=self.anchor)
+                            pf_bound95=rnd(self.bound_filter, 2), reading_wt=rnd(wt, 3), anchor=self.anchor)
                 self.true_find_xy[near["find_id"]] = (self.tx, self.ty)
+                self.event("find_update", find_id=near["find_id"], est=near["est"], bound95=near["bound95"],
+                           pf_bound95=near["pf_bound95"], reading_wt=near["reading_wt"], anchor=self.anchor)
             return
         self.work_check("find")
         fid = self.c.next_find_id()
@@ -939,13 +953,31 @@ class Sortie:
         return best
 
     # ------------------------------------------------------------ work items
+    def _stop_reason(self):
+        """Why the sortie stopped its work: 'lost', or the turn-back reason."""
+        return "lost" if self.lost else (self.turn_reason or "turn_back")
+
+    def search_dropped(self, f, reason):
+        """An assigned search the Scout gives up before its grid begins
+        (no search_start): a search_abandoned event with started false and
+        no points. reason: 'neutron' (spectrometer failed), 'budget' (survey_m
+        spent), or why the sortie stopped (_stop_reason)."""
+        self.event("search_abandoned", find_id=f["find_id"], reason=reason, started=False,
+                   dist_m=rnd(math.hypot(f["est"][0] - self.ex, f["est"][1] - self.ey), 2),
+                   radius_m=None, points_done=0, points_planned=0, partial=None, combined_bound95=None)
+
     def search(self, f) -> bool:
         s = self.s
         if not self.neutron_ok:
+            self.search_dropped(f, "neutron")
             return False
         # The drive to a find is transit, as the route there is (run): only
         # the search's own grid counts against survey_m.
         if not self.transit_to([tuple(f["est"])]):
+            self.search_dropped(f, self._stop_reason())
+            return False
+        if not self.neutron_ok:
+            self.search_dropped(f, "neutron")
             return False
         # A camera Scout gives up on a waypoint it cannot reach (event
         # waypoint_skipped) and drive_to still returns. Searching from there
@@ -955,7 +987,7 @@ class Sortie:
         gap = math.hypot(f["est"][0] - self.ex, f["est"][1] - self.ey)
         reach = X.search_area(f, self.bound_stored, s)
         if gap > reach:
-            self.event("search_abandoned", find_id=f["find_id"], reason="unreached", dist_m=rnd(gap, 2),
+            self.event("search_abandoned", find_id=f["find_id"], reason="unreached", started=False, dist_m=rnd(gap, 2),
                        radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None)
             return False
         pts0 = X.search_points(f, reach, s)      # the grid as planned from here (the drive it holds)
@@ -970,6 +1002,7 @@ class Sortie:
         self.event("search_start", find_id=f["find_id"], radius_m=rnd(radius, 2),
                    find_bound95=f["bound95"], searcher_bound95=rnd(self.bound_stored, 2), combined_bound95=rnd(comb, 2))
         readings, true_xy = [], []
+        n_pts = 0           # grid points reached and read; readings also holds those on the move
         for px, py in pts:
             stop = None
             # Readings on the move between grid points are the search's too (reading).
@@ -979,9 +1012,9 @@ class Sortie:
             finally:
                 self._search_log = None
             if not ok:
-                stop = "lost" if self.lost else (self.turn_reason or "turn_back")
+                stop = self._stop_reason()
             elif not self.neutron_ok:
-                stop = "fault"
+                stop = "neutron"
             if stop:
                 # Cut short. The readings so far still count: a match inside
                 # the rule confirms as a full search would. Otherwise the
@@ -990,11 +1023,12 @@ class Sortie:
                 det = X.judge_search_detail(f, readings, s)
                 if det["result"] == "confirmed" and not self.lost:
                     break
-                self.event("search_abandoned", find_id=f["find_id"], reason=stop,
+                self.event("search_abandoned", find_id=f["find_id"], reason=stop, started=True,
                            dist_m=rnd(math.hypot(f["est"][0] - self.ex, f["est"][1] - self.ey), 2),
-                           radius_m=rnd(radius, 2), points_done=len(readings), points_planned=len(pts),
-                           partial=det["reason"], combined_bound95=rnd(comb, 2))
+                           radius_m=rnd(radius, 2), points_done=n_pts, points_planned=len(pts),
+                           readings=len(readings), partial=det["reason"], combined_bound95=rnd(comb, 2))
                 return False
+            n_pts += 1
             wt = self.read_here()
             readings.append((self.ex, self.ey, self.bound_stored, wt, self.anchor))
             true_xy.append((self.tx, self.ty))
@@ -1088,20 +1122,32 @@ class Sortie:
             if not self.drive_to(wx, wy, ACT["descent"]):
                 break
             self.corridor_k = k
-        items = [("search", f) for f in searches] + [("drill", f) for f in drills]
+        # Work items and where each is: a search at the find, a drill at
+        # the confirmed position (drill_xy).
+        items = [("search", f, f["est"]) for f in searches] + [("drill", f, drill_xy(f)) for f in drills]
         # Visit work items nearest-first, then the lanes reserved at launch.
-        while items and not self.returning and not self.lost:
-            k = min(range(len(items)), key=lambda i: math.hypot(items[i][1]["est"][0] - self.ex,
-                                                                 items[i][1]["est"][1] - self.ey))
-            kind, f = items.pop(k)
-            if self.survey_used >= s.survey_m:
+        # Every assigned search ends in an event: search_end, or
+        # search_abandoned, here (search_dropped) for those never begun.
+        while items:
+            if self.returning or self.lost:
+                why = self._stop_reason()
                 break
-            if not self.transit_to(c.route((self.ex, self.ey), f["est"])):
+            if self.survey_used >= s.survey_m:
+                why = "budget"
+                break
+            k = min(range(len(items)), key=lambda i: math.hypot(items[i][2][0] - self.ex, items[i][2][1] - self.ey))
+            kind, f, xy = items.pop(k)
+            if not self.transit_to(c.route((self.ex, self.ey), xy)):
+                items.append((kind, f, xy))
+                why = self._stop_reason()
                 break
             if kind == "search":
                 self.search(f)
             elif self.drills_left > 0:
-                self.drill(f, f["est"])
+                self.drill(f, xy)
+        for kind, f, _xy in items:
+            if kind == "search":
+                self.search_dropped(f, why)
         ex, ey = c.entry
         # How the lane plan ends: "lanes" (every lane given was driven, end
         # to end or part-driven),
@@ -1419,9 +1465,12 @@ class Campaign:
                 so = self._launch(sc, count[sc], t)
                 if so.outcome == "lost":
                     alive.discard(sc)
-                    self._apply(so, t_arr=None)
+                    heapq.heappush(heap, (self._loss_known_t(so), 0, seq, "lost", sc, so)); seq += 1
                 else:
                     heapq.heappush(heap, (so.t, 0, seq, "arrive", sc, so)); seq += 1
+            elif kind == "lost":
+                self._apply(payload, t_arr=t, data=s.lost_data_relayed)
+                self._sortie_record(payload)
             else:
                 so = payload
                 self._apply(so, t_arr=t)
@@ -1470,7 +1519,7 @@ class Campaign:
                 searches.append(f)
                 f["_busy"] = so.sid
         drills = []
-        for f in sorted(self.finds, key=lambda f: math.hypot(f["est"][0] - self.entry[0], f["est"][1] - self.entry[1])):
+        for f in sorted(self.finds, key=lambda f: math.hypot(drill_xy(f)[0] - self.entry[0], drill_xy(f)[1] - self.entry[1])):
             if len(drills) >= s.drill_sites_max:
                 break
             if f["status"] == "confirmed" and f.get("_busy") is None:
@@ -1500,17 +1549,36 @@ class Campaign:
                                          **getattr(so, "extra", {})}
         return so
 
-    def _apply(self, so: Sortie, t_arr):
-        """What the dock does when a sortie ends: maps, finds, lanes, merge."""
+    def _loss_known_t(self, so: Sortie) -> float:
+        """When the dock learns what a lost sortie did: the time of its lost
+        event if its data is relayed (Settings.lost_data_relayed), else when
+        it is overdue (launch + sortie_h), never before the loss."""
+        t_lost = next((float(e["t"]) for e in so.events if e["type"] == "lost"), so.t)
+        if self.s.lost_data_relayed:
+            return t_lost
+        return max(t_lost, so.t_launch + self.s.sortie_h * 3600.0)
+
+    def _apply(self, so: Sortie, t_arr, data=True):
+        """What the dock does when a sortie's results reach it at t_arr (its
+        arrival, or a lost Scout's _loss_known_t): maps, finds, lanes, merge.
+        data False: a lost Scout whose data never reaches the dock. Its
+        lanes and the finds it was given go back to the pool; nothing else
+        changes. Its events stay in the record, which logs what happened."""
         s = self.s
         self.events.extend(so.events)
+        for f in self.finds:
+            if f.get("_busy") == so.sid:
+                f["_busy"] = None
+        if not data:
+            for lid in so.planned_lanes:
+                self.lane_state[lid] = "pending"
+            self.added_by_sortie[so.sid] = 0
+            self.map_size_after = len(self.map_rows)
+            return
         # A part-driven lane is not given out again: its end was given up
         # unreached, and a later sortie would give it up the same way.
         for lid in so.planned_lanes:
             self.lane_state[lid] = "done" if lid in so.lanes_done else "part" if lid in so.lanes_part else "pending"
-        for f in self.finds:
-            if f.get("_busy") == so.sid:
-                f["_busy"] = None
         by_id = {f["find_id"]: f for f in self.finds}
         for fid, result, det in so.search_results:
             f = by_id[fid]
@@ -1529,7 +1597,7 @@ class Campaign:
         self.rim_window.extend(so.rims)
         self.pool.extend(so.sightings)
         self.added_by_sortie[so.sid] = 0
-        if s.map_refinement and self.pool and t_arr is not None:
+        if s.map_refinement and self.pool:
             added = X.merge_sightings(self.pool, self.map_arr, s, len(self.added) + 1)
             if added:
                 drop = set()
@@ -1555,8 +1623,6 @@ class Campaign:
                 self.added_by_sortie[so.sid] = len(added)
                 self._rebuild_map()
         self.map_size_after = len(self.map_rows)
-        if t_arr is None:
-            self._sortie_record(so)
 
     def _sortie_record(self, so: Sortie):
         rec = {"sortie_id": so.sid, "scout": so.scout, "n": so.n, "t_start": rnd(so.rows[0][0], 1),

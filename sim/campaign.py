@@ -558,6 +558,7 @@ class Sortie:
         self.sightings: list = []
         self.new_finds: list = []
         self._search_log = None       # (readings, true positions) while a search's grid is driven
+        self.grid_leg = None          # the search grid's points while it is driven (a leg for the camera fix planner)
         self.search_results: list = []     # (find_id, result, detail)
         self.drilled: list = []            # find ids
         self.lanes_done: list = []      # lanes driven end to end
@@ -966,6 +967,24 @@ class Sortie:
                    dist_m=rnd(math.hypot(f["est"][0] - self.ex, f["est"][1] - self.ey), 2),
                    radius_m=None, points_done=0, points_planned=0, partial=None, combined_bound95=None)
 
+    def _not_at_work(self, xy):
+        """Why the Scout may not work at xy now, or None: 'lost' or the
+        turn-back reason (a Scout that must head home heads home; one lost
+        does nothing), or 'unreached' (its estimate farther than cam_arrive_m
+        from xy: a site given up on the way, or a fix survey's far end)."""
+        if self.lost or self.returning or not self.nav_ok:
+            return self._stop_reason() if (self.lost or self.returning) else "fault"
+        if math.hypot(xy[0] - self.ex, xy[1] - self.ey) > self.s.cam_arrive_m:
+            return "unreached"
+        return None
+
+    def drill_abandoned(self, f, tgt, reason):
+        """An assigned drill not made: the find stays confirmed, open for a
+        later sortie's drill. reason: as _not_at_work, 'budget' (survey_m
+        spent before it), or 'no_drill_left' (drill_sites_max used)."""
+        self.event("drill_abandoned", find_id=f["find_id"], reason=reason, target=[rnd(v, 2) for v in tgt],
+                   dist_m=rnd(math.hypot(tgt[0] - self.ex, tgt[1] - self.ey), 2), bound95=rnd(self.bound_stored, 2))
+
     def search(self, f) -> bool:
         s = self.s
         if not self.neutron_ok:
@@ -996,6 +1015,22 @@ class Sortie:
         if self.anchor == "dock":
             # crossing brief: a search is fix-anchored, never on the dock's error alone.
             self.work_check("search", force=True)
+        # A fix before the work can end with the Scout lost, turned for home
+        # or away from the find: then no search.
+        why = self._not_at_work(f["est"])
+        if why == "unreached":
+            gap = math.hypot(f["est"][0] - self.ex, f["est"][1] - self.ey)
+            reach = X.search_area(f, self.bound_stored, s)
+            if gap > reach:
+                self.event("search_abandoned", find_id=f["find_id"], reason="unreached", started=False,
+                           dist_m=rnd(gap, 2), radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None)
+                return False
+        elif why:
+            self.search_dropped(f, why)
+            return False
+        if not self.neutron_ok:
+            self.search_dropped(f, "neutron")
+            return False
         radius = X.search_area(f, self.bound_stored, s)
         pts = X.search_points(f, radius, s)
         comb = math.hypot(f["bound95"], self.bound_stored)
@@ -1003,6 +1038,15 @@ class Sortie:
                    find_bound95=f["bound95"], searcher_bound95=rnd(self.bound_stored, 2), combined_bound95=rnd(comb, 2))
         readings, true_xy = [], []
         n_pts = 0           # grid points reached and read; readings also holds those on the move
+        self.grid_leg = [(float(px), float(py)) for px, py in pts]
+        try:
+            return self._search_grid(f, pts, radius, comb, readings, true_xy, n_pts)
+        finally:
+            self.grid_leg = None
+
+    def _search_grid(self, f, pts, radius, comb, readings, true_xy, n_pts) -> bool:
+        """Drive a search's grid, read at each point, and judge it (search)."""
+        s = self.s
         for px, py in pts:
             stop = None
             # Readings on the move between grid points are the search's too (reading).
@@ -1055,16 +1099,35 @@ class Sortie:
         return True
 
     def drill(self, f, tgt) -> bool:
+        """Drill at tgt, only when the Scout is there and still allowed to
+        work (_not_at_work), before the pre-drill fix and after it; else
+        drill_abandoned."""
         if not self.transit_to([tuple(tgt)]):
+            self.drill_abandoned(f, tgt, self._stop_reason())
             return False
-        self.work_check("drill")
+        why = self._not_at_work(tgt)
+        if why is None:
+            self.work_check("drill")
+            why = self._not_at_work(tgt)
+        if why:
+            self.drill_abandoned(f, tgt, why)
+            return False
         s = self.s
         self.stop(s.drill_h * 3600, "drill", self.em["p_drill_w"], ACT["drill"])
-        tfx, tfy = self.true_find_xy[f["find_id"]]
+        # The deposit the drill was aimed at: the one the find's reading was
+        # on (crossing.deposits_under at the finder's true position, as
+        # search_end's find_deposits), the nearest if several; none for a
+        # find on no deposit. miss_m: from where it drilled to that deposit's
+        # true centre.
+        ice = self.w.ice
+        deps = X.deposits_under(self.true_find_xy[f["find_id"]], ice, s)
+        dep = min(deps, key=lambda k: math.hypot(self.tx - ice[k]["x"], self.ty - ice[k]["y"])) if deps else None
         self.event("drill", find_id=f["find_id"], est=[rnd(self.ex, 2), rnd(self.ey, 2)],
-                   true_err_m=rnd(math.hypot(self.errx, self.erry), 3),
-                   miss_m=rnd(math.hypot(self.tx - tfx, self.ty - tfy), 3),
-                   hit=X.deposit_at((self.tx, self.ty), self.w.ice, s) is not None)
+                   target=[rnd(v, 2) for v in tgt], bound95=rnd(self.bound_stored, 2),
+                   pf_bound95=rnd(self.bound_filter, 2), true_err_m=rnd(math.hypot(self.errx, self.erry), 3),
+                   deposit=dep, miss_m=(rnd(math.hypot(self.tx - ice[dep]["x"], self.ty - ice[dep]["y"]), 3)
+                                        if dep is not None else None),
+                   hit=X.deposit_at((self.tx, self.ty), ice, s) is not None)
         self.drills_left -= 1
         self.drilled.append(f["find_id"])
         return True
@@ -1126,8 +1189,9 @@ class Sortie:
         # the confirmed position (drill_xy).
         items = [("search", f, f["est"]) for f in searches] + [("drill", f, drill_xy(f)) for f in drills]
         # Visit work items nearest-first, then the lanes reserved at launch.
-        # Every assigned search ends in an event: search_end, or
-        # search_abandoned, here (search_dropped) for those never begun.
+        # Every assigned search and drill ends in an event: search_end or
+        # search_abandoned (search_dropped here for those never begun), drill
+        # or drill_abandoned.
         while items:
             if self.returning or self.lost:
                 why = self._stop_reason()
@@ -1145,9 +1209,13 @@ class Sortie:
                 self.search(f)
             elif self.drills_left > 0:
                 self.drill(f, xy)
-        for kind, f, _xy in items:
+            else:
+                self.drill_abandoned(f, xy, "no_drill_left")
+        for kind, f, xy in items:
             if kind == "search":
                 self.search_dropped(f, why)
+            else:
+                self.drill_abandoned(f, xy, why)
         ex, ey = c.entry
         # How the lane plan ends: "lanes" (every lane given was driven, end
         # to end or part-driven),

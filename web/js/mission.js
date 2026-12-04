@@ -1343,10 +1343,14 @@ function renderScouts(t, k) {
 }
 
 // A drill's hidden truth, with only the fields the record has (miss_m and hit
-// are newer than the stand-in records; true_err_m is in every record).
+// are newer than the stand-in records; true_err_m is in every record). With
+// `deposit` (docs/handoffs.md) miss_m is to the deposit's centre, null when
+// the find was on no deposit; before it, to the finder's reading point.
 function drillTruth(d) {
   const bits = [];
-  if (d.miss_m != null) bits.push(`${fmtNum(d.miss_m, 1)} m from the reading point`);
+  const toDep = "deposit" in d;
+  if (d.miss_m != null) bits.push(`${fmtNum(d.miss_m, 1)} m from ${toDep ? "the deposit's centre" : "the reading point"}`);
+  else if (toDep) bits.push("the find was on no deposit");
   if (d.hit != null) bits.push(d.hit ? "on a deposit" : "no deposit under the drill");
   if (!bits.length && d.true_err_m != null) bits.push(`the Scout was ${fmtNum(d.true_err_m, 1)} m off its estimate`);
   return bits.join(", ");

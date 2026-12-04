@@ -638,24 +638,28 @@ class CameraSortie(Sortie):
         return not self.opportunistic       # check() looks for its own landmark
 
     def work_check(self, why, force=False, work_m=0.0):
-        """A fix before a search or a drill when the stored bound would pass
-        drill_limit_m by the work's end (now, plus drift_frac over work_m, the
-        search grid's driving): draft 4.2 keeps the 95th-percentile error
-        under the drill-site limit along the whole sortie, and a search's
-        matching reading is where the drill goes. `force` (a search on the
-        dock's error alone, Sortie.search) asks for one whatever the bound.
-        A find is logged with the bound it has (draft 4.4 stores the bound
-        with the reading); no fix first.
+        """A fix before a drill when the stored bound at the drill site passes
+        drill_limit_m (draft 4.2: the drill-site limit; Figure 1a's drill-site
+        error). Before a search, only `force`: a search on the dock's error
+        alone (Sortie.search; crossing brief: a search is fix-anchored).
+        Fixes during the search grid come by distance, as on any leg
+        (Sortie.grid_leg, _leg_list): draft 4.2 keeps the 95th-percentile
+        error under the limit "along the whole sortie". A find is logged
+        with the bound it has (draft 4.4 stores the bound with the reading);
+        no fix first.
 
         The fix: a half survey of the mapped landmark that adds the least
-        driving from here round it and back (_pick_landmark back_to); before
-        a drill the Scout then drives back to the drill site, before a search
-        it goes on to the grid. Fix modes with a landmark survey only
-        ('preplanned', 'scheduled'), and none while a fix is under way. One
-        try per work site: Sortie.search asks again when the Scout is still on
-        the dock's error, which a try that found no landmark leaves it on."""
+        driving from here round it and back (_pick_landmark back_to), then
+        the drive back to the work site. Fix modes with a landmark survey
+        only ('preplanned', 'scheduled'), none while a fix is under way, and
+        none within check_min_spacing_m of the last fix attempt (as
+        Sortie.work_check). One try per work site."""
         s = self.s
         if why not in ("search", "drill") or self.opportunistic or self._fix is not None or not self.nav_ok:
+            return
+        if self.d_chk < s.check_min_spacing_m:
+            return
+        if why == "search" and not force:
             return
         if not force and self.bound_stored + s.drift_frac * work_m <= s.drill_limit_m:
             return
@@ -666,12 +670,13 @@ class CameraSortie(Sortie):
         site = (self.ex, self.ey)
         lm = self._pick_landmark(back_to=site)
         if lm is None:
-            self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
+            self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)],
+                       bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound, 2),
                        reason="no_landmark", reach_m=s.fix_reach_m, d_since_fix_m=rnd(self.d_fix, 1),
                        true_err_m=rnd(math.hypot(self.errx, self.erry), 3), before=why)
             return
         self._survey(*lm, why=why, in_step=False)
-        if why == "drill" and not self.lost and self.nav_ok:
+        if not self.lost and self.nav_ok:
             self.transit_to([site])
 
     def _fix_stops_s(self, n):
@@ -756,7 +761,11 @@ class CameraSortie(Sortie):
                 if not math.isfinite(back):
                     continue
                 arc = sum(math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1))
-                cost = math.dist((ex, ey), pts[0]) + arc + back
+                # First the surveys whose drive back keeps the stored bound at
+                # the work site under drill_limit_m (draft 4.2 e(d) = e_fix +
+                # drift_frac * d from the fix), then the least driving.
+                over = stored_e_fix(s) + s.drift_frac * back > s.drill_limit_m
+                cost = (over, math.dist((ex, ey), pts[0]) + arc + back)
                 if best_cost is None or cost < best_cost:
                     best, best_cost = (int(i), cx, cy, d, pts), cost
                 continue
@@ -823,7 +832,8 @@ class CameraSortie(Sortie):
         if lm is None:
             # Retried once check_min_spacing_m more is driven; d_fix keeps growing.
             self.d_chk = 0.0
-            self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
+            self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)],
+                       bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound, 2),
                        reason="no_landmark", reach_m=s.fix_reach_m, d_since_fix_m=rnd(self.d_fix, 1),
                        true_err_m=rnd(math.hypot(self.errx, self.erry), 3))
             return
@@ -846,6 +856,9 @@ class CameraSortie(Sortie):
         each_s, once_s = self._fix_stops_s(len(pts))
         f = self._open_fix(row, cx, cy, d)
         stops, skipped = 0, []
+        # A survey taken inside a search's grid leaves the grid: its readings
+        # are not the search's (Sortie.reading), which reads the area itself.
+        search_log, self._search_log = self._search_log, None
         try:
             for k, (px, py) in enumerate(pts):
                 n_missed = len(self.missed)
@@ -864,6 +877,7 @@ class CameraSortie(Sortie):
                 self.stop(once_s, "check", self.em["p_stop_w"], ACT["check"])
         finally:
             self._fix = None
+            self._search_log = search_log
         # Progress toward survey points is not progress toward the sortie's
         # goals, but the survey's drive time is drive time (overhead()). Inside
         # a step it reaches overhead() through that step's time["drive"]
@@ -1221,7 +1235,8 @@ class CameraSortie(Sortie):
                 if self.d_fix >= self.spacing_nominal and self.d_chk >= s.check_min_spacing_m:
                     # Due (or overdue) and this leg holds no landmark: the next leg tries.
                     self.d_chk = 0.0
-                    self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound, 2),
+                    self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)],
+                       bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound, 2),
                                reason="no_landmark_on_leg", reach_m=s.fix_reach_m, d_since_fix_m=rnd(self.d_fix, 1),
                                goal=[rnd(gx, 2), rnd(gy, 2)], true_err_m=rnd(math.hypot(self.errx, self.erry), 3))
                 break
@@ -1251,10 +1266,13 @@ class CameraSortie(Sortie):
         """The waypoint list of the leg being driven, as Sortie.run drives it:
         the descent corridor, the return (route to the floor entry, then the
         corridor up, as Sortie.run builds it on turning home), or the transit
-        or lane set by transit_to and lane. None for a search or drill drive."""
+        or lane set by transit_to and lane, or a search's grid
+        (Sortie.grid_leg)."""
         c = self.c
         if act == ACT["descent"]:
             return c.corridor
+        if act == ACT["search"]:
+            return self.grid_leg
         if act == ACT["return"]:
             if self._return_leg is None:
                 # Sortie.run's own list, from the same estimate (its first drive_to is this call).
@@ -1309,12 +1327,12 @@ class CameraSortie(Sortie):
         can be passed: the next waypoint of its leg, or the next leg's route,
         planned from the Scout's estimate (the floor entry, a transit's or a
         lane's end). Never passed: the dock end of the return (Sortie.run
-        homes on the dock from the route's end, _can_home), and a goal on no
-        leg (a find, a search point or a drill site: the work is done where
-        the drive ends).
+        homes on the dock from the route's end, _can_home), a search grid's
+        points (each is read where it stands), and a goal on no leg (a find
+        or a drill site: the work is done where the drive ends).
         Logged as waypoint_skipped, reason passed_by_fix."""
         k = self._index_in(leg, gx, gy)
-        if k is None or (leg is self._return_leg and k == len(leg) - 1):
+        if k is None or (leg is self._return_leg and k == len(leg) - 1) or leg is self.grid_leg:
             return False
         px, py = leg[k - 1] if k else start
         ux, uy = gx - px, gy - py

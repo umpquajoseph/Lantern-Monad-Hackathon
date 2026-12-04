@@ -26,7 +26,7 @@ const COLS = [
   ["confirmed", "Confirmed", "Results", (v) => v, "Finds a second Scout confirmed"],
   ["false_confirmed", "False conf.", "Results", (v) => v, "Confirmed, but no deposit there in the hidden truth"],
   ["deposits_missed", "Missed", "Results", (v, r) => (r.n_deposits != null ? `${v}/${r.n_deposits}` : v), "Hidden deposits with no confirmed find"],
-  ["area_km2", "Area", "Results", (v) => `${fmtNum(v, 2)} km²`, "Area surveyed"],
+  ["area_km2", "Area", "Results", (v) => `${fmtNum(v, 2)} km²`, "Ground the neutron spectrometer read"],
   ["h_wait", "Dock wait", "Results", (v) => `${fmtNum(v, 1)} h`, "Hours spent queueing for the dock"],
 ];
 

@@ -96,6 +96,7 @@ class World:
     ice: list               # hidden deposits [{x, y, radius, peak}]
     standin: str | None = None
     map_index: np.ndarray | None = None   # (M,) row of craters each map_start row stands for
+    region: np.ndarray | None = None      # (H, W) bool, the ground a Scout can survey for ice: deposits lie in it, lanes are planned in it
 
     @property
     def bounds(self):
@@ -170,9 +171,11 @@ def standin_world(seed: int, s: Settings, ranges: WorldRanges) -> World:
     # sim/orbital_map.py: the one map cut and its orbital position and size error.
     map_start, in_map, _ = orbital_map(craters, rng, ranges, missing_share_large=draws["missing_share_large"])
 
-    # Hidden ice: inside the floor, within survey reach of the descent end.
+    # Hidden ice: inside the floor, within survey reach of the descent end:
+    # the stand-in's survey region, where its lanes are planned too.
     route = descent_route_cached(z, sl, floor, x0, y0, cell, dock, s.pitch_limit_deg, s.roll_limit_deg)
     ex, ey = route[-1]
+    region = floor & (np.hypot(gx - ex, gy - ey) <= s.survey_reach_m)
     ice = []
     tries = 0
     while len(ice) < draws["n_deposits"] and tries < 10000:
@@ -188,7 +191,7 @@ def standin_world(seed: int, s: Settings, ranges: WorldRanges) -> World:
     craters, map_start, in_map = clear_dock(craters, map_start, in_map, dock, ranges.dock_clear_m)
     return World(site="shoemaker", file="shoemaker_5m_window.npz", x0=x0, y0=y0, cell=cell,
                  height=z, slope=sl, floor=floor, craters=craters, map_start=map_start, dock=dock,
-                 draws=draws, ice=ice, map_index=np.flatnonzero(in_map),
+                 draws=draws, ice=ice, map_index=np.flatnonzero(in_map), region=region,
                  standin="world: Shoemaker LOLA 5 m window, not PSR floor; seeded craters 7.5-20 m "
                          "(sim/campaign.py standin_world, site 'shoemaker')")
 
@@ -543,6 +546,7 @@ class Sortie:
         self.events: list = []
         self.sightings: list = []
         self.new_finds: list = []
+        self._search_log = None       # (readings, true positions) while a search's grid is driven
         self.search_results: list = []     # (find_id, result, detail)
         self.drilled: list = []            # find ids
         self.lanes_done: list = []      # lanes driven end to end
@@ -686,7 +690,11 @@ class Sortie:
             self.lost = True
             self.event("lost", energy_kwh=0.0, **self._flat_reason())
             return
-        if self.act == ACT["survey"] and self.d_read >= s.reading_spacing_m:
+        # Readings on all driving: each Scout "stores every neutron
+        # spectrometer and radar reading with its estimated position" (draft
+        # 4.4), and VIPER's NSS makes "near continuous observations" while
+        # roving (VIPER PIP sec. 4.3.2.1).
+        if self.d_read >= s.reading_spacing_m:
             self.d_read = 0.0
             self.reading()
         if checks and self.nav_ok and self._check_due() and self._map_predicts():
@@ -877,17 +885,29 @@ class Sortie:
         return wt
 
     def reading(self):
+        """One reading on the move. Inside a search it is the searcher's
+        reading of the area, for the verdict (draft 4.4: "confirmed if a
+        matching reading is recorded there"), never a new find. Elsewhere one
+        over the threshold is a find, unless a known find holds it
+        (_nearest_find). A sortie's own find takes a stronger reading in its
+        place only when that reading's bound is no larger, so a pass on the
+        way home cannot widen the search the other Scout makes."""
         if not self.neutron_ok:
             return
         s = self.s
         wt = self.read_here()
+        if self._search_log is not None:
+            self._search_log[0].append((self.ex, self.ey, self.bound_stored, wt, self.anchor))
+            self._search_log[1].append((self.tx, self.ty))
         if wt < s.find_threshold_wt:
             return
         self.event("reading", reading_wt=rnd(wt, 3), est=[rnd(self.ex, 2), rnd(self.ey, 2)],
                    bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound_filter, 2), anchor=self.anchor)
+        if self._search_log is not None:
+            return
         near = self._nearest_find(self.ex, self.ey)
         if near is not None:
-            if near in self.new_finds and wt > near["reading_wt"]:
+            if near in self.new_finds and wt > near["reading_wt"] and self.bound_stored <= near["bound95"]:
                 near.update(est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound_stored, 2),
                             reading_wt=rnd(wt, 3), anchor=self.anchor)
                 self.true_find_xy[near["find_id"]] = (self.tx, self.ty)
@@ -905,8 +925,13 @@ class Sortie:
                    anchor=self.anchor)
 
     def _nearest_find(self, x, y):
+        """The known find within find_sep_m that a reading there adds to, or
+        None. A find the other Scout's search left unconfirmed holds no
+        reading: a new reading there is new evidence, a new find to check."""
         best, bd = None, self.s.find_sep_m
         for f in self.c.finds_at_launch + self.new_finds:
+            if f.get("status") == "unconfirmed":
+                continue
             d = math.hypot(f["est"][0] - x, f["est"][1] - y)
             if d <= bd:
                 best, bd = f, d
@@ -917,7 +942,9 @@ class Sortie:
         s = self.s
         if not self.neutron_ok:
             return False
-        if not self.drive_to(f["est"][0], f["est"][1], ACT["survey"]):
+        # The drive to a find is transit, as the route there is (run): only
+        # the search's own grid counts against survey_m.
+        if not self.transit_to([tuple(f["est"])]):
             return False
         # A camera Scout gives up on a waypoint it cannot reach (event
         # waypoint_skipped) and drive_to still returns. Searching from there
@@ -942,7 +969,13 @@ class Sortie:
         readings, true_xy = [], []
         for px, py in pts:
             stop = None
-            if not self.drive_to(float(px), float(py), ACT["search"]):
+            # Readings on the move between grid points are the search's too (reading).
+            self._search_log = (readings, true_xy)
+            try:
+                ok = self.drive_to(float(px), float(py), ACT["search"])
+            finally:
+                self._search_log = None
+            if not ok:
                 stop = "lost" if self.lost else (self.turn_reason or "turn_back")
             elif not self.neutron_ok:
                 stop = "fault"
@@ -985,7 +1018,7 @@ class Sortie:
         return True
 
     def drill(self, f, tgt) -> bool:
-        if not self.drive_to(tgt[0], tgt[1], ACT["survey"]):
+        if not self.transit_to([tuple(tgt)]):
             return False
         self.work_check("drill")
         s = self.s
@@ -1060,7 +1093,7 @@ class Sortie:
             kind, f = items.pop(k)
             if self.survey_used >= s.survey_m:
                 break
-            if not self.transit_to(c.route((self.ex, self.ey), f["est"])[:-1]):
+            if not self.transit_to(c.route((self.ex, self.ey), f["est"])):
                 break
             if kind == "search":
                 self.search(f)
@@ -1290,14 +1323,23 @@ class Campaign:
         return pts[1:] + [b]
 
     def _plan_lanes(self):
+        """Survey lanes: lane_segment_m pieces along x, survey_line_spacing_m
+        apart, on the world's survey region (World.region, where the hidden
+        ice lies: one region for both), drivable along the lane and reached
+        from the floor entry."""
         s, w = self.s, self.world
         ex, ey = self.entry
         sp, L = s.survey_line_spacing_m, s.lane_segment_m
-        reach = s.lane_reach_m
         h, wd = w.floor.shape
         # Lanes run along x (heading 0 or 180 deg: the same pitch and roll).
         drivable = severity(self._grad[0], self._grad[1], 0.0, *self._tan_lim) <= 1.0
-        good = w.floor & drivable
+        region = w.floor if w.region is None else w.region
+        good = w.floor & region & drivable
+        ri, rj = np.nonzero(region)
+        if not len(ri):
+            return []
+        # The lane grid stays aligned on the floor entry; it spans the region.
+        reach = float(np.hypot(w.x0 + rj * w.cell - ex, w.y0 + ri * w.cell - ey).max()) + L
 
         lanes = []
         ks = range(-int(reach // sp), int(reach // sp) + 1)
@@ -1306,14 +1348,12 @@ class Campaign:
             for m in range(-int(reach // L) - 1, int(reach // L) + 1):
                 xa, xb = ex + m * L, ex + (m + 1) * L
                 xm = (xa + xb) / 2
-                if math.hypot(xm - ex, y - ey) > reach:
-                    continue
                 xs = np.arange(xa, xb + 1e-9, w.cell)
                 jj = np.round((xs - w.x0) / w.cell).astype(int)
                 ii = int(round((y - w.y0) / w.cell))
                 if ii < 0 or ii >= h or jj.min() < 0 or jj.max() >= wd or not good[ii, jj].all():
                     continue
-                if not self.drive_dist(xm, y) <= reach:
+                if not math.isfinite(self.drive_dist(xm, y)):
                     continue
                 lanes.append({"id": len(lanes), "a": (xa, y), "b": (xb, y),
                               "dist_entry": math.hypot(xm - ex, y - ey)})
@@ -1358,6 +1398,10 @@ class Campaign:
             raise ValueError(f"Settings.nav must be 'camera' or 'sampled', not {s.nav!r}")
         heap = []
         seq = 0
+        # First launches one dock charge apart (assumed: the brief gives no
+        # launch order, and every Scout starts full; spacing them by one
+        # charge, brief p.6 '~3 h at the 1.5 kW dock', puts them in the turn
+        # the one dock serves them in once the cycle runs).
         for i, sc in enumerate(self.scouts):
             heapq.heappush(heap, (i * s.dock_charge_h * 3600.0, 1, seq, "launch", sc, None)); seq += 1
         count = {sc: 0 for sc in self.scouts}
@@ -1679,11 +1723,18 @@ class Campaign:
         return rnd(np.percentile(np.concatenate(errs), 95), 3) if errs else None
 
     def _covered_cells(self):
-        """5 m cells within half a lane spacing of the true survey path."""
+        """5 m cells within half a lane spacing of the true path driven with
+        the neutron spectrometer reading: all driving (Sortie._after_move
+        reads on every drive), up to the sortie's spectrometer fault."""
+        dead = {}
+        for e in self.events:
+            if e["type"] == "fault" and e.get("module") == "neutron":
+                dead.setdefault(e["sortie_id"], e["t"])
         pts = []
-        for rows in self.poses.values():
+        for sid, rows in self.poses.items():
             a = np.asarray(rows, float)
-            a = a[np.isin(a[:, 8], (ACT["survey"], ACT["search"]))]
+            if sid in dead:
+                a = a[a[:, 0] <= dead[sid]]
             if len(a):
                 pts.append(a[:, 1:3])
         if not pts:

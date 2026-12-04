@@ -467,11 +467,8 @@ class Settings:
                                                      "conservative); 'along_track': scale error along travel")
     reading_stop_s: float = S(0.0, ASSUMED + "; neutron readings taken while driving")
     searches_per_sortie_max: int = S(4, ASSUMED)
-    survey_reach_m: float = S(1500.0, ASSUMED + "; stand-in world only: deposits within this of the descent end")
-    lane_reach_m: float = S(3000.0, ASSUMED + "; survey lanes on PSR floor within this straight-line distance of "
-                                    "the descent end, on an approach under the slope limit. Nearest lanes go "
-                                    "first; this only matters once nearer floor is surveyed (Nobile: 6.0 km2 of "
-                                    "floor within 3 km driving, docs/paper-findings.md, the Nobile finding)")
+    survey_reach_m: float = S(1500.0, ASSUMED + "; stand-in world only: its survey region (deposits and lanes) "
+                                              "is floor within this of the descent end")
     lane_segment_m: float = S(200.0, ASSUMED + "; lanes are planned in pieces this long")
     find_sep_m: float = S(25.0, ASSUMED + "; a reading this close to a known find adds to it, not a new find")
     # Stand-in world (site 'shoemaker'), the engine's test ground; not PSR floor.
@@ -591,7 +588,8 @@ class WorldRanges:
                                        "to the sizes LOLA resolves poorly")
     crater_sfd_b: float = S(2.0, "Minton 2019 sec. 1.2: cumulative N(>D) ~ D^-b, equilibrium slope about 2 "
                                   "(Fit 2 gives 1.8); docs/terrain/position.md row 5")
-    ice_reach_m: float = S(3000.0, ASSUMED + "; hidden deposits lie on PSR floor within this driving "
+    ice_reach_m: float = S(3000.0, ASSUMED + "; the survey region: hidden deposits lie, and survey lanes are "
+                                            "planned, on PSR floor within this driving "
                                             "distance of the dock. Not derived from the brief: its 1.5 km "
                                             "descent plus half its 4 km survey (p.6) is 3.5 km")
     dock_clear_m: float = S(10.0, ASSUMED + "; the lander sets the dock down on ground clear of craters: no "

@@ -491,6 +491,7 @@ class CampaignWorld:
     ice: list               # hidden deposits [{x, y, radius, peak}]
     standin: str | None = None
     map_index: np.ndarray | None = None   # (M,) row of craters each map_start row stands for
+    region: np.ndarray | None = None      # (H, W) bool, the ground a Scout can survey for ice: deposits lie in it, lanes are planned in it
 
 
 def _world_rng(seed: int, *key: int):
@@ -536,8 +537,10 @@ def campaign_world(site: str, seed: int, ranges=None) -> CampaignWorld:
     over ranges.crater_d_m), which of them the Scouts' starting map holds
     (every crater under orbital_map_min_d_m is missing, plus a random share
     missing_share_large of the rest; each mapped crater carries the orbital
-    error of sim/orbital_map.py), and the hidden ice (uniform over PSR
-    floor under the slope limit within ice_reach_m driving of the dock).
+    error of sim/orbital_map.py), and the hidden ice (uniform over the
+    survey region: PSR floor under the slope limit within ice_reach_m
+    driving of the dock). The world's region is that ground, and the
+    campaign plans its survey lanes in it too (sim/campaign.py _plan_lanes).
     """
     from sim.orbital_map import orbital_map
     from sim.psr_sites import SITES, load_site
@@ -583,7 +586,7 @@ def campaign_world(site: str, seed: int, ranges=None) -> CampaignWorld:
     return CampaignWorld(site=site, file=f"psr_sites/{site}.npz", x0=x0, y0=y0, cell=cell,
                          height=t["height"], slope=t["slope"], floor=t["psr"], craters=craters,
                          map_start=map_start, dock=t["dock"], draws=draws, ice=ice,
-                         map_index=np.flatnonzero(in_map))
+                         map_index=np.flatnonzero(in_map), region=good)
 
 
 def main():

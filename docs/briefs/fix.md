@@ -19,7 +19,7 @@ worker, `hunt`, looks for more; the leader sends you each bug it confirms.
   records, `python -m sim.rule_check <batch>`, and small scripts that call
   one function on values taken from a record. If a fix cannot be checked
   without a run, say so in your report; the leader asks Joseph.
-- The machine shuts down around 09:00 on 3 Dec. Commit and push as you go.
+- The machine can be shut down at any time. Commit and push as you go.
   Another project shares the machine: check free RAM before any heavy
   script, and never stop a Python process that is not yours.
 - `CLAUDE.md` and `ops/PROTOCOL.md` hold. Realism, not outcomes: a fix is

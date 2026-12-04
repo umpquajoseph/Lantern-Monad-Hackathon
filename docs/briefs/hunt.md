@@ -23,7 +23,7 @@ that is false.
   script that drives a sortie or a replay. Allowed: reading code, records
   and sources; `python -m sim.rule_check <batch>`; your own analysis scripts
   on saved records.
-- The machine shuts down around 09:00 on 3 Dec. Mail each bug the moment it
+- The machine can be shut down at any time. Mail each bug the moment it
   is confirmed, so shutdown loses nothing. Another project shares the
   machine: check free RAM before a heavy script, and never stop a Python
   process that is not yours.

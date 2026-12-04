@@ -223,8 +223,18 @@ def sightline_sigma(s):
     return sig * s / r
 
 
+# Central-difference step (m) for the sightline fit's Jacobian. Assumed.
+# Differences are central because at the solution some rays sit on the
+# residual's kinks: where a ray just meets the circle the miss term starts
+# and the range slope r / sqrt(r^2 - perp^2) grows without bound. A
+# one-sided difference there (least_squares' own Jacobian) reads one side
+# only and overstates how well the size is known.
+FIT_JAC_STEP_M = 1e-4
+
+
 def fit_circle_sightlines(p, o, x0):
-    """Circle fitted along the sightlines: (cx, cy, r), or None if it fails.
+    """Circle fitted along the sightlines: (cx, cy, r, r_sigma), or None if
+    it fails.
 
     p: (N, 2) rim points; o: (N, 2) the camera each was seen from, in the
     same frame; x0: (cx, cy, r) to start from. Stereo noise moves a rim
@@ -235,7 +245,11 @@ def fit_circle_sightlines(p, o, x0):
     ground drop into shadow (sim/vision.py shadow test). A ray that misses
     the circle cannot be explained by range noise: it adds the distance it
     passes outside the circle over its bearing error at that range
-    (BEARING_SIGMA_RAD * s)."""
+    (BEARING_SIGMA_RAD * s). r_sigma: the radius's 1-sigma from the fit
+    itself. Each residual is already in units of its own noise, so the
+    covariance of (cx, cy, r) is inv(J^T J), J the residuals' Jacobian at
+    the solution by central differences of FIT_JAC_STEP_M; inf when J^T J
+    is singular. No truth enters it."""
     from scipy.optimize import least_squares
     dv = np.asarray(p, float) - np.asarray(o, float)
     s = np.hypot(dv[:, 0], dv[:, 1])
@@ -255,24 +269,34 @@ def fit_circle_sightlines(p, o, x0):
         miss = np.maximum(np.sqrt(perp2) - abs(v[2]), 0.0)
         return np.concatenate([(s - sh) / sg, miss / sb])
     try:
-        v = least_squares(res, np.asarray(x0, float), method="lm").x
+        fit = least_squares(res, np.asarray(x0, float), method="lm")
     except (ValueError, np.linalg.LinAlgError):
         return None
+    v = fit.x
     if not np.all(np.isfinite(v)):
         return None
-    return float(v[0]), float(v[1]), abs(float(v[2]))
+    J = np.column_stack([(res(v + e) - res(v - e)) / (2 * FIT_JAC_STEP_M) for e in np.eye(3) * FIT_JAC_STEP_M])
+    try:
+        r_sigma = math.sqrt(float(np.linalg.inv(J.T @ J)[2, 2]))
+    except (np.linalg.LinAlgError, ValueError):
+        r_sigma = math.inf
+    if not math.isfinite(r_sigma):
+        r_sigma = math.inf
+    return float(v[0]), float(v[1]), abs(float(v[2])), r_sigma
 
 
 def sighting_fits(pts, s):
-    """One pass's unmatched rim points -> [(cx, cy, d, fit rms, cells)].
+    """One pass's unmatched rim points -> [(cx, cy, d, fit rms, cells, d_sigma)].
 
     pts: (N, 4) [x, y, camera x, camera y], the estimated frame. Points are
     averaged per SIGHT_CELL_M cell, cells within SIGHT_LINK_M are one arc,
     and an arc of at least cam_sighting_min_points cells is fitted: along
     the sightlines of its own points (fit_circle_sightlines), started from
-    the geometric circle through its cells. fit rms: the cells' distances
-    off that circle, gated by cam_sighting_fit_rms_m; d gated to the rim
-    detector's size range."""
+    the geometric circle through its cells. d_sigma: the diameter's
+    1-sigma from the fit itself (2 * r_sigma); a fit is kept when d_sigma
+    is at most cam_sighting_size_sigma_frac of d, and d lies in 0.5 x
+    rim_detect_d_min_m to 1.5 x rim_detect_d_max_m. fit rms: the cells'
+    distances off that circle, recorded only."""
     out = []
     if len(pts) < s.cam_sighting_min_points:
         return out
@@ -294,12 +318,13 @@ def sighting_fits(pts, s):
         got = fit_circle_sightlines(own[:, :2], own[:, 2:4], fit_circle(q)[:3])
         if got is None:
             continue
-        cx, cy, rr = got
-        rms = float(np.sqrt(np.mean((np.hypot(q[:, 0] - cx, q[:, 1] - cy) - rr) ** 2)))
-        d = 2 * rr
-        if not (rms <= s.cam_sighting_fit_rms_m and 0.5 * s.rim_detect_d_min_m <= d <= 1.5 * s.rim_detect_d_max_m):
+        cx, cy, rr, r_sigma = got
+        d, d_sigma = 2 * rr, 2 * r_sigma
+        if not (d_sigma <= s.cam_sighting_size_sigma_frac * d
+                and 0.5 * s.rim_detect_d_min_m <= d <= 1.5 * s.rim_detect_d_max_m):
             continue
-        out.append((cx, cy, d, rms, int(len(q))))
+        rms = float(np.sqrt(np.mean((np.hypot(q[:, 0] - cx, q[:, 1] - cy) - rr) ** 2)))
+        out.append((cx, cy, d, rms, int(len(q)), d_sigma))
     return out
 
 
@@ -1726,11 +1751,11 @@ class CameraSortie(Sortie):
         """Unmatched rim arcs -> circle fits -> sighting events (estimated frame).
         pts: (N, 4) [x, y, camera x, camera y] (_pass_update)."""
         s = self.s
-        for cx, cy, d, rms, n in sighting_fits(pts, s):
+        for cx, cy, d, rms, n, d_sigma in sighting_fits(pts, s):
             meas95 = R95_2D * math.hypot(s.rim_pos_noise_m, 0.5 * s.rim_size_err_frac * d)   # crossing.make_sighting's model
             ev = self.event("sighting", est=[rnd(cx, 2), rnd(cy, 2)], d_est=rnd(d, 2),
                             bound95=rnd(math.hypot(self.bound, meas95), 2), anchor=self.anchor,
-                            points=n, fit_rms_m=rnd(rms, 3))
+                            points=n, fit_rms_m=rnd(rms, 3), d_sigma_m=rnd(d_sigma, 3))
             self.sightings.append(ev)
 
     # ------------------------------------------------------------ output

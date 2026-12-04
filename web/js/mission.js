@@ -541,7 +541,7 @@ function exitDrill() {
 // search_abandoned (docs/handoffs.md), or in a record without that event the
 // first turn back, dock arrival or loss of the same sortie after the start,
 // and `why` in words. Neither: still searching at the record's end.
-const STOP_WHY = { time: "turned back for time", energy: "turned back on energy", fault: "turned back on a fault", lost: "lost before the dock" };
+const STOP_WHY = { time: "turned back for time", energy: "turned back on energy", fault: "turned back on a fault", lost: "lost before the dock", budget: "its survey distance was spent", neutron: "its neutron spectrometer failed" };
 const PARTIAL_WHY = { no_readings: "no readings so far", no_match: "no reading matched so far", bound_too_large: "the combined position bound was too large to judge" };
 // event `lost` reason (docs/handoffs.md): a flat battery, the route ended far
 // from the dock, or the battery ran flat while the Scout was held in place
@@ -1375,7 +1375,8 @@ function renderFinds(t) {
         (S.opts.truth && end ? ` <span class="truth">${end.truth_has_deposit ? "a deposit is there" : "no deposit there"}${end.false_confirmed ? ", a false confirmation" : ""}</span>` : "") + `</li>`;
     });
     for (const u of f.unreached) rows.push(`<li><i class="dot" style="background:${scol(u.scout)}"></i>${esc(u.scout)} set out on ${esc(u.sortie_id)} but could not reach it: <span class="res unconfirmed">no search</span> <span class="hint">gave up ${fmtNum(u.dist_m, 0)} m away</span></li>`);
-    if (!starts.length && !f.unreached.length) rows.push(`<li class="hint">No second Scout has searched it yet.</li>`);
+    for (const u of f.dropped) rows.push(`<li><i class="dot" style="background:${scol(u.scout)}"></i>${esc(u.scout)} was sent on ${esc(u.sortie_id)} and did not begin: <span class="res unconfirmed">no search</span> <span class="hint">${esc(STOP_WHY[u.reason] || u.reason)}</span></li>`);
+    if (!starts.length && !f.unreached.length && !f.dropped.length) rows.push(`<li class="hint">No second Scout has searched it yet.</li>`);
     if (f.drill) rows.push(`<li><i class="dot" style="background:${scol(f.drill.scout)}"></i>${esc(f.drill.scout)} drilled it on ${esc(f.drill.sortie_id)}` +
       (S.opts.truth ? ` <span class="truth">${drillTruth(f.drill)}</span>` : "") + `</li>`);
     const off = S.opts.truth && f.x != null ? ` <span class="truth">really ${fmtNum(Math.hypot(f.est[0] - f.x, f.est[1] - f.y), 1)} m off</span>` : "";

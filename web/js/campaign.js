@@ -94,13 +94,15 @@ export class CampaignRun {
   findsFrom(events) {
     const m = new Map();
     for (const e of events) {
-      if (e.type === "find") m.set(e.find_id, { ...e, status: "find", searches: [], unreached: [], drill: null });
+      if (e.type === "find") m.set(e.find_id, { ...e, status: "find", searches: [], unreached: [], dropped: [], drill: null });
       const f = m.get(e.find_id);
       if (!f) continue;
       if (e.type === "find_update") Object.assign(f, { est: e.est, bound95: e.bound95, pf_bound95: e.pf_bound95, reading_wt: e.reading_wt, anchor: e.anchor, x: e.x, y: e.y, t_update: e.t });
       if (e.type === "search_end") { f.status = e.result; f.searches.push(e); }
       // A searcher that could not reach the find: no search, status unchanged.
       if (isUnreached(e)) f.unreached.push(e);
+      // A search assigned and given up before it began, for another reason.
+      else if (e.type === "search_abandoned" && e.started === false) f.dropped.push(e);
       if (e.type === "drill") { f.status = "drilled"; f.drill = e; }
     }
     return [...m.values()];

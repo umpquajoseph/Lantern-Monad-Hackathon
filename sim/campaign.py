@@ -993,8 +993,9 @@ class Sortie:
 
     def drill_abandoned(self, f, tgt, reason, started=False):
         """An assigned drill not made: the find stays confirmed, open for a
-        later sortie's drill. reason: as _not_at_work, 'budget' (survey_m
-        spent before it), or 'no_drill_left' (drill_sites_max used).
+        later sortie's drill. reason: as _not_at_work, or 'no_drill_left'
+        (drill_sites_max used). A spent survey_m does not stop a drill
+        (Sortie.run).
         started: the Scout had reached the site (given up during or after
         its pre-drill fix)."""
         self.event("drill_abandoned", find_id=f["find_id"], reason=reason, started=started,
@@ -1239,8 +1240,17 @@ class Sortie:
                 why = self._stop_reason()
                 break
             if self.survey_used >= s.survey_m:
-                why = "budget"
-                break
+                # survey_m budgets the survey's driving, and a search grid is
+                # survey. A drill is a stop at a site reached in transit: the
+                # brief's typical outing (p.6) and draft 4.1 give the 4 km
+                # survey and the two drill sites as separate items. So a spent
+                # budget drops the searches left and the drills go ahead.
+                for kind, f, xy in items:
+                    if kind == "search":
+                        self.search_dropped(f, "budget")
+                items = [it for it in items if it[0] != "search"]
+                if not items:
+                    break
             k = min(range(len(items)), key=lambda i: math.hypot(items[i][2][0] - self.ex, items[i][2][1] - self.ey))
             kind, f, xy = items.pop(k)
             if kind == "search" and not self.neutron_ok:

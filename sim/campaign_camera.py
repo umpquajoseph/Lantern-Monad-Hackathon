@@ -659,9 +659,11 @@ class CameraSortie(Sortie):
     # ------------------------------------------------------------ fixes
     # 'opportunistic': the filter corrects at every frame with rims and a
     # crater pass is the Scout's "check" (_end_pass); nothing is scheduled.
-    # 'scheduled' (the default): a fix is due by distance driven
-    # (Sortie._check_due, check_policy "fixed", draft Table 1 spacing) and
-    # check() below drives a half survey of one landmark crater.
+    # 'preplanned' (the default, Settings.cam_fix_mode): each leg's fixes are
+    # planned with its route and taken on the way (drive_to, _plan_leg_fix).
+    # 'scheduled': a fix is due by distance driven (Sortie._check_due,
+    # check_policy "fixed", draft Table 1 spacing) and check() below drives
+    # a half survey of one landmark crater.
     def _map_predicts(self):
         return not self.opportunistic       # check() looks for its own landmark
 

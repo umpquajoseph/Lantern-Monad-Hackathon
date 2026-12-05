@@ -557,7 +557,7 @@ class Sortie:
         self.events: list = []
         self.sightings: list = []
         self.new_finds: list = []
-        self._search_log = None       # (readings, true positions) while a search's grid is driven
+        self._search_log = None       # (readings, true positions, find_id) while a search's grid is driven
         self.grid_leg = None          # the search grid's points while it is driven (a leg for the camera fix planner)
         self.search_results: list = []     # (find_id, result, detail)
         self.drilled: list = []            # find ids
@@ -929,7 +929,8 @@ class Sortie:
         if wt < s.find_threshold_wt:
             return
         self.event("reading", reading_wt=rnd(wt, 3), est=[rnd(self.ex, 2), rnd(self.ey, 2)],
-                   bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound_filter, 2), anchor=self.anchor)
+                   bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound_filter, 2), anchor=self.anchor,
+                   search_find_id=self._search_log[2] if self._search_log is not None else None)
         if self._search_log is not None:
             return
         near = self._nearest_find(self.ex, self.ey)
@@ -1024,7 +1025,8 @@ class Sortie:
         reach = X.search_area(f, self.bound_stored, s)
         if gap > reach:
             self.event("search_abandoned", find_id=f["find_id"], reason="unreached", started=False, dist_m=rnd(gap, 2),
-                       radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None)
+                       radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None,
+                       combined_bound95=rnd(math.hypot(f["bound95"], self.bound_stored), 2))
             return False
         pts0 = X.search_points(f, reach, s)      # the grid as planned from here (the drive it holds)
         grid_m = sum(math.dist(p, q) for p, q in zip([(self.ex, self.ey)] + [tuple(v) for v in pts0], pts0))
@@ -1040,7 +1042,8 @@ class Sortie:
             reach = X.search_area(f, self.bound_stored, s)
             if gap > reach:
                 self.event("search_abandoned", find_id=f["find_id"], reason="unreached", started=False,
-                           dist_m=rnd(gap, 2), radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None)
+                           dist_m=rnd(gap, 2), radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None,
+                           combined_bound95=rnd(math.hypot(f["bound95"], self.bound_stored), 2))
                 return False
         elif why:
             self.search_dropped(f, why)
@@ -1071,12 +1074,17 @@ class Sortie:
     def _search_grid(self, f, pts, radius, comb, readings, true_xy, n_pts) -> bool:
         """Drive a search's grid from its first point, read at each point,
         and judge it (search). n_pts: grid points reached and read;
-        readings also holds those on the move."""
+        readings also holds those on the move. A grid point the camera
+        Scout gives up unreached (CameraSortie._skip: crater, off the
+        ground) is neither read nor counted: the Scout is not there, and its
+        readings on the way are the search's already."""
         s = self.s
+        missed = getattr(self, "missed", None)       # CameraSortie: waypoints given up unreached
         for px, py in pts:
             stop = None
+            n_missed = len(missed) if missed is not None else 0
             # Readings on the move between grid points are the search's too (reading).
-            self._search_log = (readings, true_xy)
+            self._search_log = (readings, true_xy, f["find_id"])
             try:
                 ok = self.drive_to(float(px), float(py), ACT["search"])
             finally:
@@ -1098,6 +1106,8 @@ class Sortie:
                            radius_m=rnd(radius, 2), points_done=n_pts, points_planned=len(pts),
                            readings=len(readings), partial=det["reason"], combined_bound95=rnd(comb, 2))
                 return False
+            if missed is not None and len(missed) > n_missed:
+                continue
             n_pts += 1
             wt = self.read_here()
             readings.append((self.ex, self.ey, self.bound_stored, wt, self.anchor))
@@ -1105,7 +1115,7 @@ class Sortie:
             if wt >= s.find_threshold_wt:
                 self.event("reading", reading_wt=rnd(wt, 3), est=[rnd(self.ex, 2), rnd(self.ey, 2)],
                            bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound_filter, 2),
-                           anchor=self.anchor)
+                           anchor=self.anchor, search_find_id=f["find_id"])
         det = X.judge_search_detail(f, readings, s)
         match_xy = true_xy[det["match"]] if det.get("match") is not None else None
         sc = X.score_search(self.true_find_xy[f["find_id"]], det["result"], self.w.ice, s, match_xy)

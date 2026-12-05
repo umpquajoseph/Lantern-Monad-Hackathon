@@ -890,10 +890,12 @@ class Sortie:
                             bound95=rnd(sg["bound95"], 2), anchor=sg["anchor"])
             self.sightings.append(ev)
 
-    def work_check(self, why, force=False, work_m=0.0):
+    def work_check(self, why, force=False, work_m=0.0, site=None):
         """'before_work' fixes before a find is logged, a search and a drill;
         `force` asks for one under any policy. work_m: the driving the work
-        ahead holds (a search's grid), for engines that weigh it."""
+        ahead holds (a search's grid), for engines that weigh it. site: the
+        map point the work is at (the find a search is centred on, the drill
+        target), for engines whose fix drives away and back."""
         if (force or self.s.check_policy == "before_work") and self.nav_ok and self._map_predicts() \
                 and self.d_chk >= self.s.check_min_spacing_m:
             self.check(why)
@@ -1025,10 +1027,10 @@ class Sortie:
             return False
         pts0 = X.search_points(f, reach, s)      # the grid as planned from here (the drive it holds)
         grid_m = sum(math.dist(p, q) for p, q in zip([(self.ex, self.ey)] + [tuple(v) for v in pts0], pts0))
-        self.work_check("search", work_m=grid_m)
+        self.work_check("search", work_m=grid_m, site=f["est"])
         if self.anchor == "dock":
             # crossing brief: a search is fix-anchored, never on the dock's error alone.
-            self.work_check("search", force=True)
+            self.work_check("search", force=True, site=f["est"])
         # A fix before the work can end with the Scout lost, turned for home
         # or away from the find: then no search.
         why = self._not_at_work(f["est"])
@@ -1134,7 +1136,7 @@ class Sortie:
         if why:
             self.drill_abandoned(f, tgt, why)
             return False
-        self.work_check("drill")
+        self.work_check("drill", site=tgt)
         why = self._not_at_work(tgt)
         if why:
             self.drill_abandoned(f, tgt, why, started=True)

@@ -120,8 +120,9 @@ def motion_rules(T, s, st, case):
               where, math.degrees(abs(dh) - lim))
 
 
-def sortie_rules(T, s, so, es, st, case):
-    """22 h, the reserve at the dock, turn-back, fix spacing, photo stops, drills."""
+def sortie_rules(T, s, so, es, st, case, all_events=()):
+    """22 h, the reserve at the dock, turn-back, fix spacing, photo stops, drills.
+    all_events: every sortie's events, for confirmations made on another sortie."""
     la = next(e for e in es if e["type"] == "launch")
     da = next((e for e in es if e["type"] == "dock_arrive"), None)
     if da is not None:
@@ -171,9 +172,15 @@ def sortie_rules(T, s, so, es, st, case):
                       "obeyed" if abs(e["stop_s"] - e["stops"] * s.fix_exposure_stop_s) < 0.5 else "broken",
                       f"{case} check t {e['t']:.0f}", abs(e["stop_s"] - e["stops"] * s.fix_exposure_stop_s))
     drills = [e for e in es if e["type"] == "drill"]
-    conf = {e["find_id"] for e in es if e["type"] == "search_end" and e["result"] == "confirmed"}
+    # Draft 4.4: a drill is for a confirmed deposit, whichever sortie
+    # confirmed it, before the drill.
+    conf = {}
+    for e in list(all_events) or es:
+        if e["type"] == "search_end" and e["result"] == "confirmed":
+            conf[e["find_id"]] = min(conf.get(e["find_id"], math.inf), e["t"])
     for e in drills:
-        T.add("drill only a confirmed find", "obeyed" if e["find_id"] in conf else "broken", case, 1)
+        T.add("drill only a confirmed find", "obeyed" if conf.get(e["find_id"], math.inf) <= e["t"] else "broken",
+              case, 1)
     T.add("at most drill_sites_max drills", "obeyed" if len(drills) <= s.drill_sites_max else "broken",
           case, len(drills))
 
@@ -546,7 +553,7 @@ def check_batch(bdir: Path, slope=True) -> Tally:
             es = [e for e in r["events"] if e.get("sortie_id") == sid]
             case = f"{r['run_id']} {r['terrain']['site']} {sid}"
             motion_rules(T, s, st, case)
-            sortie_rules(T, s, so, es, st, case)
+            sortie_rules(T, s, so, es, st, case, r["events"])
             # The craters whose keep-out could reach this sortie's believed track.
             reach = float(rows[:, 2].max()) / 2 + keep + STEP_M if len(rows) else 0.0
             near = ((rows[:, 0] > st[:, 4].min() - reach) & (rows[:, 0] < st[:, 4].max() + reach)

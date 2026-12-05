@@ -858,7 +858,7 @@ uniform vec4 uP1;`)
     const live = new Set();
     for (const f of finds) {
       live.add(f.find_id);
-      const key = `${f.status}:${f.checks.length}`;
+      const key = `${f.status}:${f.checks.length}:${f.x},${f.y}`;   // a find_update moves it
       let obj = this.findObjs.get(f.find_id);
       if (obj && obj.userData.key !== key) { this.dropObj(obj); obj = null; }
       if (!obj) { obj = this.findMarker(f); this.findObjs.set(f.find_id, obj); }

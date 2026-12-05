@@ -60,7 +60,7 @@ export class CampaignRun {
     this.sortieById = Object.fromEntries(rec.sorties.map((s) => [s.sortie_id, s]));
     this.events = rec.events.slice().sort((a, b) => a.t - b.t);
     // The ice map's events only: a record can hold tens of thousands of sightings and checks.
-    this.iceEvents = this.events.filter((e) => e.type === "find" || e.type === "find_update" || e.type === "search_end" || e.type === "drill" || e.type === "search_start" || e.type === "search_abandoned" || e.type === "search_unreached");
+    this.iceEvents = this.events.filter((e) => e.type === "find" || e.type === "find_update" || e.type === "find_absorbed" || e.type === "find_restored" || e.type === "search_end" || e.type === "drill" || e.type === "search_start" || e.type === "search_abandoned" || e.type === "search_unreached");
     // Records before find_update events: the dock's final find (rec.finds),
     // for a search's centre. A find moves only within its own sortie, so
     // every search sees the final one.
@@ -92,13 +92,17 @@ export class CampaignRun {
   // of its own sortie: est, bounds, reading and, as truth, x and y. `t`
   // stays the time the find was logged.
   findsFrom(events) {
-    const m = new Map();
+    const m = new Map(), gone = new Map();
     for (const e of events) {
       if (e.type === "find") m.set(e.find_id, { ...e, status: "find", searches: [], unreached: [], dropped: [], drill: null });
+      // The dock took the find as a reading of one it already held (find_sep_m): no second find.
+      if (e.type === "find_absorbed") { if (m.has(e.find_id)) gone.set(e.find_id, m.get(e.find_id)); m.delete(e.find_id); continue; }
+      // Offered again: the find it was absorbed into came back unconfirmed.
+      if (e.type === "find_restored") { if (gone.has(e.find_id)) m.set(e.find_id, gone.get(e.find_id)); continue; }
       const f = m.get(e.find_id);
       if (!f) continue;
       if (e.type === "find_update") Object.assign(f, { est: e.est, bound95: e.bound95, pf_bound95: e.pf_bound95, reading_wt: e.reading_wt, anchor: e.anchor, x: e.x, y: e.y, t_update: e.t });
-      if (e.type === "search_end") { f.status = e.result; f.searches.push(e); }
+      if (e.type === "search_end") { f.status = e.result; f.searches.push(e); if (e.confirm_est) f.confirm_est = e.confirm_est; }
       // A searcher that could not reach the find: no search, status unchanged.
       if (isUnreached(e)) f.unreached.push(e);
       // A search assigned and given up before it began, for another reason.
@@ -387,6 +391,7 @@ export class FleetRun extends Run {
     const list = this.cr.findsFrom(this.cr.iceEvents.filter((e) => e.t <= T)).map((f) => ({
       find_id: f.find_id, agency: f.scout, x: f.est[0], y: f.est[1], sigma: f.bound95, status: f.status, checks: [],
       reading: f.reading_wt, sortie_id: f.sortie_id, searches: f.searches, drill: f.drill, tx: f.x, ty: f.y,
+      target: f.confirm_est || null,   // where a drill aims (docs/handoffs.md search_end confirm_est)
     }));
     this._finds.set(k, list);
     return list;

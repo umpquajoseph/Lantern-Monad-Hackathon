@@ -399,6 +399,12 @@ export class MapView {
       c.lineWidth = 2;
       c.beginPath(); c.arc(px, py, r, 0, Math.PI * 2); c.fill(); c.stroke();
       c.beginPath(); c.arc(px, py, 3, 0, Math.PI * 2); c.fillStyle = col; c.fill();
+      if (f.target) {
+        // The drill target: the confirmed position, a cross.
+        const tx = X(f.target[0]), ty = Y(f.target[1]);
+        c.strokeStyle = "#58c8ff"; c.lineWidth = 1.5;   // STATUS_COLOR.drilled (campaign.js)
+        c.beginPath(); c.moveTo(tx - 4, ty - 4); c.lineTo(tx + 4, ty + 4); c.moveTo(tx - 4, ty + 4); c.lineTo(tx + 4, ty - 4); c.stroke();
+      }
       for (const ch of f.checks) {
         c.fillStyle = hex(COLORS[ch.agency]);
         c.beginPath(); c.arc(X(ch.x), Y(ch.y), 3.5, 0, Math.PI * 2); c.fill();

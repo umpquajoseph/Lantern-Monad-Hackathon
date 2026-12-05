@@ -306,6 +306,12 @@ function draw() {
     ctx.beginPath(); ctx.arc(X, Y, r, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
     ctx.fillStyle = col;
     ctx.beginPath(); ctx.arc(X, Y, 2, 0, 2 * Math.PI); ctx.fill();
+    if (f.confirm_est) {
+      // The drill target: the confirmed position, a cross.
+      const tx = sx(f.confirm_est[0]), ty = sy(f.confirm_est[1]);
+      ctx.strokeStyle = STATUS_COLOR.drilled; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx - 4, ty - 4); ctx.lineTo(tx + 4, ty + 4); ctx.moveTo(tx - 4, ty + 4); ctx.lineTo(tx + 4, ty - 4); ctx.stroke();
+    }
     if (view.s > 0.6) label(`${f.find_id}`, X + r + 3, Y - r * 0.7, col);
   }
 

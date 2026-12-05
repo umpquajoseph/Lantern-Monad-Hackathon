@@ -21,46 +21,43 @@ Lantern's.
 
 ## Where it stands
 
-`lantern-workflow` at `c7c2131` plus this handoff, pushed. `main` takes nothing without
-Joseph's word.
+4 Dec, 21:30. `lantern-workflow` at `1028a56`, pushed. `main` takes
+nothing without Joseph's word.
 
-On 3 Dec Joseph had one worker fix bugs and one hunt for more ("you need
-to fix all open bugs as leader. you can have one worker fix and one see
-if theres more"). The hunt found 14; 9 are fixed and merged, 5 are open.
-At 18:46 both workers were stopped; see "Workers" below.
+**Every known bug is fixed and merged.** 22 bugs over 3 and 4 Dec, plus
+follow-ups. Each fix was checked against saved records and stub calls by
+a second worker. No sortie has been driven on the fixed code. Reports
+and evidence: `ops/mailboxes/leader/archive/` (3 and 4 Dec).
 
-**The overnight batch of 2-3 Dec ran on pre-fix code (`71f9298`). None of
-its numbers can go in the paper.** Its folders `paper-haynes`,
-`paper-s89_134e`, `paper-s89_014e` stay as the evidence the bugs were
-found in. The next batch must use new batch ids: `sim.batch` resumes by
-the settings key, which the code changes do not alter, so rerunning into
-the old folders would skip every run as already done.
+The overnight batch of 2-3 Dec ran on pre-fix code (`71f9298`). None of
+its numbers can go in the paper. The next batch needs new batch ids:
+`sim.batch` resumes by the settings key, so the old folders would skip
+every run. `data/campaigns/rebuilt-paper-*` hold that batch's outputs
+rebuilt by spacing (`python -m sim.rebuild`), for reference only.
 
-### The 14 bugs
+Rules removed on 4 Dec because the paper does not propose them: a fix
+before a drill or a search (now only under `check_policy` 'before_work';
+the paper runs use 'fixed'), and a find moving to a stronger reading (a
+find stays where it was first logged).
 
-Evidence for each is in `ops/mailboxes/leader/archive/` (hunt's report,
-then fix's report).
+Stated limits, not modelled: crater sightings seen from under 8 m read
+about 0.95 of true size (the lit edge lies inside the crest); driving
+frames with no true crater in view are not rendered.
 
-| # | bug | state |
-|---|---|---|
-| 1 | A position check near the dock made the Scout count the dock as reached; 4 Scouts stranded 45 m out (haynes world 2), 5 more docked only by luck | fixed `d880821` |
-| 2 | Rule check: 35 of its 44 breaks were rule-check faults (hunt re-checked: holds); 9 unsettled. Records gain `retrace` and `pingpong` keys | fixed `2f672de` |
-| 3 | Crater sightings read about half size (circle fit treated stereo range error as radial) | fixed `ff24135`, `c77f60b`: sightline fit, median size 1.02 of true |
-| 4 | One dock merge added the same crater up to 9 times | fixed `87ac2df` |
-| 5 | A failed check survey was re-planned identically; one Scout turned in place 10.8 h. Cause: the route ignored the Scout's own lidar map | fixed `2168803`, `9f3e39f`, `67a6fc4` (hunt re-checked: holds, about 1.5% run time) |
-| 6 | The neutron spectrometer read only on lanes (75% of driving unread); deposits and lanes used different regions | fixed `a640206`, with hunt's six find-rule questions settled |
-| 7 | A camera Scout takes no fix during a search or before a drill: drills come at an 11-16 m bound against the 10 m limit | fixed `c7c2131`: a fix before a search or drill when the stored bound would pass `drill_limit_m` by the end of the work. Merged; hunt has not checked it |
-| 8 | A lost sortie's results reach the dock at its launch time. The brief's relay beacons (p.6) bear on whether they reach it at all | open |
-| 9 | A find moves to a stronger reading with no event; Mission Control draws the find and search ring 6-11 m off | open |
-| 10 | A confirmed find drilled on a later sortie is aimed at the finder's reading, not `confirm_est` | open |
-| 11 | An assigned search the Scout never starts leaves no event; `searches_abandoned` undercounts | open |
-| 12 | The camera skipped fix exposures with no true crater in view; the detector makes false rims there | fixed `de6aede` for fix exposures |
-| 13 | `fixed_row` is not in summary.csv, so the figures pool 79 m and 358 m runs; nothing pools the three site folders for Figure 1a | open |
-| 14 | report.md prints a 300 s check stop (runs use 60 s a photo) and one spacing for mixed folders; `h_check` undefined | open, with 13 |
+Open, small:
+- The search-radius rule check flags 32 grid readings 1-5 m outside the
+  circle in pre-fix runs; cause unconfirmed. Watch for it in the test run.
+- Under 'before_work' the camera Scout takes no fix before a find. Unused
+  by the paper runs; not built.
+- Mission Control's drawing of the new events (find_absorbed, drill
+  target, dropped searches) has not been looked at in a browser: no
+  record holds them until a run.
 
-Every fix was checked against saved records only. No sortie has been
-driven on the fixed code. Hunt has not re-checked `c77f60b`, `a640206` or
-`c7c2131`.
+**Next: the test run, on Joseph's go.** s89_134e seed 32, 2 Scouts x 3
+sorties, about 1.2-1.7 h (seed 40 navigates better, about 2.2-2.5 h).
+Command and checklist: `leader/archive/20261203-184525_hunt_fyi.md`.
+Check free RAM first. Then watch a sortie play in Mission Control and
+read its records step by step before any overnight batch.
 
 ### Joseph's decisions on 3 Dec
 
@@ -98,11 +95,9 @@ driven on the fixed code. Hunt has not re-checked `c77f60b`, `a640206` or
 
 ## Workers
 
-`fix` (branch `lantern-fix`) and `hunt` (branch `lantern-hunt`, never
-edits `sim/`) are stopped. Briefs are in `docs/briefs/`; mail follows
-`ops/PROTOCOL.md`. Bugs 8, 9, 10, 11 and 13 were never started; their
-mails are still in `ops/mailboxes/fix/inbox/`. Hunt sent no final
-report; a late one lands in `ops/mailboxes/leader/inbox/`.
+`fixer` (branch `lantern-fixer`) and `checker` (branch `lantern-checker`)
+are idle with nothing queued; briefs in `docs/briefs/`. The older `fix`,
+`fix2` and `hunt` sessions are archived; their branches are merged.
 
 ## What the sim is for
 

@@ -667,36 +667,17 @@ class CameraSortie(Sortie):
     def _map_predicts(self):
         return not self.opportunistic       # check() looks for its own landmark
 
-    def work_check(self, why, force=False, work_m=0.0, site=None):
-        """A fix before a drill when the stored bound at the drill site passes
-        drill_limit_m (draft 4.2: the drill-site limit; Figure 1a's drill-site
-        error). Before a search, only `force`: a search on the dock's error
-        alone (Sortie.search; crossing brief: a search is fix-anchored).
-        Fixes during the search grid come by distance, as on any leg
-        (Sortie.grid_leg, _leg_list): draft 4.2 keeps the 95th-percentile
-        error under the limit "along the whole sortie". A find is logged
-        with the bound it has (draft 4.4 stores the bound with the reading);
-        no fix first.
-
-        The fix: a half survey of the mapped landmark that adds the least
-        driving from here round it and back to the work site (_pick_landmark
-        back_to), then the drive to the work site: `site`, the point the
-        Scout was sent to work at (the drill target, the find a search is
-        centred on), so a drill after a fix is tested against one arrival at
-        its target, not two (draft 4.4 drills a deposit "already located
-        twice", at that position). Without `site`, where the Scout stands.
-        Fix modes with a landmark survey only ('preplanned', 'scheduled'),
-        none while a fix is under way, and none within check_min_spacing_m
-        of the last fix attempt (as Sortie.work_check). One try per work
-        site."""
+    def work_check(self, why, site=None):
+        """Under check_policy 'before_work' only (Sortie.work_check): before a
+        search or a drill, a half survey of the landmark that adds the least
+        driving round it and back to `site` (_pick_landmark back_to), then
+        the drive to `site`, where the work is. Not before a find, whose
+        reading is taken mid-step. One try per work site."""
         s = self.s
-        if why not in ("search", "drill") or self.opportunistic or self._fix is not None or not self.nav_ok:
+        if s.check_policy != "before_work" or why not in ("search", "drill") or self.opportunistic \
+                or self._fix is not None or not self.nav_ok:
             return
         if self.d_chk < s.check_min_spacing_m:
-            return
-        if why == "search" and not force:
-            return
-        if not force and self.bound_stored + s.drift_frac * work_m <= s.drill_limit_m:
             return
         key = (why, round(self.rover.distance, 3))
         if self._work_try == key:

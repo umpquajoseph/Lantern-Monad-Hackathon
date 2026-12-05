@@ -60,11 +60,9 @@ export class CampaignRun {
     this.sortieById = Object.fromEntries(rec.sorties.map((s) => [s.sortie_id, s]));
     this.events = rec.events.slice().sort((a, b) => a.t - b.t);
     // The ice map's events only: a record can hold tens of thousands of sightings and checks.
-    this.iceEvents = this.events.filter((e) => e.type === "find" || e.type === "find_update" || e.type === "find_absorbed" || e.type === "find_restored" || e.type === "search_end" || e.type === "drill" || e.type === "search_start" || e.type === "search_abandoned" || e.type === "search_unreached");
-    // Records before find_update events: the dock's final find (rec.finds),
-    // for a search's centre. A find moves only within its own sortie, so
-    // every search sees the final one.
-    this.hasFindUpdates = this.events.some((e) => e.type === "find_update");
+    this.iceEvents = this.events.filter((e) => e.type === "find" || e.type === "find_absorbed" || e.type === "find_restored" || e.type === "search_end" || e.type === "drill" || e.type === "search_start" || e.type === "search_abandoned" || e.type === "search_unreached");
+    // The dock's final find (rec.finds): a search's centre. Older records
+    // moved a find within its own sortie, so every search sees the final one.
     this.finalFind = new Map((rec.finds || []).map((f) => [f.find_id, f]));
     this.addedBy = {};
     for (const c of rec.crater_map.added || []) (this.addedBy[c.after_sortie] ||= []).push(c);
@@ -87,10 +85,7 @@ export class CampaignRun {
     return events.filter((e) => (e.sortie_id ? done.has(e.sortie_id) : e.t <= T));
   }
 
-  // The ice map: every find with its status, from find / find_update /
-  // search_end / drill. A find_update moves the find to a stronger reading
-  // of its own sortie: est, bounds, reading and, as truth, x and y. `t`
-  // stays the time the find was logged.
+  // The ice map: every find with its status, from find / search_end / drill.
   findsFrom(events) {
     const m = new Map(), gone = new Map();
     for (const e of events) {
@@ -101,7 +96,6 @@ export class CampaignRun {
       if (e.type === "find_restored") { if (gone.has(e.find_id)) m.set(e.find_id, gone.get(e.find_id)); continue; }
       const f = m.get(e.find_id);
       if (!f) continue;
-      if (e.type === "find_update") Object.assign(f, { est: e.est, bound95: e.bound95, pf_bound95: e.pf_bound95, reading_wt: e.reading_wt, anchor: e.anchor, x: e.x, y: e.y, t_update: e.t });
       if (e.type === "search_end") { f.status = e.result; f.searches.push(e); if (e.confirm_est) f.confirm_est = e.confirm_est; }
       // A searcher that could not reach the find: no search, status unchanged.
       if (isUnreached(e)) f.unreached.push(e);
@@ -112,13 +106,12 @@ export class CampaignRun {
     return [...m.values()];
   }
 
-  // The find as it stood at time t: the centre and bound a search begun
-  // then used. Older records take est and bound95 from the dock's final find.
+  // The find as it stood at time t, with est and bound95 from the dock's final find.
   findAt(id, t) {
     const f = this.findsFrom(this.iceEvents.filter((e) => e.find_id === id && e.t <= t))[0];
     if (!f) return null;
     const g = this.finalFind.get(id);
-    if (!this.hasFindUpdates && g) return { ...f, est: g.est, bound95: g.bound95, reading_wt: g.reading_wt };
+    if (g) return { ...f, est: g.est, bound95: g.bound95, reading_wt: g.reading_wt };
     return f;
   }
 

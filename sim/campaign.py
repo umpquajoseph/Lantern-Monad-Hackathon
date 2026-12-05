@@ -890,13 +890,12 @@ class Sortie:
                             bound95=rnd(sg["bound95"], 2), anchor=sg["anchor"])
             self.sightings.append(ev)
 
-    def work_check(self, why, force=False, work_m=0.0, site=None):
-        """'before_work' fixes before a find is logged, a search and a drill;
-        `force` asks for one under any policy. work_m: the driving the work
-        ahead holds (a search's grid), for engines that weigh it. site: the
-        map point the work is at (the find a search is centred on, the drill
-        target), for engines whose fix drives away and back."""
-        if (force or self.s.check_policy == "before_work") and self.nav_ok and self._map_predicts() \
+    def work_check(self, why, site=None):
+        """A fix before a find is logged, a search and a drill, under
+        check_policy 'before_work' only (draft 4.6 compares fix policies).
+        site: the map point the work is at, for engines whose fix drives
+        away and back."""
+        if self.s.check_policy == "before_work" and self.nav_ok and self._map_predicts() \
                 and self.d_chk >= self.s.check_min_spacing_m:
             self.check(why)
 
@@ -915,10 +914,9 @@ class Sortie:
         reading of the area, for the verdict (draft 4.4: "confirmed if a
         matching reading is recorded there"), never a new find. Elsewhere one
         over the threshold is a find, unless a known find holds it
-        (_nearest_find). A sortie's own find takes a stronger reading in its
-        place only when that reading's bound is no larger, so a pass on the
-        way home cannot widen the search the other Scout makes; a
-        find_update event records the move."""
+        (_nearest_find): then it is stored as a reading (its event) and the
+        find stays where it was logged (draft 4.4 stores every reading with
+        its position and bound)."""
         if not self.neutron_ok:
             return
         s = self.s
@@ -933,14 +931,7 @@ class Sortie:
                    search_find_id=self._search_log[2] if self._search_log is not None else None)
         if self._search_log is not None:
             return
-        near = self._nearest_find(self.ex, self.ey)
-        if near is not None:
-            if near in self.new_finds and wt > near["reading_wt"] and self.bound_stored <= near["bound95"]:
-                near.update(est=[rnd(self.ex, 2), rnd(self.ey, 2)], bound95=rnd(self.bound_stored, 2),
-                            pf_bound95=rnd(self.bound_filter, 2), reading_wt=rnd(wt, 3), anchor=self.anchor)
-                self.true_find_xy[near["find_id"]] = (self.tx, self.ty)
-                self.event("find_update", find_id=near["find_id"], est=near["est"], bound95=near["bound95"],
-                           pf_bound95=near["pf_bound95"], reading_wt=near["reading_wt"], anchor=self.anchor)
+        if self._nearest_find(self.ex, self.ey) is not None:
             return
         self.work_check("find")
         fid = self.c.next_find_id()
@@ -998,7 +989,7 @@ class Sortie:
         (drill_sites_max used). A spent survey_m does not stop a drill
         (Sortie.run).
         started: the Scout had reached the site (given up during or after
-        its pre-drill fix)."""
+        a fix before the drill, or at the turn-back test)."""
         self.event("drill_abandoned", find_id=f["find_id"], reason=reason, started=started,
                    target=[rnd(v, 2) for v in tgt],
                    dist_m=rnd(math.hypot(tgt[0] - self.ex, tgt[1] - self.ey), 2), bound95=rnd(self.bound_stored, 2))
@@ -1028,12 +1019,7 @@ class Sortie:
                        radius_m=rnd(reach, 2), points_done=0, points_planned=0, partial=None,
                        combined_bound95=rnd(math.hypot(f["bound95"], self.bound_stored), 2))
             return False
-        pts0 = X.search_points(f, reach, s)      # the grid as planned from here (the drive it holds)
-        grid_m = sum(math.dist(p, q) for p, q in zip([(self.ex, self.ey)] + [tuple(v) for v in pts0], pts0))
-        self.work_check("search", work_m=grid_m, site=f["est"])
-        if self.anchor == "dock":
-            # crossing brief: a search is fix-anchored, never on the dock's error alone.
-            self.work_check("search", force=True, site=f["est"])
+        self.work_check("search", site=f["est"])
         # A fix before the work can end with the Scout lost, turned for home
         # or away from the find: then no search.
         why = self._not_at_work(f["est"])
@@ -1138,8 +1124,8 @@ class Sortie:
 
     def drill(self, f, tgt) -> bool:
         """Drill at tgt, only when the Scout is there and still allowed to
-        work (_not_at_work), before the pre-drill fix and after it; else
-        drill_abandoned."""
+        work (_not_at_work), before any fix before the drill and after it;
+        else drill_abandoned."""
         if not self.transit_to([tuple(tgt)]):
             self.drill_abandoned(f, tgt, self._stop_reason())
             return False

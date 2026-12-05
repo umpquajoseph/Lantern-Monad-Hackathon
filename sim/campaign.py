@@ -1851,10 +1851,20 @@ class Campaign:
                 self.events.append({"t": rnd(tt, 1), "sortie_id": None, "scout": None, "type": typ})
 
     # ------------------------------------------------------------ outputs
+    def unrelayed_sorties(self) -> set:
+        """Lost sorties whose data never reached the dock (lost_data_relayed
+        false): their finds, searches, drills and coverage are left out of
+        the summary and drills.csv, which take the dock's view."""
+        if self.s.lost_data_relayed:
+            return set()
+        return {r["sortie_id"] for r in self.sorties if r["outcome"] == "lost"}
+
     def summary(self) -> dict:
         s = self.s
         sr = self.sorties
-        ev = self.events
+        skip = self.unrelayed_sorties()
+        ev = [e for e in self.events if e.get("sortie_id") not in skip]
+        lost_finds = {e["find_id"] for e in self.events if e["type"] == "find" and e.get("sortie_id") in skip}
         drills = [e for e in ev if e["type"] == "drill"]
         ends = [e for e in ev if e["type"] == "search_end"]
         fixes = sum(r["fixes"] for r in sr)
@@ -1862,15 +1872,14 @@ class Campaign:
         # Deposits a find's reading was on (footprint overlap at the finder's true position).
         hit = set()
         for fid, xy in self.true_find_xy.items():
-            hit.update(X.deposits_under(xy, self.world.ice, s))
-        covered = self._covered_cells()
+            if fid not in lost_finds:
+                hit.update(X.deposits_under(xy, self.world.ice, s))
+        covered = self._covered_cells(skip)
         cov_set = set(map(tuple, covered.tolist())) if len(covered) else set()
         cell = self.world.cell
         in_area = [k for k, d in enumerate(self.world.ice)
                    if (int(round((d["x"] - self.world.x0) / cell)), int(round((d["y"] - self.world.y0) / cell))) in cov_set]
-        row = {"run_id": self.run_id, "seed": self.seed}
-        for k in SWEPT:
-            row[k] = getattr(s, k)
+        row = {"run_id": self.run_id, "seed": self.seed, **summary_settings(s)}
         for k, v in self.world.draws.items():
             if k == "dock_reg_err":
                 row["dock_reg_err_m"] = rnd(math.hypot(*v), 3)
@@ -1895,6 +1904,7 @@ class Campaign:
             "deposits_missed": sum(bool(e.get("missed")) for e in ends),
             "area_km2": rnd(len(cov_set) * cell * cell / 1e6, 4),
             "h_drive": rnd(sum(r["time_s"]["drive"] for r in sr) / 3600, 2),
+            # Stopped time at checks only; the driving round a check's survey is in h_drive.
             "h_check": rnd(sum(r["time_s"]["check"] for r in sr) / 3600, 2),
             "h_reading": rnd(sum(r["time_s"]["reading"] for r in sr) / 3600, 2),
             "h_drill": rnd(sum(r["time_s"]["drill"] for r in sr) / 3600, 2),
@@ -1902,7 +1912,9 @@ class Campaign:
             # Additive (not in the handoffs list yet).
             "fixes": fixes,
             "searches": len(ends),
-            "searches_abandoned": sum(e["type"] == "search_abandoned" for e in ev),
+            # Begun and not finished (records without `started` logged only begun searches).
+            "searches_abandoned": sum(e["type"] == "search_abandoned" and e.get("started") is not False for e in ev),
+            "searches_dropped": sum(e["type"] == "search_abandoned" and e.get("started") is False for e in ev),
             "confirm_rate": rnd(sum(e["result"] == "confirmed" for e in ends) / len(ends), 3) if ends else None,
             "search_bound_over_limit": sum(bool(e.get("bound_over_limit")) for e in ends),
             "search_no_match": sum(e.get("reason") == "no_match" for e in ends),
@@ -1932,6 +1944,7 @@ class Campaign:
                 "unpaired_share": rnd(sum(e["rim_unpaired"] for e in ex) / (pts + sum(e["rim_unpaired"] for e in ex)), 4)
                 if pts else None,
                 "waypoints_skipped": sum(e["waypoints_skipped"] for e in ex),
+                "h_check_with_drive": check_with_drive_h(self.events),   # every sortie, as the other h_* fields
             })
         return row
 
@@ -1963,16 +1976,19 @@ class Campaign:
                 errs.append(np.hypot(a[:, 1] - a[:, 4], a[:, 2] - a[:, 5]))
         return rnd(np.percentile(np.concatenate(errs), 95), 3) if errs else None
 
-    def _covered_cells(self):
+    def _covered_cells(self, skip=frozenset()):
         """5 m cells within half a lane spacing of the true path driven with
         the neutron spectrometer reading: all driving (Sortie._after_move
-        reads on every drive), up to the sortie's spectrometer fault."""
+        reads on every drive), up to the sortie's spectrometer fault.
+        skip: sortie ids left out (unrelayed_sorties)."""
         dead = {}
         for e in self.events:
             if e["type"] == "fault" and e.get("module") == "neutron":
                 dead.setdefault(e["sortie_id"], e["t"])
         pts = []
         for sid, rows in self.poses.items():
+            if sid in skip:
+                continue
             a = np.asarray(rows, float)
             if sid in dead:
                 a = a[a[:, 0] <= dead[sid]]
@@ -2084,14 +2100,49 @@ class Campaign:
         return root
 
 
-# Design choices swept on purpose; every one goes in summary.csv.
-SWEPT = ["site", "nav", "n_scouts", "check_policy", "map_refinement", "top_speed_mps", "check_stop_s", "drill_limit_m",
-         "avg_load_w", "sightings_to_add", "drift_mode", "star_tracker",
+# Design choices swept on purpose; every one goes in summary.csv, as does
+# every other Settings field a run holds off its default (summary_settings).
+SWEPT = ["site", "nav", "n_scouts", "check_policy", "fixed_row", "map_refinement", "top_speed_mps", "check_stop_s",
+         "drill_limit_m", "avg_load_w", "sightings_to_add", "drift_mode", "star_tracker",
          # the ground and the filter (docs/terrain/position.md; A24 eqs. 3-6), main case and test cases
          "ground_roughness", "ground_rough_rms_m", "slope_test", "cam_display", "crater_n_ge10_per_km2",
          "orbital_map_cut_m", "pf_scale_walk",
          # assumed inputs swept for sensitivity
          "p_wrong_per_missing", "confirm_bound_max_m", "bound_model"]
+
+
+def summary_settings(s: Settings, spacing_m=None) -> dict:
+    """A summary row's settings: the SWEPT fields, fix_spacing_m (the 'fixed'
+    policy's spacing, spacing_status; spacing_m when given, else computed;
+    None under other policies), then every other Settings field off its
+    default, which is all --set and --sweep can change."""
+    row = {k: getattr(s, k) for k in SWEPT}
+    if s.check_policy == "fixed":
+        row["fix_spacing_m"] = rnd(spacing_m if spacing_m is not None else spacing_status(s)["spacing_m"], 3)
+    else:
+        row["fix_spacing_m"] = None
+    d = Settings()
+    row.update({f.name: getattr(s, f.name) for f in fields(Settings)
+                if f.name not in row and getattr(s, f.name) != getattr(d, f.name)})
+    return row
+
+
+def summary_table(rows) -> list:
+    """summary.csv's rows. A Settings field one row carries and another does
+    not is at its default in the other (summary_settings), so it is filled
+    with the default there."""
+    names = {f.name for f in fields(Settings)}
+    d = Settings()
+    keys = [k for k in dict.fromkeys(k for r in rows for k in r) if k in names]
+    return [{**r, **{k: getattr(d, k) for k in keys if k not in r}} for r in rows]
+
+
+def check_with_drive_h(events):
+    """Hours of whole checks: each check event's fix_h, from the start of the
+    drive to its survey to the fix (driving and photo stops); None when no
+    check carries fix_h (sampled runs, whose checks are a stop only)."""
+    fh = [e["fix_h"] for e in events if e["type"] == "check" and e.get("fix_h") is not None]
+    return rnd(sum(fh), 2) if fh else None
 
 
 def parse_value(field_type, text):

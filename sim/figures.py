@@ -1,16 +1,22 @@
 """Figures 1a and 1b from a batch folder (summary.csv, by_sortie.csv, drills.csv).
 
-    python -m sim.figures data/campaigns/<batch_id>
+    python -m sim.figures data/campaigns/<batch_id> [--by-world]
 
+A series is one check policy at one fixed_row (the setting that sets the
+'fixed' spacing, summary fix_spacing_m); with one fixed_row in the batch it
+is labelled by the policy alone. Summaries without fixed_row are one series
+per policy.
 1a (draft 4.6): share of sorties home with the 25% reserve, and
     95th-percentile drill-site error from real drills, against crater
-    density, one line per check policy, with the error while surveying (the
+    density, one line per series, with the error while surveying (the
     error drills inherit) beside it. Panels share one x axis (never two y
-    scales on one panel).
+    scales on one panel). Density is binned (DENSITY_BINS), or with
+    --by-world each run is a point at its world's density, unjoined (the
+    worlds differ in site, drift and dock error too).
 1b (draft 4.3, 4.6): false-match rate and fixes per sortie against sortie
-    number, with and without crater-map refinement, one column per check
-    policy. Camera runs: the rim-point false-match rate the paper quotes
-    (by_sortie false_match_rate); sampled runs: wrong matches per fix.
+    number, with and without crater-map refinement, one column per series.
+    Camera runs: the rim-point false-match rate the paper quotes (by_sortie
+    false_match_rate); sampled runs: wrong matches per fix.
 """
 
 from __future__ import annotations
@@ -68,6 +74,23 @@ def _label_end(ax, x, y, text, color):
                     fontsize=8.5, color=INK)
 
 
+def _label_ends(ax, items):
+    """Label each line [(x, y, text)] at its last point. Lines ending at one x
+    get labels 10 pt apart, in the order of their end values (ties: drawing
+    order)."""
+    ends = []
+    for k, (x, y, text) in enumerate(items):
+        ok = np.isfinite(y)
+        if ok.any():
+            i = np.flatnonzero(ok)[-1]
+            ends.append((x[i], y[i], k, text))
+    for xe in dict.fromkeys(e[0] for e in ends):
+        group = sorted((e for e in ends if e[0] == xe), key=lambda e: (-e[1], e[2]))
+        for j, (x, y, _, text) in enumerate(group):
+            ax.annotate(text, (x, y), xytext=(6, 5 * (len(group) - 1) - 10 * j), textcoords="offset points",
+                        va="center", fontsize=8.5, color=INK)
+
+
 def _home_reserve(r) -> int:
     """Sorties home with the reserve (summary sorties_home_reserve). Older
     summaries lack it; sorties_ok (home, no fault, at or above the reserve)
@@ -76,9 +99,32 @@ def _home_reserve(r) -> int:
     return int(v) if v not in (None, "") else int(r["sorties_ok"])
 
 
-def fig1a(bdir: Path, runs, drills):
-    pols = [p for p in POLICY_ORDER if any(r["check_policy"] == p for r in runs)]
+def _key(r):
+    return r["check_policy"], r.get("fixed_row") or ""
+
+
+def _series(runs):
+    """[(key, label)]: one per check policy and fixed_row, in POLICY_ORDER
+    then by spacing."""
+    def sp(k):
+        v = [float(r["fix_spacing_m"]) for r in runs if _key(r) == k and r.get("fix_spacing_m") not in (None, "")]
+        return v[0] if v else None
+    keys = list(dict.fromkeys(_key(r) for r in runs))
+    keys.sort(key=lambda k: (POLICY_ORDER.index(k[0]) if k[0] in POLICY_ORDER else len(POLICY_ORDER),
+                             sp(k) if sp(k) is not None else np.inf, k[1]))
+    many = len({k[1] for k in keys}) > 1
+    out = []
+    for k in keys:
+        lab = k[0]
+        if many:
+            lab = f"{k[0]}, {sp(k):.0f} m" if sp(k) is not None else f"{k[0]}, row {k[1]}"
+        out.append((k, lab))
+    return out
+
+
+def fig1a(bdir: Path, runs, drills, by_world: bool = False):
     sel = [r for r in runs if int(r["n_scouts"]) >= 2 and r["map_refinement"] == "True"] or runs
+    series = _series(sel)
     dens = np.array([float(r["crater_n_ge10_per_km2"]) for r in sel])
     lo, hi = WorldRanges().crater_n_ge10_per_km2
     edges = np.geomspace(lo, hi, DENSITY_BINS + 1)
@@ -86,8 +132,23 @@ def fig1a(bdir: Path, runs, drills):
     by_run = {r["run_id"]: r for r in sel}
     lim = float(sel[0]["drill_limit_m"]) if sel else 10.0
     fig, (a1, a3, a2) = plt.subplots(3, 1, figsize=(7.2, 8.6), sharex=True, constrained_layout=True)
-    for k, pol in enumerate(pols):
-        rs = [r for r in sel if r["check_policy"] == pol]
+    ends = []
+    for k, (key, pol) in enumerate(series):
+        rs = [r for r in sel if _key(r) == key]
+        if by_world:
+            rs.sort(key=lambda r: float(r["crater_n_ge10_per_km2"]))
+            xs = np.array([float(r["crater_n_ge10_per_km2"]) for r in rs])
+            ok = np.array([_home_reserve(r) / int(r["sorties"]) if int(r["sorties"]) else np.nan for r in rs])
+            sv = np.array([float(r["survey_err_p95_m"]) if r.get("survey_err_p95_m") else np.nan for r in rs])
+            err = np.full(len(rs), np.nan)
+            nd = np.zeros(len(rs), int)
+            for i, r in enumerate(rs):
+                e = [float(d["true_err_m"]) for d in drills if d["run_id"] == r["run_id"]]
+                nd[i] = len(e)
+                if e:
+                    err[i] = np.percentile(e, 95)
+            ends.append(_draw1a(a1, a2, a3, xs, ok, sv, err, nd, k, pol, line=False))
+            continue
         sv = np.full(len(mids), np.nan)
         ok = np.full(len(mids), np.nan)
         err = np.full(len(mids), np.nan)
@@ -107,16 +168,9 @@ def fig1a(bdir: Path, runs, drills):
             nd[b] = len(e)
             if e:
                 err[b] = np.percentile(e, 95)
-        c, m = SERIES[k % 4], MARKERS[k % 4]
-        a1.plot(mids, ok, color=c, lw=2, marker=m, ms=7, mec="white", mew=1.2, label=pol)
-        a2.plot(mids, err, color=c, lw=2, label=pol)
-        full = nd >= MIN_DRILLS
-        a2.plot(mids[full], err[full], ls="none", marker=m, ms=7, color=c, mec="white", mew=1.2)
-        a2.plot(mids[~full], err[~full], ls="none", marker=m, ms=7, mfc="white", mec=c, mew=1.5)
-        a3.plot(mids, sv, color=c, lw=2, marker=m, ms=7, mec="white", mew=1.2, label=pol)
-        _label_end(a3, mids, sv, pol, c)
-        _label_end(a1, mids, ok, pol, c)
-        _label_end(a2, mids, err, pol, c)
+        ends.append(_draw1a(a1, a2, a3, mids, ok, sv, err, nd, k, pol))
+    for i, ax in enumerate((a1, a2, a3)):
+        _label_ends(ax, [e[i] for e in ends])
     for ax in (a2, a3):
         ax.axhline(lim, color=INK2, lw=1, ls=(0, (4, 3)))
         ax.annotate(f"drill-site limit {lim:g} m", (edges[0], lim), xytext=(2, 4), textcoords="offset points",
@@ -129,7 +183,8 @@ def fig1a(bdir: Path, runs, drills):
         ax.set_ylim(min(y0, 1.0), top)   # at least the 1 m and 10 m ticks
         ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
         ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-    a3.set_ylabel("Error while surveying, 95th pct (m)\n(median over runs)", color=INK, fontsize=9.5)
+    a3.set_ylabel("Error while surveying, 95th pct (m)\n" + ("(each run)" if by_world else "(median over runs)"),
+                  color=INK, fontsize=9.5)
     if not drills:
         a2.text(0.5, 0.3, "no drills in this batch (no find was confirmed)", transform=a2.transAxes,
                 ha="center", va="center", fontsize=9, color=INK2)
@@ -142,30 +197,49 @@ def fig1a(bdir: Path, runs, drills):
         ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     a1.set_ylabel("Share of sorties home\nwith the 25% reserve", color=INK, fontsize=9.5)
     a1.set_ylim(min(0.0, np.nanmin([a1.get_ylim()[0]])), 1.02)
-    a2.set_ylabel("Drill-site error, 95th pct (m)\n(pooled drills)", color=INK, fontsize=9.5)
-    a2.set_xlabel("Craters ≥ 10 m per km² (world draw, log bins)", color=INK, fontsize=9.5)
+    a2.set_ylabel("Drill-site error, 95th pct (m)\n" + ("(the run's drills)" if by_world else "(pooled drills)"),
+                  color=INK, fontsize=9.5)
+    a2.set_xlabel("Craters ≥ 10 m per km² (" + ("each run at its world's draw" if by_world
+                  else "world draw, log bins") + ")", color=INK, fontsize=9.5)
     a1.legend(frameon=False, fontsize=8.5, loc="lower right", title="check policy", title_fontsize=8.5)
-    fig.suptitle(f"Figure 1a. {len(sel)} runs, fleets of 2+ with refinement; hollow marker = under "
-                 f"{MIN_DRILLS} drills in the bin", fontsize=9.5, color=INK2)
+    n_worlds = len({(r["seed"], r.get("site")) for r in sel})
+    fig.suptitle(f"Figure 1a. {len(sel)} runs on {n_worlds} worlds, fleets of 2+ with refinement; hollow marker = "
+                 f"under {MIN_DRILLS} drills in the " + ("run" if by_world else "bin"), fontsize=9.5, color=INK2)
     out = bdir / "fig1a.png"
     fig.savefig(out, dpi=150, facecolor="white")
     plt.close(fig)
     return out
 
 
+def _draw1a(a1, a2, a3, x, ok, sv, err, nd, k, lab, line=True):
+    """One Figure 1a series on its three panels; drill points hollow under
+    MIN_DRILLS. line False: points only (by world, where worlds differ in
+    more than density). Returns its lines for _label_ends, per panel (a1,
+    a2, a3)."""
+    c, m = SERIES[k % 4], MARKERS[k % 4]
+    lw = 2 if line else 0
+    a1.plot(x, ok, color=c, lw=lw, marker=m, ms=7, mec="white", mew=1.2, label=lab)
+    a2.plot(x, err, color=c, lw=lw, label=lab)
+    full = nd >= MIN_DRILLS
+    a2.plot(x[full], err[full], ls="none", marker=m, ms=7, color=c, mec="white", mew=1.2)
+    a2.plot(x[~full], err[~full], ls="none", marker=m, ms=7, mfc="white", mec=c, mew=1.5)
+    a3.plot(x, sv, color=c, lw=lw, marker=m, ms=7, mec="white", mew=1.2, label=lab)
+    return [(x, ok, lab), (x, err, lab), (x, sv, lab)]
+
+
 def fig1b(bdir: Path, runs, bys):
     meta = {r["run_id"]: r for r in runs}
-    pols = [p for p in POLICY_ORDER if any(r["check_policy"] == p for r in runs)]
+    series = _series(runs)
     refs = [v for v in ("True", "False") if any(r["map_refinement"] == v for r in runs)]
-    fig, axes = plt.subplots(2, len(pols), figsize=(3.4 * len(pols) + 0.6, 6.0), sharex=True, sharey="row",
+    fig, axes = plt.subplots(2, len(series), figsize=(3.4 * len(series) + 0.6, 6.0), sharex=True, sharey="row",
                              squeeze=False, constrained_layout=True)
-    for j, pol in enumerate(pols):
+    for j, (key, pol) in enumerate(series):
         for k, ref in enumerate(refs):
             # per sortie number: [wrong, paired (rim points, or fixes in sampled runs), fixes, sorties]
             agg = defaultdict(lambda: [0.0, 0.0, 0, 0])
             for b in bys:
                 m = meta.get(b["run_id"])
-                if not m or m["check_policy"] != pol or m["map_refinement"] != ref:
+                if not m or _key(m) != key or m["map_refinement"] != ref:
                     continue
                 a = agg[int(b["sortie_n"])]
                 if b.get("rim_points") not in (None, ""):
@@ -204,21 +278,21 @@ def fig1b(bdir: Path, runs, bys):
     return out
 
 
-def make(bdir) -> list[Path]:
+def make(bdir, by_world: bool = False) -> list[Path]:
     bdir = Path(bdir)
     runs = _read(bdir / "summary.csv")
     bys = _read(bdir / "by_sortie.csv")
     drills = _read(bdir / "drills.csv")
     if not runs:
         return []
-    out = [fig1a(bdir, runs, drills), fig1b(bdir, runs, bys)]
+    out = [fig1a(bdir, runs, drills, by_world), fig1b(bdir, runs, bys)]
     if len({r.get("confirm_bound_max_m") for r in runs}) > 1 or len({r.get("p_wrong_per_missing") for r in runs}) > 1:
         out.append(fig_confirm(bdir, runs))
     return [o for o in out if o]
 
 
 if __name__ == "__main__":
-    for p in make(sys.argv[1]):
+    for p in make(sys.argv[1], by_world="--by-world" in sys.argv[2:]):
         print(p)
 
 
@@ -236,18 +310,18 @@ def confirm_threshold(cap_m, s=None) -> float:
 def fig_confirm(bdir: Path, runs):
     """Confirmation rate and false-confirmation rate against the run's
     realised wrong-match rate, one line per confirm_bound_max_m, one column
-    per check policy; dashed lines at each cap's best-case threshold."""
+    per series (_series); dashed lines at each cap's best-case threshold."""
     if not runs or "confirm_bound_max_m" not in runs[0]:
         return None
-    pols = [p for p in POLICY_ORDER if any(r["check_policy"] == p for r in runs)]
+    series = _series(runs)
     caps = sorted({float(r["confirm_bound_max_m"]) for r in runs})
     edges = np.linspace(0, 0.7, 8)
     mids = (edges[:-1] + edges[1:]) / 2
-    fig, axes = plt.subplots(3, len(pols), figsize=(3.6 * len(pols) + 0.8, 8.4), sharex=True, sharey="row",
+    fig, axes = plt.subplots(3, len(series), figsize=(3.6 * len(series) + 0.8, 8.4), sharex=True, sharey="row",
                              squeeze=False, constrained_layout=True)
-    for j, pol in enumerate(pols):
+    for j, (key, pol) in enumerate(series):
         for k, cap in enumerate(caps):
-            rs = [r for r in runs if r["check_policy"] == pol and float(r["confirm_bound_max_m"]) == cap
+            rs = [r for r in runs if _key(r) == key and float(r["confirm_bound_max_m"]) == cap
                   and r.get("wrong_match_rate") and int(r.get("searches") or 0) > 0]
             conf = np.full(len(mids), np.nan)
             false = np.full(len(mids), np.nan)

@@ -228,7 +228,7 @@ Events:
 | `search_abandoned` | every search a sortie was assigned and did not finish: `find_id`, `reason` (`unreached` / `energy` / `time` / `fault` (turned back on a camera or lamp fault) / `lost` / `neutron` (the spectrometer failed) / `budget` (survey_m spent before it began) / `turn_back`), `started` (false: no `search_start`, given up before the grid), `dist_m`, `radius_m`, `points_done` (grid points reached and read), `points_planned`, `readings` (all the search's readings, those on the move included; started only), `partial`, `combined_bound95`; null or 0 where not started. The find stays `find`. Records up to code `e829704`: no `started` or `readings`, a spectrometer failure is `fault`, `points_done` counts every reading, and a search never begun leaves no event. Old records call the unreached case `search_unreached` |
 | `drill` | `find_id`, `est`, `target` (where it aimed: `confirm_est`, or the find's `est`), `bound95` (the stored bound when it drilled, held to `drill_limit_m`), `pf_bound95`, `true_err_m` (the drill-site error); truth `deposit` (index into `truth.ice` of the deposit the find's reading was on, the nearest if several, null if none), `miss_m` (from where it drilled to that deposit's true centre; null with no deposit), `hit`. Records up to code `e829704`: no `target`, `bound95`, `pf_bound95` or `deposit`, and `miss_m` is to the finder's true reading point |
 | `drill_abandoned` | an assigned drill not made: `find_id`, `started` (true: the Scout had reached the site and gave up during or after its pre-drill fix), `reason` (`energy` / `time` / `fault` / `lost` / `turn_back`: the Scout must head home or is lost, before or after its pre-drill fix; `unreached`: its estimate is farther than `cam_arrive_m` from the target, a site given up on the way or a fix survey's drive back that did not get there; `budget`; `no_drill_left`), `target`, `dist_m`, `bound95`. The find stays `confirmed`, open for a later drill. Records up to code `e829704` have no such event |
-| `sighting` | an unmatched rim arc fitted with a circle along its points' sightlines (campaign_camera.sighting_fits): `est`, `d_est`, `bound95`, `anchor`, `points` (0.25 m cells), `fit_rms_m` (the cells' distance off the circle) |
+| `sighting` | an unmatched rim arc fitted with a circle along its points' sightlines (campaign_camera.sighting_fits; a stated limit, not modelled: arcs seen from under 8 m read about 0.95 of true size, because the detected lit edge lies just inside the crest, more so along oblique rays, measured on the paper runs' rims by `data/figures/hunt/fix2_near_bias*.py`): `est`, `d_est`, `bound95`, `anchor`, `points` (0.25 m cells), `fit_rms_m` (the cells' distance off the circle, recorded only), `d_sigma_m` (the fit's own linear diameter sigma from its Jacobian, not calibrated: it reads 5 to 7 times too small on recorded rims, so nothing may use it as an uncertainty; the sighting is kept when it is at most `cam_sighting_size_sigma_frac` of `d_est`). `bound95` combines the stored bound (draft 4.2's e(d), as readings and finds store) with an assumed measurement part that scales with the diameter only and ignores range (`crossing.make_sighting`); older camera records used the filter's own bound. Older records gated on `fit_rms_m` at most 0.5 m instead and carry no `d_sigma_m` |
 | `crater_added` | `crater_id` (at the dock) |
 | `waypoint_skipped` | `reason` (`blocked`, `off_ground`, `hazard`, `passed_by_fix`: a check carried the Scout past the waypoint along its own stretch of the leg; never a waypoint of another leg, the dock end of the return, a find, a search point or a drill site, which are always driven to. Records up to code `71f9298` could skip those too, `crater`: the goal lies inside a crater of the Scout's map or on a crater floor its lidar found), `goal` |
 | `stuck` | camera runs: the Scout drove `STUCK_MIN_H` (drive time) without leaving `STUCK_RADIUS_M` of where that stay began; once per stay, changes nothing it does. `since_t` (the stay's start), `held_h`, `radius_m`; `x`, `y` are where it is |
@@ -280,29 +280,50 @@ offset array `o` of length K+1 (step k owns rows `o[k]:o[k+1]`).
 ### Summary row
 
 `data/campaigns/<batch_id>/summary.csv`, one row per run: `run_id`, `seed`,
-every swept Settings field, every world draw, then `sorties`, `sorties_ok`
+the Settings fields in `sim/campaign.py` `SWEPT` (with `fixed_row`),
+`fix_spacing_m` (the 'fixed' policy's spacing in metres, record
+`fix_spacing`; empty under other policies), every other Settings field the
+run held off its default (all that `--set` and `--sweep` can change; a
+column one row carries and another lacks holds the default there; older
+rows: `SWEPT` only, without `fixed_row` or `fix_spacing_m`), every world
+draw (a draw replaces the setting of the same name), then `sorties`, `sorties_ok`
 (home, no fault, at or above the reserve), `sorties_completed` (ok, survey
 done, planned drills drilled, the remaining drill slots fit in time and
 energy), `sorties_home_reserve` (home for any reason with at least
 `reserve_frac` of the battery: draft 4.6's "returning with the 25% battery
 reserve", Figure 1a), `sorties_below_reserve`, `sorties_fault_return`, `scouts_lost`,
 `drill_err_p95_m`, `checks_per_sortie` (checks that reached an observation point; newer rows leave out the sorties' `checks_unreached`), `wrong_match_rate`, `finds`,
-`confirmed`, `false_confirmed`, `deposits_missed`, `area_km2` (5 m cells within half a lane spacing of the true path driven with the spectrometer reading: all driving up to a spectrometer fault; older rows: lanes, transits and searches only), `h_drive`,
-`h_check`, `h_reading`, `h_drill`, `h_wait`, `dock_reg_err_m`, `fixes`,
+`confirmed`, `false_confirmed`, `deposits_missed`, `area_km2` (5 m cells within half a lane spacing of the true path driven with the spectrometer reading: all driving up to a spectrometer fault; older rows: lanes, transits and searches only), `h_drive` (all driving, a check's included),
+`h_check` (time stopped for checks only: camera runs by `fix_stop_model`, other runs `check_stop_s` per check), `h_reading`, `h_drill`, `h_wait`, `dock_reg_err_m`, `fixes`,
 `drills`, `drill_hit_rate`, `survey_err_p95_m`, `deposits_in_area` (deposits whose centre cell is in `area_km2`'s cells),
 `deposits_unfound` (in the area, and no find's reading was on it by the same footprint overlap; older rows: no find's true position inside its radius), `added_misplaced` (stand for no true crater), `added_duplicate` (stand for a start-map crater; newer rows only), `craters_added`, `campaign_days`,
 `nav`, `steps`, `s_per_step`, `rim_points`, `false_match_rate`,
-`unpaired_share`, `waypoints_skipped`, `searches_abandoned`, `searches`
+`unpaired_share`, `waypoints_skipped`, `h_check_with_drive` (camera runs, newer rows: the whole of every check, the sum of check events' `fix_h`: the drive to the survey, round it, and its stops; it overlaps `h_drive` and `h_check`), `searches_abandoned`, `searches`
 (search_end events), `confirm_rate` (confirmed / searches),
 `search_bound_over_limit` (searches flagged `bound_over_limit`; older rows
 `search_bound_too_large`), `search_no_match`, `search_no_readings`,
-`search_combined_bound_med_m`, `sortie_h_mean`.
+`search_combined_bound_med_m`, `sortie_h_mean`. `searches_abandoned`
+counts searches begun and not finished (`search_abandoned` with `started`
+not false); `searches_dropped` (newer rows) those given up before the grid
+(`started` false). With `lost_data_relayed` false the fields that read
+events, finds or coverage take the dock's view and leave out lost sorties
+whose data never arrived (`Campaign.unrelayed_sorties`): `drills`,
+`drill_hit_rate`, `drill_err_p95_m`, `searches`, `searches_abandoned`,
+`searches_dropped`, `confirmed`, `confirm_rate`, `false_confirmed`,
+`deposits_missed`, the `search_*` fields, `area_km2`, `deposits_in_area`
+and `deposits_unfound`; drills.csv leaves out their drills too. Fields
+from the sortie records (`sorties`, `fixes`, the `h_*` hours, rim and
+check counts, `scouts_lost`) and `survey_err_p95_m` count every sortie.
 `by_sortie.csv`: `run_id`, `sortie_n`, `checks`, `wrong_matches`,
 `map_craters`, `fixes`, `sorties`; camera runs add `rim_points` and
 `false_match_rate` (the definition above, Figure 1b). `python -m sim.batch`
 also writes `drills.csv` (one row per drill: `run_id`, `sortie_id`,
 `true_err_m`, `miss_m`, `hit`; Figure 1a's drill-site error), `report.md`,
-`batch.json`, `fig1a.png`, `fig1b.png`.
+`batch.json`, `fig1a.png`, `fig1b.png`. The figures draw one series per
+check policy and `fixed_row`. `python -m sim.rebuild --out <new folder>
+[--by-world] <batch folder> ...` rebuilds these from saved records
+(record.json and row.json) with no sortie driven, pooling several folders
+(Figure 1a's sites); `--by-world` draws each run at its world's density.
 
 ### Cross-checks (`sim/crossing.py`, pure functions)
 

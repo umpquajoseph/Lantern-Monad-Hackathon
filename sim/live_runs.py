@@ -283,7 +283,8 @@ def main():
                     failed.append(site)
                 else:
                     rows[site] = sm
-    done_rows = [rows[x] for x in sites if x in rows]
+    from sim.campaign import summary_table
+    done_rows = summary_table([rows[x] for x in sites if x in rows])
     out = batch / "summary.csv"
     keys = list(dict.fromkeys(k for r in done_rows for k in r))
     with open(out, "w", newline="", encoding="utf-8") as f:

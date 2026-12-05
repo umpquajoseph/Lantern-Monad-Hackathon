@@ -289,7 +289,13 @@ class Settings:
     cam_pass_max_steps: int = S(25, ASSUMED + "; a crater pass also ends after this many steps (50 m), so one "
                                               "'check' is one stretch of matching, not a whole crater field")
     cam_sighting_min_points: int = S(12, ASSUMED + "; unmatched rim points needed to fit a sighting circle, counted after thinning to 0.25 m cells")
-    cam_sighting_fit_rms_m: float = S(0.5, ASSUMED + "; largest circle-fit residual (RMS) a sighting may have")
+    cam_sighting_size_sigma_frac: float = S(0.1, ASSUMED + "; largest diameter sigma from the sightline fit's own "
+                                                          "linear covariance a sighting may have, as a share of its "
+                                                          "diameter. A threshold, not a 1-sigma test: that sigma reads "
+                                                          "5 to 7 times too small, since the fit has no term for the "
+                                                          "rims' inward placement. On the paper runs' recorded rims "
+                                                          "(one true crater per group, true pose) it keeps 64% of fits "
+                                                          "within 30% of true size and 29% of the rest")
     cam_turn_rate_deg_s: float = S(5.0, ASSUMED + "; turn-in-place rate, for time and energy")
     # How a Scout steers (sim/rover.py Rover.set_steering). Its wheels are
     # VIPER's drive-and-steer modules: team brief p.6 "each its own drive and

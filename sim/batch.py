@@ -64,7 +64,8 @@ def _run_one(job):
     if keep:
         c.save(batch_id, out_root)
     drills = [{"run_id": c.run_id, "sortie_id": e["sortie_id"], "true_err_m": e["true_err_m"],
-               "miss_m": e["miss_m"], "hit": e["hit"]} for e in c.events if e["type"] == "drill"]
+               "miss_m": e["miss_m"], "hit": e["hit"]} for e in c.events
+              if e["type"] == "drill" and e["sortie_id"] not in c.unrelayed_sorties()]
     out = {"summary": c.summary(), "by_sortie": c.by_sortie(), "drills": drills, "t_sim": t_sim}
     rp = _row_path(out_root, batch_id, seed, overrides)
     rp.parent.mkdir(parents=True, exist_ok=True)
@@ -91,10 +92,25 @@ def write_csv(path, rows):
 
 # =================================================================== hand checks
 
-def hand_checks(s: Settings, seed: int, out_root, batch_id, one_scout_run: bool = True) -> tuple[str, dict]:
+def fixed_spacing_lines(designs) -> list[str]:
+    """The 'fixed' policy's spacing in each design the batch ran (one line per
+    distinct fixed_row and drill_limit_m), from the designs' own Settings."""
+    seen = {}
+    for d in designs:
+        if d.check_policy == "fixed":
+            seen.setdefault((d.fixed_row, d.drill_limit_m), C.fixed_spacing(d))
+    if not seen:
+        return ["No run in this batch used the 'fixed' policy."]
+    return [f"The engine's 'fixed' policy uses {sp:.1f} m at drill_limit_m = {lim:g} (fixed_row = {row})."
+            for (row, lim), sp in seen.items()]
+
+
+def hand_checks(s: Settings, seed: int, out_root, batch_id, one_scout_run: bool = True,
+                designs=None) -> tuple[str, dict]:
     """Spec 4a item 2: the draft's own arithmetic, computed by the engine's own
     functions, then (unless one_scout_run is False) a one-Scout run with no
-    faults and no refinement."""
+    faults and no refinement. designs: the Settings the batch ran (default
+    [s]), for the 'fixed' spacing lines."""
     lines = ["## Hand checks (spec 4a item 2)", ""]
     # --- Table 1 (draft 4.2): spacing = (limit - e_fix95) / 0.02.
     lines += ["### Table 1: fix spacing, e(d) = e_fix + 0.02 d", "",
@@ -116,9 +132,8 @@ def hand_checks(s: Settings, seed: int, out_root, batch_id, one_scout_run: bool 
               f"comes from the rounded 8.4 m ((10 - 8.4) / 0.02 = 80). Within rounding of e_fix, not of the spacing.",
               f"Fixes per 7 km sortie: 7000 / {(10 - e_fm) / 0.02:.1f} = {7000 / ((10 - e_fm) / 0.02):.1f} "
               f"(draft 'about 88'); 7000 / {out['3 (best)'][10.0]:.1f} = {7000 / out['3 (best)'][10.0]:.1f} "
-              f"(draft 'about 20'). 88 fixes x 5 min = {88 * 300 / 3600:.2f} h (draft 7.3 h).",
-              f"The engine's 'fixed' policy uses {C.fixed_spacing(s):.1f} m at drill_limit_m = {s.drill_limit_m:g} "
-              f"(fixed_row = {s.fixed_row}).", ""]
+              f"(draft 'about 20'). 88 fixes x 5 min = {88 * 300 / 3600:.2f} h (draft 7.3 h).", ""]
+    lines += [f"- {x}" for x in fixed_spacing_lines(designs or [s])] + [""]
     # --- Stop budget (draft 4.1).
     dist = 2 * s.descent_m + s.survey_m
     lines += ["### Stop budget (draft 4.1)", "",
@@ -162,7 +177,7 @@ def hand_checks(s: Settings, seed: int, out_root, batch_id, one_scout_run: bool 
               f"{s1.top_speed_mps * 100:g} cm/s | 13.0 h for 7 km |",
               f"| Sortie duration | {dur:.2f} h | | 22 h |",
               f"| Checks per sortie | {chk:.1f} | {km * 1000 / sp:.1f} (distance / {sp:.1f} m) | 88 per 7 km |",
-              f"| Check stops per sortie | {chk * s1.check_stop_s / 3600:.2f} h | | 7.3 h for 88 |",
+              f"| Check stops per sortie | {np.mean([r['time_s']['check'] for r in sr]) / 3600:.2f} h | | 7.3 h for 88 |",
               f"| Average load | {avg_w:.1f} W | | 205 W |",
               f"| True error just before a fix, 95th pct | {np.percentile(pre, 95):.2f} m | <= {s1.drill_limit_m:g} m "
               f"(Table 1 design) | 10 m limit |" if pre else "| no fixes | | | |",
@@ -180,9 +195,29 @@ def hand_checks(s: Settings, seed: int, out_root, batch_id, one_scout_run: bool 
     return "\n".join(lines), {"one_scout_run": c.run_id, "one_scout_wall_s": c.wall_s}
 
 
-def stop_budget_assumptions(s: Settings) -> str:
-    """What the model does and does not count as stationary time (draft 4.1)."""
+def check_stop_line(s: Settings) -> str:
+    """How long one design's position checks keep the Scout stopped: camera
+    runs by fix_stop_model (sim/campaign_camera.py _fix_stops_s), other runs
+    check_stop_s per check (sim/campaign.py)."""
+    if s.nav != "camera":
+        return f"`check_stop_s` = {s.check_stop_s:g} s per check (assumed, draft item 11)"
+    if s.fix_stop_model == "exposure":
+        return (f"`fix_stop_model` = exposure: `fix_exposure_stop_s` = {s.fix_exposure_stop_s:g} s at each "
+                f"observation point a check reaches, nothing more (A24 sec. V-D)")
+    if s.fix_stop_model == "batch":
+        return (f"`fix_stop_model` = batch: `fix_exposure_stop_s` = {s.fix_exposure_stop_s:g} s at each "
+                f"observation point a check reaches, plus `fix_batch_stop_s` = {s.fix_batch_stop_s:g} s once "
+                f"per check (A24 sec. V-D)")
+    return (f"`fix_stop_model` = draft: `check_stop_s` = {s.check_stop_s:g} s per check, split over its "
+            f"observation points (draft 4.2)")
+
+
+def stop_budget_assumptions(s: Settings, designs=None) -> str:
+    """What the model does and does not count as stationary time (draft 4.1).
+    designs: the Settings the batch ran (default [s]); one check-stop line
+    per distinct rule among them."""
     n_read = s.survey_m / s.reading_spacing_m
+    checks = list(dict.fromkeys(check_stop_line(d) for d in (designs or [s])))
     lines = ["## Stop-budget assumptions", "",
              f"- Readings: `reading_stop_s` = {s.reading_stop_s:g} s (assumed). Neutron readings are taken on "
              f"the move, so `h_reading` is {'0' if s.reading_stop_s == 0 else 'their stop time'}. "
@@ -190,7 +225,8 @@ def stop_budget_assumptions(s: Settings) -> str:
              f"{n_read:.0f} readings per sortie, so each second of stop per reading would cost "
              f"{n_read / 3600:.2f} h of the stop budget (10 s per reading: {10 * n_read / 3600:.1f} h). "
              f"Not swept here; sweep `reading_stop_s` to test it.",
-             f"- Position checks: `check_stop_s` = {s.check_stop_s:g} s each (assumed, draft item 11).",
+             *[f"- Position checks: {x}. `h_check` counts these stops only; the driving round a check's "
+               f"survey is in `h_drive`, and `h_check_with_drive` (camera runs) is the whole check." for x in checks],
              f"- Drilling: `drill_h` = {s.drill_h:g} h per site (assumed), {s.drill_sites_max} sites (brief p.6). "
              f"`completed` charges unused drill slots.",
              "- Not modelled: hazard stops and revisits, which the draft also counts against the budget, "
@@ -266,11 +302,13 @@ def main():
     summaries.sort(key=lambda r: r["run_id"])
     bys.sort(key=lambda r: (r["run_id"], r["sortie_n"]))
     drills.sort(key=lambda r: (r["run_id"], r["sortie_id"]))
-    write_csv(bdir / "summary.csv", summaries)
+    write_csv(bdir / "summary.csv", C.summary_table(summaries))
     write_csv(bdir / "by_sortie.csv", bys)
     write_csv(bdir / "drills.csv", drills)
 
-    hc_text, hc = hand_checks(base, a.seed0, out_root, a.batch_id, one_scout_run=not a.no_hand_run)
+    designs = list({Settings(**j[1]).key(): Settings(**j[1]) for j in jobs}.values())
+    hc_text, hc = hand_checks(base, a.seed0, out_root, a.batch_id, one_scout_run=not a.no_hand_run,
+                              designs=designs)
     from sim import figures
     figs = figures.make(bdir)
 
@@ -283,7 +321,7 @@ def main():
              f"{np.max(t_sims):.1f} s max (simulation only, one process each, cores shared).", "",
              "Stand-ins in these runs: " + ("; ".join(standins) or "none"), "",
              hc_text, "",
-             stop_budget_assumptions(base), "",
+             stop_budget_assumptions(base, designs), "",
              "## Figures", ""] + [f"- `{f.name}`" for f in figs]
     (bdir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (bdir / "batch.json").write_text(json.dumps({"batch_id": a.batch_id, "worlds": a.worlds, "seed0": a.seed0,

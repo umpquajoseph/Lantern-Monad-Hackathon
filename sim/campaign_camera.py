@@ -659,13 +659,15 @@ class CameraSortie(Sortie):
     # ------------------------------------------------------------ fixes
     # 'opportunistic': the filter corrects at every frame with rims and a
     # crater pass is the Scout's "check" (_end_pass); nothing is scheduled.
-    # 'scheduled' (the default): a fix is due by distance driven
-    # (Sortie._check_due, check_policy "fixed", draft Table 1 spacing) and
-    # check() below drives a half survey of one landmark crater.
+    # 'preplanned' (the default, Settings.cam_fix_mode): each leg's fixes are
+    # planned with its route and taken on the way (drive_to, _plan_leg_fix).
+    # 'scheduled': a fix is due by distance driven (Sortie._check_due,
+    # check_policy "fixed", draft Table 1 spacing) and check() below drives
+    # a half survey of one landmark crater.
     def _map_predicts(self):
         return not self.opportunistic       # check() looks for its own landmark
 
-    def work_check(self, why, force=False, work_m=0.0):
+    def work_check(self, why, force=False, work_m=0.0, site=None):
         """A fix before a drill when the stored bound at the drill site passes
         drill_limit_m (draft 4.2: the drill-site limit; Figure 1a's drill-site
         error). Before a search, only `force`: a search on the dock's error
@@ -677,11 +679,16 @@ class CameraSortie(Sortie):
         no fix first.
 
         The fix: a half survey of the mapped landmark that adds the least
-        driving from here round it and back (_pick_landmark back_to), then
-        the drive back to the work site. Fix modes with a landmark survey
-        only ('preplanned', 'scheduled'), none while a fix is under way, and
-        none within check_min_spacing_m of the last fix attempt (as
-        Sortie.work_check). One try per work site."""
+        driving from here round it and back to the work site (_pick_landmark
+        back_to), then the drive to the work site: `site`, the point the
+        Scout was sent to work at (the drill target, the find a search is
+        centred on), so a drill after a fix is tested against one arrival at
+        its target, not two (draft 4.4 drills a deposit "already located
+        twice", at that position). Without `site`, where the Scout stands.
+        Fix modes with a landmark survey only ('preplanned', 'scheduled'),
+        none while a fix is under way, and none within check_min_spacing_m
+        of the last fix attempt (as Sortie.work_check). One try per work
+        site."""
         s = self.s
         if why not in ("search", "drill") or self.opportunistic or self._fix is not None or not self.nav_ok:
             return
@@ -695,7 +702,7 @@ class CameraSortie(Sortie):
         if self._work_try == key:
             return
         self._work_try = key
-        site = (self.ex, self.ey)
+        site = (float(site[0]), float(site[1])) if site is not None else (self.ex, self.ey)
         lm = self._pick_landmark(back_to=site)
         if lm is None:
             self.event("fix_unavailable", est=[rnd(self.ex, 2), rnd(self.ey, 2)],

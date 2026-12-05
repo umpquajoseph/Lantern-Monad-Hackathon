@@ -432,7 +432,15 @@ def guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, z, sid, rt, eps, c
     it: replayed from the moves as _note_move fires, in sorties with no
     retrace (retrace steps not marked); a firing whose turnaround lies in the
     cell the Scout stands in closes the local plan's next cell, which the
-    record does not keep, so that firing is not judged."""
+    record does not keep, so that firing is not judged.
+
+    Search readings: only the search's own readings are held to its radius,
+    those on its grid (Sortie._search_grid, reading). A reading on a fix
+    survey inside the grid, or on the drive back to the grid, is an ordinary
+    one. Records with reading `search_find_id` name the search; older ones
+    are judged by the activity of the move the reading followed
+    (ACT_SEARCH). There a grid point read just after a drive back from a
+    survey carries that drive's activity and is not judged."""
     b = PLAN_CELL_M
     box = [(sx * eps, sy * eps) for sx in (-1, 1) for sy in (-1, 1)]
 
@@ -506,10 +514,22 @@ def guard_rules(T, s, so, es, st, x0, y0, finds, final_finds, z, sid, rt, eps, c
                     and q["find_id"] == e["find_id"]), None)
         f = final_finds.get(e["find_id"], finds[e["find_id"]])
         for q in es:
-            if q["type"] == "reading" and e["t"] < q["t"] <= (end["t"] if end else math.inf):
+            if (q["type"] == "reading" and e["t"] < q["t"] <= (end["t"] if end else math.inf)
+                    and _search_own(q, e["find_id"], st)):
                 dd = math.hypot(q["est"][0] - f["est"][0], q["est"][1] - f["est"][1])
                 T.add("search readings inside the search radius", "obeyed" if dd <= e["radius_m"] + 1e-6 else "broken",
                       f"{case} find {e['find_id']} t {q['t']:.0f}", dd - e["radius_m"])
+
+
+def _search_own(q, fid, st):
+    """Whether reading event q is one of search fid's own readings
+    (guard_rules). Event times are rounded to 0.1 s; a steps.npz row's t is
+    the time before its move, so the move a reading followed is the last
+    row before the reading's time less that rounding."""
+    if "search_find_id" in q:
+        return q["search_find_id"] == fid
+    k = int(np.searchsorted(st[:, 0], q["t"] - 0.05, side="left")) - 1
+    return k >= 0 and int(st[k, 9]) == ACT_SEARCH
 
 
 def check_batch(bdir: Path, slope=True) -> Tally:

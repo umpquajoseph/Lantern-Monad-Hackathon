@@ -359,6 +359,11 @@ class CameraRig:
             import terrain_display as TD
             self.display_dir = TD.build_for_ground(self.ground_path)
         self.scene = Scene(h, cr, x0, y0, cell, display=s.cam_display, display_dir=self.display_dir)
+        if self.scene.display != s.cam_display:
+            # Scene drops a display layer it cannot use; the camera would then
+            # render another image model than the run's settings name.
+            raise RuntimeError(f"run ground {self.ground_path}: display {s.cam_display!r} asked, "
+                               f"{self.scene.display!r} loaded")
         # docs/terrain/position.md row 9: the Scout's footprint tilt, or a test case.
         self.slope = SlopeMap(h, x0, y0, cell, mode=s.slope_test,
                               pitch_deg=s.pitch_limit_deg, roll_deg=s.roll_limit_deg)
@@ -403,18 +408,21 @@ class CameraRig:
     # -------------------------------------------------------------- ground
     @staticmethod
     def _ground(camp):
-        """Build (or reuse) the run ground over the dock, the corridor and
-        every lane the run's sorties could reserve, plus cam_ground_margin_m."""
+        """Build (or reuse) the run ground over the dock, the corridor and the
+        world's survey region (World.region, where every lane lies), plus
+        cam_ground_margin_m. The box depends on the world alone, so one site
+        and seed give the same ground whatever the run's size or lane plan:
+        sim/site_ground.py build_ground draws the roughness over the box,
+        and a different box draws different roughness everywhere."""
         from sim.site_ground import OUT, build_ground
         s, w = camp.s, camp.world
-        state = dict(camp.lane_state)
-        lanes = []
-        for _ in range(s.n_scouts * s.sorties_per_scout):
-            got = camp._reserve_lanes(camp.entry, s.survey_m, state=state)
-            if not got:
-                break
-            lanes += got
-        pts = [w.dock, camp.dock_reg, *camp.corridor] + [p for ln in lanes for p in (ln["a"], ln["b"])]
+        pts = [w.dock, camp.dock_reg, *camp.corridor]
+        if w.region is not None and w.region.any():
+            ri, rj = np.nonzero(w.region)
+            xs, ys = w.x0 + rj * w.cell, w.y0 + ri * w.cell
+            pts += [(xs.min(), ys.min()), (xs.max(), ys.max())]
+        else:
+            pts += [p for ln in camp.lanes for p in (ln["a"], ln["b"])]
         xy = np.array(pts, float)
         m = s.cam_ground_margin_m
         box = [float(xy[:, 0].min() - m), float(xy[:, 0].max() + m), float(xy[:, 1].min() - m),

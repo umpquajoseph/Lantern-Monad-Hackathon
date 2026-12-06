@@ -382,12 +382,14 @@ def run_ground_params(cell_m: float, rough_rms_m: float, rough_cutoff_m: float,
 
 def build_run(ground_path, cell_m: float, rough_rms_m: float, rough_cutoff_m: float) -> Path:
     """Display assets for one run ground, next to it as <name>_display/.
-    Reused when the params match; rebuilt otherwise."""
+    Reused when the params match and they were built after the ground file
+    was written; rebuilt otherwise (a run ground rebuilt under the same name
+    is another terrain, and its old assets no longer fit it)."""
     ground_path = Path(ground_path)
     out = ground_path.with_name(ground_path.stem + "_display")
     p = run_ground_params(cell_m, rough_rms_m, rough_cutoff_m)
     doc = out / "display.json"
-    if doc.exists():
+    if doc.exists() and doc.stat().st_mtime >= ground_path.stat().st_mtime:
         try:
             if json.loads(doc.read_text()).get("params") == json.loads(json.dumps(asdict(p))):
                 return out

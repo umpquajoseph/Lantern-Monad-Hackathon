@@ -320,7 +320,7 @@ class Settings:
     point_turn_blind_deg: float = S(30.0, ASSUMED + "; the turn in place when no heading is clear, so the "
                                                     "camera and lidar look at new ground")
     cam_ground_margin_m: float = S(250.0, ASSUMED + "; fine ground built this far beyond the dock, corridor "
-                                                    "and every lane the run could reserve")
+                                                    "and the world's survey region")
     # The run ground (sim/site_ground.py), docs/terrain/position.md. Rocks are
     # not modelled (row 11): the ground has none and the lidar detects none
     # (sim/lidar.py DETECT_ROCKS), so driving and stranding omit rock avoidance.

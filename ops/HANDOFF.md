@@ -1,6 +1,6 @@
 # Lantern handoff
 
-6 Dec 2026. One leader's notes for the next: check each claim against the
+6 Dec 2026 (evening). One leader's notes for the next: check each claim against the
 code, the runs and the sources before relying on it.
 `docs/campaign-spec.md` wins over this file.
 
@@ -29,23 +29,31 @@ code, the runs and the sources before relying on it.
 - **Fix exposures no longer stop the Scout** (`fix_exposure_stop_s` 60 to
   0). Basis: a lamp-lit exposure of ground 20 m out needs about 0.04 s,
   under 1 px of blur at 15 cm/s. The setting's comment gives the inputs.
-- Every known bug is fixed and merged (22 over 3 and 4 Dec). **No sortie
-  has been driven on the fixed code.** The 2-3 Dec batch ran on pre-fix
-  code; none of its numbers can go in the paper.
+- Every known bug is fixed and merged (22 over 3 and 4 Dec). The 2-3 Dec
+  batch ran on pre-fix code; none of its numbers can go in the paper.
+- **The run ground is now fixed by site and seed** (`0098780`). Before,
+  its box came from the lanes the run could reserve, so run size and lane
+  rules redrew the roughness everywhere: the same seed was other ground
+  in a 1x1 and a 2x3 run. Proven on s89_134e seed 32: S1-01 is identical,
+  all 5,285 steps, in a 1-Scout and a 2-Scout run. A stale camera
+  texture now stops the run instead of turning the display off.
+  Comparisons of runs before `0098780` across sizes or code versions are
+  of different ground.
+- **Test run done on the fixed code:** `data/campaigns/test-chain-1206b`
+  (s89_134e, seed 32, 2 x 3, 78 min). Rule check: nothing broken; summary
+  recomputes with 0 mismatches. S1-01 found deposit 0, S2-02 confirmed
+  it, then drilled it 14 m off (a hit). Charge times match. Mission
+  Control plays it, draws the search, confirmation and drill, and loads
+  an old record. Results on this sparse world (163 craters/km2, dock
+  error 8.9 m), all as the spec and draft specify: survey error p95 51 m;
+  the confirmation's combined bound 73 m against the 6 m limit (flagged,
+  the limit waits on area 1); all 6 added craters 7-19 m off (draft 4.3:
+  they inherit the Scouts' error).
+- `test-chain-1206` (morning) ran on the old ground box; ignore it.
 
 ## Next, in order
 
-1. **Test run, on Joseph's go.** Site s89_134e, seed 32, 2 Scouts x 3
-   sorties, planned at 1.2-1.7 h before the stops came off. Command and
-   checklist: `ops/mailboxes/leader/archive/20261203-184525_hunt_fyi.md`.
-   Use a new batch id: `sim.batch` resumes by settings key.
-2. **Watch a sortie play in Mission Control** and read its records step by
-   step before saying anything is ready. Joseph has found faults this way.
-   Watch for: search readings 1-5 m outside the search circle (seen in
-   pre-fix runs, cause unconfirmed), and how Mission Control draws the
-   newer events (absorbed finds, drill targets, dropped searches), never
-   yet seen in a browser.
-3. **Overnight batch** for the paper, on his go. Figure 1 and the tables
+1. **Overnight batch** for the paper, on his go. Figure 1 and the tables
    are due 15 Jan 2027, the site and video 10 Feb, the proposal 24 Feb.
    Unanswered: whether the launcher should stop itself when a run fails
    the rule check, strands a Scout or spins for hours.

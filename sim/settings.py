@@ -158,16 +158,20 @@ class Settings:
                                                        "blocked one)")
     fix_stop_model: str = S("exposure", "How long a fix keeps the Scout stopped. Answers draft item 11 from A24 "
                                         "sec. V-D. 'exposure': fix_exposure_stop_s at each observation point, "
-                                        "nothing more: A24 sec. V-D, 'proposed 1 min stops every 10 m to capture "
-                                        "long exposure images'; stereo and detection fit 'during the long-exposure "
+                                        "nothing more; stereo and detection fit 'during the long-exposure "
                                         "capture stop or while driving between exposure captures' (A24 Table 4 "
                                         "text), so processing adds no time. Labelled test cases: 'batch' adds "
                                         "fix_batch_stop_s once per fix (A24 sec. V-D, 'stop for approximately 10 "
                                         "minutes between drives in order to perform absolute localization'); "
                                         "'draft' spends check_stop_s per fix, split over its observation points "
                                         "(draft 4.2 'if each fix takes five minutes')")
-    fix_exposure_stop_s: float = S(60.0, "A24 sec. V-D: 'proposed 1 min stops every 10 m to capture long exposure "
-                                         "images' (Endurance-A ConOps)")
+    fix_exposure_stop_s: float = S(0.0, ASSUMED + "; exposures are taken while driving. Ground 20 m ahead needs "
+                                        "~0.04 s for signal-to-noise 10: the A24 sec. IV-B 5000 lm lamp at 0.2 m "
+                                        "below a 1.6 m camera, Hapke old highland (X20 Table 1), f/2.8, 3.45 um "
+                                        "pixels, QE 0.6 and 2 e- read noise (assumed); at top_speed_mps that blurs "
+                                        "under 1 px of the A24 5120 px, 60 deg camera. The Endurance-A plan instead "
+                                        "stops 60 s per exposure (A24 sec. V-D, 'proposed 1 min stops every 10 m "
+                                        "to capture long exposure images'); sweep 0-60")
     fix_batch_stop_s: float = S(600.0, "A24 sec. V-D: 'stop for approximately 10 minutes between drives in order "
                                        "to perform absolute localization'; fix_stop_model 'batch' only")
 

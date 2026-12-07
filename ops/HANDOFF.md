@@ -1,113 +1,102 @@
 # Lantern handoff
 
-6 Dec 2026 (evening). One leader's notes for the next: check each claim against the
-code, the runs and the sources before relying on it.
-`docs/campaign-spec.md` wins over this file.
+6 Dec 2026, evening. For the next session. Check every claim here against
+the code, the runs and the sources before relying on it.
 
-## Rules first
+## Rules
 
-- **No run starts without Joseph's explicit go.** That covers `sim.batch`,
-  `sim.live_runs`, `sim.calibrate`, replays that drive a sortie, and render
-  jobs. Reading records, `python -m sim.rule_check`, and calling one
-  function on saved values are fine.
-- **Check free RAM before any run** and say the figure to Joseph:
-  `(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB`.
-  15.7 GB total, shared with his other projects. A camera run needs about
-  1.4 GB; two at once is the most. Never stop a Python process that is not
-  Lantern's. 5.2 GB was free on 6 Dec.
-- `main` takes nothing without his word. Work on `lantern-workflow`.
+- **The spec wins** (`docs/campaign-spec.md`). Read its section "The
+  workflow (approved in chat on 5 Dec 2026)" first.
+- **The team's draft is a starting point, not the final word**
+  (`docs/sources/area3-navigation-draft.pdf`, text copy beside it). Some of
+  it doesn't make sense. Where it is wrong, unclear or silent, bring it to
+  Joseph. Don't follow it blindly, and don't fill a gap with your own
+  choice.
+- **No runs without Joseph's go.** That includes render jobs. Reading
+  records and code is fine. Before a run, check free memory and tell him:
+  `(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB`. A
+  camera run needs about 1.4 GB; two at once is the most.
+- Work on the `lantern-workflow` branch. Nothing goes to `main` without
+  his word.
 
-## Where it stands
+## Where things stand
 
-- `lantern-workflow` at the spec commit of 6 Dec, pushed.
-- **The workflow is agreed and recorded** in the spec, section "The
-  workflow (approved in chat on 5 Dec 2026)". Read it before anything
-  else. In short: preplanned half-circle fixes by distance, no stops,
-  lidar for hazards, camera always on in principle but rendered only when
-  a crater is in view; then map, discover, corroborate with a second
-  Scout, drill only confirmed finds.
-- **Fix exposures no longer stop the Scout** (`fix_exposure_stop_s` 60 to
-  0). Basis: a lamp-lit exposure of ground 20 m out needs about 0.04 s,
-  under 1 px of blur at 15 cm/s. The setting's comment gives the inputs.
-- Every known bug is fixed and merged (22 over 3 and 4 Dec). The 2-3 Dec
-  batch ran on pre-fix code; none of its numbers can go in the paper.
-- **The run ground is now fixed by site and seed** (`0098780`). Before,
-  its box came from the lanes the run could reserve, so run size and lane
-  rules redrew the roughness everywhere: the same seed was other ground
-  in a 1x1 and a 2x3 run. Proven on s89_134e seed 32: S1-01 is identical,
-  all 5,285 steps, in a 1-Scout and a 2-Scout run. A stale camera
-  texture now stops the run instead of turning the display off.
-  Comparisons of runs before `0098780` across sizes or code versions are
-  of different ground.
-- **Test run done on the fixed code:** `data/campaigns/test-chain-1206b`
-  (s89_134e, seed 32, 2 x 3, 78 min). Rule check: nothing broken; summary
-  recomputes with 0 mismatches. S1-01 found deposit 0, S2-02 confirmed
-  it, then drilled it 14 m off (a hit). Charge times match. Mission
-  Control plays it, draws the search, confirmation and drill, and loads
-  an old record. Results on this sparse world (163 craters/km2, dock
-  error 8.9 m), all as the spec and draft specify: survey error p95 51 m;
-  the confirmation's combined bound 73 m against the 6 m limit (flagged,
-  the limit waits on area 1); all 6 added craters 7-19 m off (draft 4.3:
-  they inherit the Scouts' error).
-- `test-chain-1206` (morning) ran on the old ground box; ignore it.
+- **The workflow runs end to end.** A Scout finds a deposit, the other
+  Scout checks it on a later trip, and it gets drilled. The latest test
+  run (`data/campaigns/test-chain-1206b`) broke no rules and plays in
+  Mission Control (`python app.py`, then http://localhost:8070).
+- **Fixed today:** the same world used to come out as different ground
+  depending on how many Scouts and trips a run had. Now one world is
+  always the same ground. Runs before this fix can't be compared with
+  each other.
+- **The open problem: Scouts get lost on ground with few craters.** In
+  the test run they ended up 30 to 50 m from where they thought they were.
+  That makes everything downstream slow and rough. For example, the
+  second Scout spent 6 hours sweeping a 100 m-wide circle to recheck one
+  find.
 
 ## Next, in order
 
-1. **Overnight batch** for the paper, on his go. Figure 1 and the tables
-   are due 15 Jan 2027, the site and video 10 Feb, the proposal 24 Feb.
-   Unanswered: whether the launcher should stop itself when a run fails
-   the rule check, strands a Scout or spins for hours.
+### 1. Audit the sim against the spec and the draft
 
-## For the paper (the team rewrites area 3; we supply facts)
+Joseph keeps finding things the sim does that nobody decided. The latest:
+the checking Scout reads ice 3 hours into its sweep, then keeps sweeping
+for 3 more hours before it calls the find confirmed. End this with one
+complete list, not one discovery at a time.
 
-- The draft (`docs/sources/area3-navigation-draft.pdf`, 16 Nov) predates
-  the workflow and is wrong in places:
-  - Item 11 (does a fix need a stop) is answered: no, by the exposure
-    estimate.
-  - Sec. 4.6 says Lantern is not a source of figures; the spec overrides
-    that.
-  - Sec. 4.7 credits real night images to [2]; they are in [8].
-- [2] is Cauligi 2023 (the first ShadowNav paper: Blender images only).
-  [8] is Atha 2024 (the follow-up: Cinder Lakes night field test, the
-  half-circle result, flight-computer timing). The draft barely uses [8];
-  Lantern's fix settings rely on it.
-- Neither paper drives a rover. Their "drives" are fixed camera paths with
-  drift added as a formula. Lantern's contribution is full sorties and
-  campaigns.
-- Lantern's traverse errors sit above ShadowNav's mostly because of the
-  assumed 2 m map error; with an exact map they come close. State it
-  beside the comparison.
-- Stated limits: false crater sightings from unrendered frames are not
-  modelled; the camera is not used for hazards (compute); rim detection
-  beyond 15 m is a quarter of Atha's, likely from rendering 640 px wide
-  against their 5120 (settling it needs a render job).
-- `docs/paper-findings.md` needs its status lines updated after a clean
-  run on the fixed code.
+Read the spec and the draft in full first. Then go through everything a
+Scout does: leaving the dock, position fixes, survey lanes, ice readings
+and finds, the second Scout's search, confirming, drilling, turning back
+home, charging, faults, and adding craters to the shared map. For each,
+write what the sim does, what the spec and draft say, and one label:
 
-## Open, not Joseph's
+- **Matches** the spec or draft. Keep.
+- **Contradicts** them. Fix it, test it, and say what you changed.
+- **The sim's own choice:** the spec and draft are silent. List it for
+  Joseph.
+- **The draft says it, but it doesn't make sense.** List it for Joseph,
+  with why.
 
-- The 6 m confirm limit waits on area 1's deposit size and sensor
-  footprint (draft items 4 and 14).
-- Assumed with no source: deposit size and shape, crater size range,
-  every lidar number, the 2 m map error, dock registration range, site
-  screening thresholds, the 3 h launch stagger, the camera's aperture and
-  pixel size. `docs/audit.md` ranks them.
-- Rocks are off; the draft's item 23 asks for them on.
+Bring Joseph the last two groups as one short list in plain words, each
+with a recommendation, so he can decide them in one sitting. This is
+reading only; no runs.
 
-## Workers
+### 2. Test whether the camera picture is too small
 
-`fixer` (`lantern-fixer`) and `checker` (`lantern-checker`) are idle with
-nothing queued; briefs in `docs/briefs/`. Mail goes through
-`ops/PROTOCOL.md`.
+This is the likely reason Scouts get lost. The sim draws the camera's
+picture 640 pixels wide; the real camera in the source paper (Atha 2024)
+is 5,120. At 15 to 20 m the sim spots about 11% of a crater's rim, where
+Atha's camera spots about 35% (`docs/paper-findings.md`, finding 16).
+Position fixes happen at that distance, so most of them fail.
+
+The test: take the same fix photos and draw them at higher resolution,
+then measure again how much of the rim the sim spots at 15 to 20 m. No
+trips are driven, only pictures drawn, and it needs Joseph's go. Report
+whether a bigger picture closes the gap, and what it would add to a run's
+time.
+
+### 3. Overnight batch for the paper
+
+On Joseph's go, after 1 and 2. Figure 1 and the tables are due 15 Jan
+2027, the site and video on 10 Feb, the proposal on 24 Feb.
+
+## Background for the paper
+
+- The draft's references: [2] is Cauligi 2023 (computer images only).
+  [8] is Atha 2024 (a real night field test). Lantern's fix settings rely
+  on [8]; the draft barely uses it, and its sec. 4.7 credits [2] with
+  real night images that are actually in [8].
+- Neither paper drives a rover through a full trip. Lantern's
+  contribution is whole trips and whole campaigns.
+- Still waiting on other teams: how big a deposit is and how wide the ice
+  sensor sees, which set when a check counts as confirmed. Rocks are left
+  out of the ground; the draft asks for them.
+- Numbers with no source yet are ranked in `docs/audit.md`.
 
 ## Working with Joseph
 
-- Very short replies; answer his question first, in plain words, no
-  internal names. He asks for a TLDR when a reply runs long.
-- Verify before answering. Read a source in full before quoting it; he
-  has caught answers built from fragments.
-- Settle what the draft and sources can settle. Machine time, run length
-  and his other work are his calls.
-- Runs cost him a night of his machine: find bugs from records and code
+- Very short replies, plain words, no internal names. Answer his question
   first.
-- Do not start work he has not asked for.
+- Read the source before you answer or recommend; he has caught answers
+  built from guesses.
+- Don't start work he hasn't asked for.

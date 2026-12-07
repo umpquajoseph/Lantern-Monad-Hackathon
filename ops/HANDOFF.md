@@ -39,6 +39,16 @@ the code, the runs and the sources before relying on it.
   second Scout spent 6 hours sweeping a 100 m-wide circle to recheck one
   find.
 
+- **6 Dec test run with the two rule fixes** (`data/campaigns/test-rules-1206`,
+  same settings as test-chain-1206b, no rules broken). The check now
+  confirms at its first reading: under a minute against about 6 h, and
+  the drill hit. The full circle after a missed fix rarely helps: 135 of
+  210 fixes went round, and only 15 of those then saw a rim. It added about
+  16 h of fix driving (38.5 to 54.5 h of 118 h) and cut survey from 18.1 to
+  15.7 km. Whether to keep it waits on the camera picture-size test.
+- **The audit is done**: two rule breaks fixed, twelve open behaviours
+  written into the spec as they stand.
+
 ## Next, in order
 
 ### 1. Audit the sim against the spec and the draft

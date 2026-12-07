@@ -1059,7 +1059,10 @@ class Sortie:
 
     def _search_grid(self, f, pts, radius, comb, readings, true_xy, n_pts) -> bool:
         """Drive a search's grid from its first point, read at each point,
-        and judge it (search). n_pts: grid points reached and read;
+        and judge it (search). The search ends at the first strong reading
+        that matches the find (docs/campaign-spec.md workflow rule 10); the
+        grid runs outward from the find (crossing.search_points), so that
+        is the nearest match too. n_pts: grid points reached and read;
         readings also holds those on the move. A grid point the camera
         Scout gives up unreached (CameraSortie._skip: crater, off the
         ground) is neither read nor counted: the Scout is not there, and its
@@ -1102,6 +1105,9 @@ class Sortie:
                 self.event("reading", reading_wt=rnd(wt, 3), est=[rnd(self.ex, 2), rnd(self.ey, 2)],
                            bound95=rnd(self.bound_stored, 2), pf_bound95=rnd(self.bound_filter, 2),
                            anchor=self.anchor, search_find_id=f["find_id"])
+            # Readings on the move to this point count too (reading).
+            if X.judge_search_detail(f, readings, s)["result"] == "confirmed":
+                break
         det = X.judge_search_detail(f, readings, s)
         match_xy = true_xy[det["match"]] if det.get("match") is not None else None
         sc = X.score_search(self.true_find_xy[f["find_id"]], det["result"], self.w.ice, s, match_xy)
@@ -1109,6 +1115,7 @@ class Sortie:
         # combined bound, or with no match the search's, over the confirm limit.
         over = det["bound_over_limit"] if det.get("match") is not None else comb > s.confirm_bound_max_m
         self.event("search_end", find_id=f["find_id"], radius_m=rnd(radius, 2), result=det["result"],
+                   points_done=n_pts, points_planned=len(pts),
                    reason=det.get("reason"), combined_bound95=rnd(comb, 2),
                    match_combined_bound95=det.get("combined_bound95"), bound_over_limit=bool(over),
                    confirm_est=([rnd(v, 2) for v in det["est"]] if det["result"] == "confirmed"

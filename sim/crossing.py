@@ -86,22 +86,31 @@ def search_points(find: dict, radius_m: float, s: Settings) -> np.ndarray:
     """Reading points for a search, (K, 2), in the searcher's estimated frame.
 
     A square grid at `search_line_spacing_m`, centred on the find's estimate
-    and clipped to the search circle, in boustrophedon order so consecutive
-    points are neighbours. The centre is always included. The searcher
-    drives to each point by its own estimate and reads there; its true
-    position is the estimate minus its error, which only part 1 knows.
+    and clipped to the search circle, in expanding-square order: the find's
+    own spot first, then each ring of the grid outward, so the likeliest
+    ground is read first (docs/campaign-spec.md workflow rule 10: the first
+    strong reading ends the search). The searcher drives to each point by
+    its own estimate and reads there; its true position is the estimate
+    minus its error, which only part 1 knows.
     """
     sp = s.search_line_spacing_m
     c = _xy(find["est"])
     n = int(math.floor(radius_m / sp))
-    pts = []
-    for row, j in enumerate(range(-n, n + 1)):
-        cols = range(-n, n + 1) if row % 2 == 0 else range(n, -n - 1, -1)
-        for i in cols:
-            if math.hypot(i * sp, j * sp) <= radius_m + 1e-9:
-                pts.append((c[0] + i * sp, c[1] + j * sp))
-    if not pts:
-        pts = [(c[0], c[1])]
+    pts = [(c[0], c[1])]
+    i = j = 0
+    step = 1
+    # Square spiral: right, up, left, down, with run lengths 1, 1, 2, 2, 3, 3, ...
+    dirs = ((1, 0), (0, 1), (-1, 0), (0, -1))
+    k = 0
+    while step <= 2 * n + 1:
+        for _ in range(2):
+            di, dj = dirs[k % 4]
+            for _ in range(step):
+                i, j = i + di, j + dj
+                if max(abs(i), abs(j)) <= n and math.hypot(i * sp, j * sp) <= radius_m + 1e-9:
+                    pts.append((c[0] + i * sp, c[1] + j * sp))
+            k += 1
+        step += 1
     return np.array(pts, dtype=np.float64)
 
 

@@ -156,6 +156,8 @@ class Settings:
                                                        "survey, as a point the Scout cannot reach gets no exposure "
                                                        "(A24 sec. V-C1 places the points and sets no rule for a "
                                                        "blocked one)")
+    fix_miss_full_circle: bool = S(True, "docs/campaign-spec.md workflow rule 4: a half survey that sees no rim "
+                                         "drives the rest of the circle once")
     fix_stop_model: str = S("exposure", "How long a fix keeps the Scout stopped. Answers draft item 11 from A24 "
                                         "sec. V-D. 'exposure': fix_exposure_stop_s at each observation point, "
                                         "nothing more; stereo and detection fit 'during the long-exposure "

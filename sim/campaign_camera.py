@@ -883,20 +883,32 @@ class CameraSortie(Sortie):
         # A survey taken inside a search's grid leaves the grid: its readings
         # are not the search's (Sortie.reading), which reads the area itself.
         search_log, self._search_log = self._search_log, None
+        rest = []
         try:
-            for k, (px, py) in enumerate(pts):
-                n_missed = len(self.missed)
-                if not self.nav_ok or not self.drive_to(px, py, ACT["check"]):
-                    break
-                if len(self.missed) > n_missed:
-                    # Given up unreached (_skip, or given up by the drive before).
-                    skipped.append({"point": k, "reason": self._skip_why, "at": [rnd(px, 2), rnd(py, 2)]})
-                    continue
-                self._observe(cx, cy)
-                stops += 1
-                self.stop(each_s, "check", self.em["p_stop_w"], ACT["check"])
-                if self.lost:
-                    break
+            def drive_points(points, k0):
+                nonlocal stops
+                for k, (px, py) in enumerate(points, k0):
+                    n_missed = len(self.missed)
+                    if not self.nav_ok or not self.drive_to(px, py, ACT["check"]):
+                        return False
+                    if len(self.missed) > n_missed:
+                        # Given up unreached (_skip, or given up by the drive before).
+                        skipped.append({"point": k, "reason": self._skip_why, "at": [rnd(px, 2), rnd(py, 2)]})
+                        continue
+                    self._observe(cx, cy)
+                    stops += 1
+                    self.stop(each_s, "check", self.em["p_stop_w"], ACT["check"])
+                    if self.lost:
+                        return False
+                return True
+
+            # A half survey that saw no rim drives the rest of the circle once
+            # (docs/campaign-spec.md workflow rule 4); if that sees none
+            # either, the next fix falls due at once, on the next landmark.
+            if drive_points(pts, 0) and f["used"] == 0 and self.s.fix_miss_full_circle:
+                rest = self._rest_of_circle(cx, cy, d, pts)
+                if rest:
+                    drive_points(rest, len(pts))
             if stops and once_s and not self.lost:
                 self.stop(once_s, "check", self.em["p_stop_w"], ACT["check"])
         finally:
@@ -914,8 +926,29 @@ class CameraSortie(Sortie):
             if not self.lost:
                 r.set_goal(goal0)
             self._fix_shift = math.hypot(goal0[0] - self.ex, goal0[1] - self.ey) - g0
-        self._close_fix(f, why, stops, len(pts), each_s, once_s, points_reached=stops, points_skipped=skipped,
-                        points_left_out=self._n_survey_points(d) - len(pts), **extra)
+        self._close_fix(f, why, stops, len(pts) + len(rest), each_s, once_s, points_reached=stops,
+                        points_skipped=skipped, points_left_out=self._n_survey_points(d) - len(pts),
+                        full_circle=bool(rest), **extra)
+
+    def _rest_of_circle(self, cx, cy, d, pts):
+        """The observation points of the half circle a half survey did not
+        drive: on from its last point, the same way round, back toward its
+        first, fix_survey_spacing_m apart and open on the Scout's planning
+        map (as _open_points, without its share rule). Empty when the half
+        survey had under two points."""
+        if len(pts) < 2:
+            return []
+        a_first = math.atan2(pts[0][1] - cy, pts[0][0] - cx)
+        a_next = math.atan2(pts[1][1] - cy, pts[1][0] - cx)
+        a_last = math.atan2(pts[-1][1] - cy, pts[-1][0] - cx)
+        sgn = 1.0 if _wrap(a_next - a_first) > 0 else -1.0
+        span = (sgn * _wrap(a_first - a_last)) % (2 * math.pi)   # the arc left, from last back to first
+        R = d / 2 + self.s.fix_survey_offset_m
+        n = max(1, int(round(R * span / self.s.fix_survey_spacing_m)))
+        cand = [(cx + R * math.cos(a_last + sgn * span * k / n), cy + R * math.sin(a_last + sgn * span * k / n))
+                for k in range(1, n)]
+        sl = self.rover.slope
+        return [(x, y) for x, y in cand if sl.inside(x, y) and sl.open_any(x, y) and not sl.kept_out(x, y)]
 
     def _open_fix(self, row, cx, cy, d):
         """Start a fix on one landmark (the state _observe and _sense_and_log read)."""

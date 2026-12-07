@@ -118,6 +118,32 @@ here covers is a gap to bring to Joseph, not a choice to make.
 12. Target craters are ranked partly by how many mapped craters they
     hold, since fixes need landmarks.
 
+**Behaviours the rules leave open, kept as they stand (6 Dec 2026)**
+- A Scout also turns home when the 22 h sortie limit would be passed
+  (brief p.6), not only on battery.
+- A camera or lamp fault sends the Scout home; a spectrometer fault stops
+  its readings and drops its checks. Each fails with an assumed 1% chance
+  per sortie; a swap costs 24 h at the dock.
+- The survey is east-west lanes 20 m apart, nearest first, 4 km of survey
+  per sortie (brief p.6).
+- A sortie takes at most 4 checks, nearest the floor entry first.
+- A strong reading within 25 m of a known find counts as that find.
+- The checking Scout drills a confirmed find on the same sortie, at the
+  two readings' positions averaged by their bounds: at most 2 drills per
+  sortie (brief p.6), 1 h each.
+- When a fix is due and no landmark lies near the route, the fix is taken
+  late at the next one. The route does not bend to find one.
+- A landmark is used only if at least half its observation points are on
+  open ground in the Scout's map.
+- A waypoint the lidar keeps the Scout from reaching (about 40 steps with
+  no progress) is given up; a boxed-in Scout retraces its own track.
+- A Scout finds the dock when the dock lies within its own error bound
+  plus how far it sees the lit dock; its error then resets.
+- Two crater sightings agree within 3 m and 30% in size; sightings that
+  share one fix count as one.
+- A spent survey allowance or the clock drops the remaining checks; their
+  finds stay open.
+
 **Camera, in Lantern**
 - Lantern renders a frame only when a real crater lies within 25 m and in
   view, to save compute. Every crater an always-on camera would see is

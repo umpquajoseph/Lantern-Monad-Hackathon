@@ -87,8 +87,8 @@ here covers is a gap to bring to Joseph, not a choice to make.
    every 10 m along it while driving. No stops: an exposure of ground 20 m
    out takes about 0.04 s (sim/settings.py fix_exposure_stop_s). The
    filter corrects only on a fix's images, against its landmark.
-   A fix that sees no rim: proposed, awaiting Joseph. The Scout completes
-   the circle once, then fixes at the next landmark on its route.
+   A fix that sees no rim: the Scout drives the rest of the circle once.
+   If that sees none either, it fixes at the next landmark on its route.
 5. The camera is always on. It logs every crater rim it sees that the map
    lacks.
 6. The ice sensor reads every 5 m. Each reading carries the Scout's
@@ -107,7 +107,9 @@ here covers is a gap to bring to Joseph, not a choice to make.
 10. The checking Scout searches around the find, out to a radius set by
     both Scouts' errors combined. The first strong reading inside that
     radius confirms the find, and the search ends there. A search that
-    covers the whole radius with no strong reading rejects it. The radius
+    covers the whole radius with no strong reading rejects it. A search
+    the battery rule ends early leaves the find open for a later sortie.
+    The radius
     is never capped: how large it grows is a result, the measure of
     whether ShadowNav's fixes hold position well enough.
 11. Only confirmed finds are drilled.

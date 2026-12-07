@@ -137,6 +137,13 @@ para("Orbital neutron data locate polar hydrogen at a resolution of 10 to 20 km,
      "second Scout confirms each find before it is drilled, and (3) the number of mapped craters as a "
      "criterion for selecting the target crater. The team's simulator, Lantern, tests this workflow over "
      "complete sorties and campaigns.")
+para("Each sortie follows the same sequence. A Scout leaves the dock and drives a planned route, avoiding "
+     "hazards detected by its lidar. At fixed distances it takes a position fix on a landmark crater. Along the "
+     "way it logs every crater rim missing from the map and reads its neutron spectrometer every 5 m, logging "
+     "strong readings as candidate deposits. It turns back when its energy falls to the amount needed to reach "
+     "the dock with a 25% reserve. At the dock, crater sightings from all Scouts are merged into the shared map, "
+     "and each candidate deposit is assigned to a different Scout, which searches for it on a later sortie. "
+     "Only confirmed deposits are drilled. Sections 4.1 to 4.4 describe each step.")
 
 heading("4.1 A Sortie", 12)
 para("VIPER's wheels were designed to turn at 10 cm/s, but because each drive segment is planned by operators "

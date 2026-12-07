@@ -86,6 +86,12 @@ On Joseph's go, after 1 and 2. Figure 1 and the tables are due 15 Jan
   [8] is Atha 2024 (a real night field test). Lantern's fix settings rely
   on [8]; the draft barely uses it, and its sec. 4.7 credits [2] with
   real night images that are actually in [8].
+- The draft's "stop budget" argument for fixes (sec. 4.2) is out of
+  date. It assumed each fix means stopping 5 minutes and left that open
+  (its item 11). Settled 5 Dec: no stop; photos are taken while driving
+  the half circle. A fix's real cost is the extra driving: each half
+  circle adds about as much distance as the 79 m between fixes. In the
+  test run, fix half circles took 38 of the Scouts' 106 hours.
 - Neither paper drives a rover through a full trip. Lantern's
   contribution is whole trips and whole campaigns.
 - Still waiting on other teams: how big a deposit is and how wide the ice

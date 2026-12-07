@@ -7,8 +7,12 @@ the code, the runs and the sources before relying on it.
 
 - **The spec wins** (`docs/campaign-spec.md`). Read its section "The
   workflow (approved in chat on 5 Dec 2026)" first.
+- **The paper draft lives in `docs/paper/area3-navigation-draft.docx`**
+  (6 Dec, rebuilt around the spec's twelve workflow rules; regenerate it
+  with `docs/paper/build_area3.py`). The 16 Nov draft it replaces is
+  `docs/sources/area3-navigation-draft.pdf`.
 - **The team's draft is a starting point, not the final word**
-  (`docs/sources/area3-navigation-draft.pdf`, text copy beside it). Some of
+  (`docs/paper/area3-navigation-draft.docx`). Some of
   it doesn't make sense. Where it is wrong, unclear or silent, bring it to
   Joseph. Don't follow it blindly, and don't fill a gap with your own
   choice.

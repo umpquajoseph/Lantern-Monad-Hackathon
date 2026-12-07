@@ -143,6 +143,7 @@ para("Each sortie follows the same sequence. A Scout leaves the dock and drives 
      "strong readings as candidate deposits. It turns back when its energy falls to the amount needed to reach "
      "the dock with a 25% reserve. At the dock, crater sightings from all Scouts are merged into the shared map, "
      "and each candidate deposit is assigned to a different Scout, which searches for it on a later sortie. "
+     "A sortie carries out its assigned searches and drilling before it surveys new ground. "
      "Only confirmed deposits are drilled. Sections 4.1 to 4.4 describe each step.")
 
 heading("4.1 A Sortie", 12)

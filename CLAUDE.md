@@ -21,9 +21,12 @@ Never take scope, tasks or formats from git history or old mail.
   Read it before writing a function another part calls.
 - `sim/settings.py`: every constant, with its source or `assumed`.
 - `docs/terrain/position.md`: the approved terrain position.
+- `docs/paper/area3-navigation-draft.docx`: the current area 3 draft,
+  built around the spec's workflow. `docs/paper/build_area3.py` regenerates
+  it; edit the script, not the .docx, so the two stay the same.
 - `docs/SOURCES.md` and `docs/sources/`: every source, with copies. The
-  team's area 3 draft is `docs/sources/area3-navigation-draft.pdf`, with a
-  text copy beside it.
+  16 Nov area 3 draft is `docs/sources/area3-navigation-draft.pdf`, with a
+  text copy beside it; it is superseded by the draft in `docs/paper/`.
 
 ## Rules
 

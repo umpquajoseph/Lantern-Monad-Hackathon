@@ -1,4 +1,4 @@
-"""Display layer for the terrain: what the judges see, not what the sim uses.
+"""Display layer for the terrain: cm-scale detail for drawing the ground.
 
 The simulation keeps the 0.25 m grid and crater list from sim/terrain.py
 unchanged. This file adds detail that exists only for drawing:
@@ -14,13 +14,9 @@ unchanged. This file adds detail that exists only for drawing:
                 around the 1 km drive area, at 20 m, for the horizon
   reflectance   Hapke parameters for "old highland" (Xu et al. 2020)
 
-Everything made up is a named parameter marked ASSUMED. Real data: the LOLA
-backdrop only. Nothing here is measured detail, and the pitch must not call
-it that.
-
-One knob: `strength` (0 = the bare sim grid, 1 = default). It scales every
-made-up height, the albedo contrast and the number of rocks drawn, so the
-vision step can turn extra edges down in one place.
+Real data: the LOLA backdrop only. Everything else is made up and marked
+assumed in sim/settings.py DisplayParams. `strength` (0 = the bare grid,
+1 = default) scales every made-up layer.
 
 Usage:
     python sim/terrain_display.py build     # writes data/terrain/display/
@@ -52,7 +48,6 @@ import terrain as T
 OUT = T.TERRAIN_DIR / "display"
 
 
-# The display layer's parameters, each with its source: sim/settings.py DisplayParams.
 try:
     from sim.settings import DisplayParams
 except ImportError:  # run as a script from sim/
@@ -329,7 +324,7 @@ def build(terrain_path=None, p: DisplayParams | None = None, out=OUT):
 
 
 # --------------------------------------------------------------------------
-# Camera texture for a run ground (sim/site_ground.py), used by camera runs.
+# Camera texture for a run ground (sim/site_ground.py)
 # --------------------------------------------------------------------------
 
 def _band_power(n, dx, beta, k_lo):
@@ -361,12 +356,9 @@ def run_ground_params(cell_m: float, rough_rms_m: float, rough_cutoff_m: float,
     already uses (Barker 2021, Allan 2019), taken to the tile's 3.9 mm texels.
     At 1 m cells, 10 m cutoff and 0.035 m it gives 7.1 mm rms.
 
-    Everything else in the hackathon's display layer has no source and is off:
-    craterlets and pebbles (no size-frequency source under 1 m was read; Minton
-    2019 covers metre to kilometre craters), rocks (position.md row 11, not
-    modelled), albedo mottling and bright crater halos (ShadowNav renders one
-    Hapke regolith). Rim lips stay in the assets but the "detail" display mode
-    does not draw them (sim/scene.py DISPLAY_MODES)."""
+    Every other display layer has no source and is off: craterlets, pebbles,
+    rocks, albedo mottling and crater halos. Rim lips stay in the assets and
+    are not drawn."""
     p = DisplayParams()
     cut = 2.0 * cell_m
     ground = _band_power(1024, cell_m, rough_beta, 1.0 / rough_cutoff_m)
@@ -383,8 +375,7 @@ def run_ground_params(cell_m: float, rough_rms_m: float, rough_cutoff_m: float,
 def build_run(ground_path, cell_m: float, rough_rms_m: float, rough_cutoff_m: float) -> Path:
     """Display assets for one run ground, next to it as <name>_display/.
     Reused when the params match and they were built after the ground file
-    was written; rebuilt otherwise (a run ground rebuilt under the same name
-    is another terrain, and its old assets no longer fit it)."""
+    was written; rebuilt otherwise."""
     ground_path = Path(ground_path)
     out = ground_path.with_name(ground_path.stem + "_display")
     p = run_ground_params(cell_m, rough_rms_m, rough_cutoff_m)

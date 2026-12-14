@@ -17,6 +17,5 @@ PowerShell: `$env:LANTERN_DATA = "$PWD\lantern_data"`
 | `terrain/synthetic.npz` | Fallback terrain, same format | Made up |
 | `terrain/display/` | Display-only realism: detail texture, albedo, rocks, rim lips, Hapke parameters, real LOLA backdrop. `display.json` describes it | Backdrops real (LOLA), the rest made up |
 
-Load with `sim/terrain.py`: `load_terrain()`. Formats are in
-`docs/handoffs.md`. Sources: Barker et al. 2021 (LOLA, NASA PGDA product 78);
+Load with `sim/terrain.py`: `load_terrain()`, which documents the format. Sources: Barker et al. 2021 (LOLA, NASA PGDA product 78);
 display parameters cite their sources in `display.json`.

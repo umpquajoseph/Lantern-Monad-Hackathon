@@ -1,42 +1,28 @@
-"""Turn the step 2 terrain into static files the web viewer can load.
+"""Turn a terrain grid into static files Mission Control loads.
 
-The sim grid is 4000 x 4000 float32 at 0.25 m (64 MB), too big to ship raw.
-This writes, under web/assets/terrain/:
+Writes, under web/assets/terrain/[<site>/ or grounds/<name>/]:
 
     meta.json          grid geometry, quantisation, file list, real vs made up
     coarse.bin         whole map at 1 m, uint16, gzip
-    tiles/r{i}_c{j}.bin  0.25 m tiles of 512 cells (513 samples, shared edges),
+    tiles/r{i}_c{j}.bin  fine tiles of 512 cells (513 samples, shared edges),
                        uint16, gzip; the viewer loads the ones near the rovers
-    backdrop.bin       the 20 km LOLA backdrop at 20 m, uint16, gzip (if built)
-    map.png            hillshade of the drive area for the 2D map, north up
-    nogo.png           the planner's steep ground (sim/rover.py SlopeMap), north up: solid red
-                       where no heading is within the limits, a lighter hatched red where
-                       some headings are; clear elsewhere
+    backdrop.bin       LOLA backdrop at 20 m, uint16, gzip
+    map.png            hillshade for the 2D map, north up
     craters.json       the crater list [[x, y, diameter], ...], world metres
-    albedo.png         display albedo, 2048 px, north up (if built)
-    detail_normal.png, detail_albedo.png   tileable close-up detail (if built)
+    albedo.png         display albedo, north up
+    detail_normal.png, detail_albedo.png   tileable close-up detail
 
 Heights: metres = hmin + value * hscale. Row 0 of every grid is the south
-edge (rows run north), as in docs/handoffs.md.
+edge (rows run north).
 
-    python web/build_assets.py                   # Shoemaker drive area -> web/assets/terrain/
-    python web/build_assets.py --site s89_134e   # a PSR site -> web/assets/terrain/s89_134e/
-    python web/build_assets.py --run-ground <batch>/<run_id>
-                                                 # a camera run's own ground -> web/assets/terrain/runs/<run_id>/
+    python web/build_assets.py                          # the Shoemaker display window
+    python web/build_assets.py --site s89_134e          # a PSR site's 0.25 m window
+    python web/build_assets.py --site s89_134e --ground PATH.npz
+                                                        # a run ground (sim/site_ground.py)
 
-For a PSR site (terrain's sim/psr_sites.py) the grid is data/terrain/<site>.npz,
-the display layer data/terrain/display_<site>/, and the backdrops come from
-the site's own 5 m LOLA window (data/terrain/psr_sites/<site>.npz): native as
-backdrop_near, averaged to 20 m as backdrop. Its display layer's own
-backdrops, if any, are not used: they are cut from the wrong tile.
-
-A camera run's record names the ground its cameras and lidar saw
-(`ground.file`, docs/handoffs.md "Camera navigation"): a 1 m grid built by
-sim/site_ground.py for that run. --run-ground builds the viewer's ground from
-that grid, so the 3D view and the drawn first-person box show what the
-cameras saw. Backdrops and the Hapke and detail parameters still come from
-the run's site; rim lips, rocks and the site albedo are left out, because
-they belong to the site grid, not to this one.
+For a PSR site the backdrops come from the site's own 5 m LOLA window. A run
+ground gets the camera texture built for it (sim/terrain_display.py
+build_for_ground); rim lips, rocks and the site albedo are left out.
 """
 from __future__ import annotations
 
@@ -88,7 +74,7 @@ def hillshade(z, cell, az_deg=315.0, el_deg=25.0):
 
 
 def add_lips(height, craters, lips, x0, y0, cell, s):
-    """Rim lips from the terrain worker's display layer (lips.npy, one row per
+    """Rim lips from the display layer (lips.npy, one row per
     crater: lip height, lip width), as in sim/terrain_display.py Display.patch:
     h += s * lh * exp(-((r - R) / lw)^2). Display only; the sim grid is untouched."""
     h = height.copy()
@@ -105,62 +91,6 @@ def add_lips(height, craters, lips, x0, y0, cell, s):
         r = np.hypot(X[None, :] - cx, Y[:, None] - cy)
         h[i0:i1, j0:j1] += (s * lh * np.exp(-((r - R) / lw) ** 2)).astype(np.float32)
     return h
-
-
-# The lighter, hatched shade (display only, assumed): lines one sim cell
-# wide every 8 cells (2 m at 0.25 m), alpha 90 between them.
-NOGO_HATCH_CELLS, NOGO_HATCH_WIDTH, NOGO_SOME_FAINT_ALPHA = 8, 2, 90
-
-
-def nogo_png(height, x0, y0, cell, path, mode="footprint", plan_slope="truth", site=None):
-    """The planner's own no-go ground, as the run's planner read it: over
-    SLOPE_LIMIT_DEG in SlopeMap(height, mode=mode).at() (sim/rover.py). For a
-    run with Settings.plan_slope "orbital" that is the site's LOLA 5 m slope
-    (SlopeMap.use_orbital); else ("truth", and older runs) the
-    ground's own slope by the slope test the run used. Written as red on
-    clear, north up, one pixel per sim cell. Returns the meta entry, or None
-    when sim/rover.py has no SlopeMap."""
-    try:
-        from sim.rover import SlopeMap, SLOPE_LIMIT_DEG
-    except ImportError as e:
-        print(f"no-go layer skipped: {e}")
-        return None
-    sm = SlopeMap(height, x0, y0, cell, mode=mode)
-    H, W = height.shape
-    xs = x0 + cell * np.arange(W)
-    bad = np.zeros((H, W), bool)
-    some = np.zeros((H, W), bool)       # steep, but open to some heading (SlopeMap.open_any)
-    if plan_slope == "orbital":
-        from sim.psr_sites import load_site
-        d = load_site(site)
-        sm.use_orbital(d["slope"], d["x0"], d["y0"], d["cell"], height=d["height"])
-        src = (f"sim/rover.py SlopeMap.use_orbital: {site}'s LOLA 5 m slope (sim/psr_sites.py 'ldsm'), "
-               f"each sim cell reading the LOLA sample whose 5 m cell holds it, > SLOPE_LIMIT_DEG; "
-               f"split by SlopeMap.open_any (the slope's direction from the LOLA heights)")
-    else:
-        src = (f"sim/rover.py SlopeMap(height, x0, y0, cell, mode={mode!r}).fine_deg > SLOPE_LIMIT_DEG, on the sim grid "
-               f"without display lips; split by SlopeMap.open_any")
-    for i in range(H):
-        ys = np.full(W, y0 + cell * i)
-        b = sm.at(xs, ys) > SLOPE_LIMIT_DEG
-        bad[i] = b
-        if b.any():
-            some[i] = b & sm.open_any(xs, ys)
-    none = bad & ~some
-    rgba = np.zeros(bad.shape + (4,), np.uint8)
-    # BGRA for cv2. No heading allowed: solid #e5574f, the page's "disputed"
-    # red. Some headings allowed: #f4a29b, a lighter red, hatched: opaque on
-    # diagonal lines NOGO_HATCH_CELLS apart, faint between (display only).
-    ii, jj = np.indices(bad.shape)
-    line = ((ii + jj) % NOGO_HATCH_CELLS) < NOGO_HATCH_WIDTH
-    rgba[none] = (79, 87, 229, 255)
-    rgba[some & line] = (155, 162, 244, 255)
-    rgba[some & ~line] = (155, 162, 244, NOGO_SOME_FAINT_ALPHA)
-    imwrite(path, rgba[::-1])
-    return {"file": path.name, "limit_deg": SLOPE_LIMIT_DEG, "fraction": round(float(bad.mean()), 4),
-            "fraction_any_heading": round(float(none.mean()), 4),
-            "classes": {"none": "#e5574f", "some": "#f4a29b"},
-            "slope_test": mode, "plan_slope": plan_slope, "source": src}
 
 
 def far_normal(z, cell):
@@ -185,38 +115,21 @@ def site_backdrops(site):
             {"height": h, "x0": x0, "y0": y0, "cell": c})
 
 
-def main(site=None, run_ground=None):
+def main(site=None, ground=None):
     global OUT
-    ground_rec = None
-    if run_ground:
-        rec = json.loads((DATA.parent / "campaigns" / run_ground / "record.json").read_text())
-        ground_rec = rec["ground"]
-        site = rec["terrain"]["site"]
-        OUT = OUT / "runs" / rec["run_id"]
+    if ground:
+        ground = Path(ground)
+        OUT = OUT / "grounds" / ground.stem
     elif site:
         OUT = OUT / site
     OUT.mkdir(parents=True, exist_ok=True)
-    src = DATA / ground_rec["file"] if ground_rec else DATA / f"{site or 'shoemaker'}.npz"
+    src = ground if ground else DATA / f"{site or 'shoemaker'}.npz"
     height, craters, x0, y0, cell = load_terrain(src)
     H, W = height.shape
-    # The planner works on the sim grid as is, so the no-go layer does too.
-    # The slope test the run used (Settings.slope_test; older runs
-    # carry slope_test_widened instead, True = "widened", False = "point").
-    mode, plan_slope = "footprint", "truth"
-    if ground_rec:
-        st = rec.get("settings") or {}
-        mode = st.get("slope_test") or ("point" if st.get("slope_test_widened") is False else "widened")
-        plan_slope = st.get("plan_slope") or "truth"   # older runs planned on the ground itself
-    nogo = nogo_png(height, x0, y0, cell, OUT / "nogo.png", mode, plan_slope, site)
-    disp = DATA / (f"display_{site}" if site else "display")
-    if ground_rec:
-        # The camera texture built for this run ground (sim/terrain_display.py
-        # build_run, from the ground's own roughness), the same one the
-        # Scouts' cameras render with; built here if the run predates it.
-        disp = run_display(src)
+    disp = run_display(src) if ground else DATA / (f"display_{site}" if site else "display")
     dj = disp / "display.json"
     d = json.loads(dj.read_text()) if dj.exists() else None
-    if d is not None and (disp / "lips.npy").exists() and not ground_rec:
+    if d is not None and (disp / "lips.npy").exists() and not ground:
         height = add_lips(height, craters, np.load(disp / "lips.npy"), x0, y0, cell, d["params"]["strength"])
     hmin = float(height.min()) - 1.0
     hscale = (float(height.max()) + 1.0 - hmin) / 65535.0
@@ -241,17 +154,16 @@ def main(site=None, run_ground=None):
     (OUT / "craters.json").write_text(json.dumps(np.round(craters, 2).tolist(), separators=(",", ":")))
 
     meta = {
-        "source": (f"{ground_rec['file']} (the run's own ground, sim/site_ground.py build_ground: {ground_rec.get('note', '')})" if ground_rec
-                   else f"{site}.npz (sim/terrain.py build --site {site}: LOLA 5 m, upsampled, with stamped small craters)" if site
-                   else "shoemaker.npz (step 2: LOLA Shoemaker 5 m window, upsampled, with stamped small craters)"),
+        "source": (f"{ground.name} (sim/site_ground.py)" if ground
+                   else f"{site}.npz (sim/terrain.py build --site {site})" if site
+                   else "shoemaker.npz (sim/terrain.py build)"),
         "site": site or "shoemaker",
-        **({"run_ground": ground_rec["file"]} if ground_rec else {}),
+        **({"ground": ground.name} if ground else {}),
         "x0": x0, "y0": y0, "cell": cell, "rows": H, "cols": W,
         "hmin": hmin, "hscale": hscale,
         "coarse": {"file": "coarse.bin", "step": COARSE, "rows": coarse.shape[0], "cols": coarse.shape[1]},
         "tile": TILE, "tiles": tiles,
         "map": {"file": "map.png", "note": "hillshade, north up, light from the north-west (display only)"},
-        **({"nogo": nogo} if nogo else {}),
         "craters": "craters.json",
     }
 
@@ -259,9 +171,9 @@ def main(site=None, run_ground=None):
         P = d["params"]
         meta["display"] = {"real": d.get("real", []), "made_up": d.get("made_up", []),
                            "detail_period_m": P["tile_period_m"], "strength": P["strength"],
-                           "lips": "none: the run's own ground" if ground_rec else "baked into the heights above (display only)",
+                           "lips": "none: the run's own ground" if ground else "baked into the heights above (display only)",
                            "moon_radius_m": d.get("moon_radius_m", 1737400.0)}
-        # Hapke [X20] parameters, from display.json (terrain worker's sources).
+        # Hapke parameters (Xu 2020), from display.json.
         meta["hapke"] = {k: P[k] for k in ("hapke_w", "hapke_b", "hapke_bs0", "hapke_hs")}
         meta["hapke"]["source"] = d.get("sources", {}).get("hapke", "")
         bds = dict(zip(("backdrop", "backdrop_near"), site_backdrops(site))) if site else {}
@@ -291,7 +203,7 @@ def main(site=None, run_ground=None):
             imwrite(OUT / "far_normal.png", far_normal(fz, P["far_tile_cell_m"])[..., ::-1])
             meta["far_detail"] = {"normal": "far_normal.png", "period_m": fz.shape[0] * P["far_tile_cell_m"],
                                   "note": "made-up sub-5 m relief for the backdrops"}
-        if (disp / "rocks.npy").exists() and not ground_rec:
+        if (disp / "rocks.npy").exists() and not ground:
             rk = np.load(disp / "rocks.npy").astype("<f4")
             rk = rk[: int(round(P["strength"] * len(rk)))]
             # Relative to the grid origin so float32 keeps millimetres.
@@ -304,7 +216,7 @@ def main(site=None, run_ground=None):
                              "rock_albedo": P["rock_albedo"], "sink_frac": P["rock_sink_frac"]}
         # Rim lips, for the viewer's fine patch near each rover: lips are a few
         # cm wide, finer than the 0.25 m tiles they are also baked into.
-        lp = np.load(disp / "lips.npy") if not ground_rec else None
+        lp = np.load(disp / "lips.npy") if not ground else None
         lt = None if lp is None else np.column_stack([craters[:, 0] - x0, craters[:, 1] - y0, craters[:, 2],
                               P["strength"] * lp[:, 0], lp[:, 1]]).astype(np.float32)
         if lt is not None:
@@ -312,7 +224,7 @@ def main(site=None, run_ground=None):
             meta["lips"] = {"file": "lips.bin", "count": len(lt), "cols": 5,
                             "layout": "[x - x0, y - y0, diameter_m, lip_height_m * strength, lip_width_m] float32",
                             "formula": "h += lip_height * exp(-((r - D/2) / lip_width)^2), already in the tiles"}
-        if not ground_rec:
+        if not ground:
             alb = cv2.imread(str(disp / "albedo.png"), cv2.IMREAD_UNCHANGED)[::-1]
             imwrite(OUT / "albedo.png", alb)
             meta["albedo"] = {"file": "albedo.png", "factor": "value / 128", "north_up": True}
@@ -331,7 +243,7 @@ def main(site=None, run_ground=None):
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("--site", help="a PSR site with data/terrain/<site>.npz (default: the Shoemaker drive area)")
-    ap.add_argument("--run-ground", help="<batch>/<run_id> of a camera run: build from the ground its record names")
+    ap.add_argument("--site", help="a PSR site (default: the Shoemaker display window)")
+    ap.add_argument("--ground", help="a run ground .npz from sim/site_ground.py; --site gives its backdrops")
     a = ap.parse_args()
-    main(a.site, a.run_ground)
+    main(a.site, a.ground)

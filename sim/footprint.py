@@ -20,14 +20,10 @@ import math
 import numpy as np
 from scipy.ndimage import correlate
 
-try:
-    from sim.settings import DriveModel as _DriveModel
-except ImportError:  # run as a script from sim/
-    from settings import DriveModel as _DriveModel
-_D = _DriveModel()
+from sim.settings import Footprint
 
-FOOTPRINT_M = _D.footprint_m   # sim/settings.py DriveModel.footprint_m
-_SUB_M = _D.footprint_sub_m   # sim/settings.py DriveModel.footprint_sub_m
+FOOTPRINT_M = Footprint().side_m
+_SUB_M = Footprint().sub_m
 _KERNELS = {}
 
 
@@ -81,7 +77,7 @@ def tilt_deg(height, cell: float, side: float = FOOTPRINT_M):
 # A gradient whose direction is not known (an orbital sample with no LOLA
 # height slope, a slope test that keeps only magnitudes) is stored as
 # gx = tan(slope), gy = NaN and judged against the lower of the two limits:
-# the old heading-free rule.
+# the heading-free rule.
 
 def severity(gx, gy, heading, tan_pitch: float, tan_roll: float):
     """How far over its limits a rover facing `heading` stands on gradient

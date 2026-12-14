@@ -1,25 +1,23 @@
-"""Step 2, terrain: the ground the rovers drive and the crater map they navigate by.
+"""Terrain: the ground the Scouts drive and the craters on it.
 
-Builds a 1 km x 1 km height grid at 0.25 m cells and the crater list that is
-the rover's orbital map, in the format of docs/handoffs.md (step 2):
+Two parts:
+
+- campaign_world(): one seeded world on a PSR site (sim/psr_sites.py): true
+  craters, the Scouts' starting map (sim/orbital_map.py), the dock and the
+  hidden ice. sim/site_ground.py turns it into the 1 m ground a run drives on.
+- build(): the 1 km Shoemaker window at 0.25 m that Mission Control shows by
+  default.
+
+Both write a height grid and crater list in this format:
 
     height  (H, W) float32 metres, cell [i, j] at x = x0 + j*cell, y = y0 + i*cell
             (rows run north)
     craters (N, 3) float64 rows [x, y, diameter] metres, world frame
 
-Two sources, same output:
-
-  lola       a 1 km window of the LOLA Shoemaker 5 m tile, smoothed and
-             upsampled, plus fine roughness and stamped small craters.
-  synthetic  the same pipeline on a rolling-noise 5 m base, as a fallback.
-
 Usage:
     python sim/terrain.py build              # LOLA -> data/terrain/shoemaker.npz
     python sim/terrain.py build --synthetic  # -> data/terrain/synthetic.npz
     python sim/terrain.py look PATH.npz      # check images next to the file
-
-Every number from a source names it. Every other number is a named parameter
-marked ASSUMED.
 
 Sources:
   [C23] Cauligi et al. 2023, ShadowNav, arXiv 2301.04630 (docs/sources/)
@@ -39,10 +37,8 @@ from scipy.interpolate import RectBivariateSpline
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
-# Data lives in the main checkout so every worktree shares it (git-ignored).
-# Where the built data lives: LANTERN_DATA if set; else the main Windows checkout;
-# else data/ next to this repo (git-ignored). lantern_data/ is the committed copy:
-# point LANTERN_DATA at it to run without building anything.
+# Built data: LANTERN_DATA if set, else the main checkout's data/ (shared by
+# every worktree), else data/ beside this repo. lantern_data/ is the committed copy.
 _MAIN_CHECKOUT = Path(r"C:\Monad-Hackathon-Project\data")
 DATA = (Path(os.environ["LANTERN_DATA"]) if os.environ.get("LANTERN_DATA")
         else _MAIN_CHECKOUT if _MAIN_CHECKOUT.exists()
@@ -65,7 +61,6 @@ C23_TABLE1 = np.array([
 ])
 
 
-# The run's ground parameters, each with its source: sim/settings.py TerrainParams.
 try:
     from sim.settings import TerrainParams as Params
 except ImportError:  # run as a script from sim/
@@ -73,7 +68,7 @@ except ImportError:  # run as a script from sim/
 
 
 # --------------------------------------------------------------------------
-# Loading: the contract with steps 3, 4, 5 and 6.
+# Loading
 # --------------------------------------------------------------------------
 
 def default_path() -> Path:
@@ -83,7 +78,7 @@ def default_path() -> Path:
 
 
 def load_terrain(path: str | os.PathLike | None = None):
-    """Return (height, craters, x0, y0, cell), as in docs/handoffs.md step 2."""
+    """Return (height, craters, x0, y0, cell)."""
     path = Path(path) if path is not None else default_path()
     with np.load(path) as f:
         height = f["height"]
@@ -470,12 +465,12 @@ def look(path, outdir=None):
 
 
 # --------------------------------------------------------------------------
-# Campaign worlds (docs/handoffs.md "Part 3 gives part 1").
+# Campaign worlds
 # --------------------------------------------------------------------------
 
 @dataclass
 class CampaignWorld:
-    """The fields of sim/campaign.py World, in the same order and units."""
+    """One seeded world on a PSR site."""
     site: str
     file: str
     x0: float               # centre of cell [0, 0], rows run north
@@ -489,14 +484,11 @@ class CampaignWorld:
     dock: tuple             # true dock position, on sunlit rim ground
     draws: dict             # every WorldRanges draw, plus dock_reg_err
     ice: list               # hidden deposits [{x, y, radius, peak}]
-    standin: str | None = None
     map_index: np.ndarray | None = None   # (M,) row of craters each map_start row stands for
     region: np.ndarray | None = None      # (H, W) bool, the ground a Scout can survey for ice: deposits lie in it, lanes are planned in it
 
 
 def _world_rng(seed: int, *key: int):
-    # Same keying as sim/campaign.py rng_for(seed, 0), so a world drawn here
-    # equals the engine's stand-in draws for the same seed.
     return np.random.default_rng(np.random.SeedSequence([int(seed), *map(int, key)]))
 
 
@@ -511,7 +503,7 @@ def clear_dock(craters, map_start, in_map, dock, clear_m):
 
 
 def draw_world_values(seed: int, ranges, rng) -> dict:
-    """Every WorldRanges draw for this seed, in a fixed order (keys as sim/campaign.py)."""
+    """Every WorldRanges draw for this seed, in a fixed order."""
     import math
     lo, hi = ranges.crater_n_ge10_per_km2
     d = {
@@ -539,16 +531,14 @@ def campaign_world(site: str, seed: int, ranges=None) -> CampaignWorld:
     missing_share_large of the rest; each mapped crater carries the orbital
     error of sim/orbital_map.py), and the hidden ice (uniform over the
     survey region: PSR floor under the slope limit within ice_reach_m
-    driving of the dock). The world's region is that ground, and the
-    campaign plans its survey lanes in it too (sim/campaign.py _plan_lanes).
+    driving of the dock). The world's region is that ground.
     """
     from sim.orbital_map import orbital_map
     from sim.psr_sites import SITES, load_site
     from sim.settings import SiteBuild, WorldRanges
     ranges = ranges or WorldRanges()
     if site not in SITES:
-        raise ValueError(f"unknown site {site!r}; built PSR sites: {sorted(SITES)} "
-                         f"(the Shoemaker tile is not PSR floor, spec 11.1; use sim/campaign.py standin_world)")
+        raise ValueError(f"unknown site {site!r}; built PSR sites: {sorted(SITES)}")
     if site not in _SITE_CACHE:
         _SITE_CACHE[site] = load_site(site)
     t = _SITE_CACHE[site]

@@ -21,7 +21,7 @@ For each ground: Hemmi's rms bidirectional slope at baselines of 1-256 m
 (their sec. 4.2 formula: two-point slope along rows and columns, rms over
 valid pairs), and the planner's measures: the share of points over 15 deg
 with a 2 m central difference, and the share of 2 m planning cells over
-15 deg after widening by the rover's half width (sim/rover.py SlopeMap).
+15 deg after widening by the rover's half width (position.md row 9, 'widened' case).
 
 Read only: imports sim/ functions, changes nothing there.
 """
@@ -72,7 +72,7 @@ def rms_bidir(z, cell, L):
 
 
 def planner(z, cell):
-    """sim/rover.py SlopeMap: 2 m central difference, widened by the half width, 2 m cells."""
+    """2 m central difference, widened by the half width, 2 m cells."""
     half = max(1, int(round(2.0 / cell)) // 2)
     gx = np.full_like(z, np.nan)
     gy = np.full_like(z, np.nan)

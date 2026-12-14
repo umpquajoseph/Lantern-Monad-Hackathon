@@ -1,32 +1,37 @@
 # Lantern: a simulation of the paper's rover workflow (RASC-AL 2027)
 
-Lantern simulates the workflow the team's paper proposes: rovers map,
-discover and corroborate resources. The first mission is PROSPECT: one
-dock, 1 to 5 identical Scouts, sorties into a shadowed crater, every Scout
-navigating by its live camera. It produces the paper's numbers and
+Lantern simulates the workflow the team's paper proposes: Scouts map,
+discover and corroborate resources from one dock in a shadowed crater,
+each navigating by its live camera. It produces the paper's numbers and
 figures, and Mission Control replays any run.
 
 ## Start here
 
-1. `ops/HANDOFF.md`: where things stand and what is next.
-2. `docs/campaign-spec.md`: scope and intent. It wins over anything else.
-3. Your brief in `docs/briefs/`, if you are a worker.
-4. `ops/PROTOCOL.md`: how sessions talk through the mailboxes.
+1. `docs/spec.md`: what Lantern does. It wins over anything else.
+2. Your brief in `docs/briefs/`, if you are a worker.
+3. `ops/PROTOCOL.md`: how sessions talk through the mailboxes.
 
 Never take scope, tasks or formats from git history or old mail.
 
+## What exists
+
+- **Terrain**, approved in `docs/terrain/position.md`: `sim/psr_sites.py`
+  (the three PSR sites), `sim/terrain.py` (seeded worlds), `sim/orbital_map.py`
+  (the Scouts' starting map), `sim/site_ground.py` (the 1 m run ground),
+  `sim/footprint.py` (the slope test), `sim/terrain_display.py` (cm-scale
+  texture). `bench/terrain/` holds the checks behind the approved position.
+- **Mission Control** in `web/`: the look and views are kept. The code that
+  reads runs is from the old run format and gets rewritten with the new one.
+- **Settings**: `sim/settings.py`, every constant with its source or marked
+  `assumed`.
+
+Everything else in the spec is to be built.
+
 ## Reference
 
-- `docs/handoffs.md`: the run record and the interfaces between parts.
-  Read it before writing a function another part calls.
-- `sim/settings.py`: every constant, with its source or `assumed`.
-- `docs/terrain/position.md`: the approved terrain position.
-- `docs/paper/area3-navigation-draft.docx`: the current area 3 draft,
-  built around the spec's workflow. `docs/paper/build_area3.py` regenerates
-  it; edit the script, not the .docx, so the two stay the same.
-- `docs/SOURCES.md` and `docs/sources/`: every source, with copies. The
-  16 Nov area 3 draft is `docs/sources/area3-navigation-draft.pdf`, with a
-  text copy beside it; it is superseded by the draft in `docs/paper/`.
+- `docs/paper/area3-navigation-draft.docx`: the current area 3 draft.
+  `docs/paper/build_area3.py` regenerates it; edit the script, not the .docx.
+- `docs/SOURCES.md` and `docs/sources/`: every source, with copies.
 
 ## Rules
 
@@ -42,8 +47,6 @@ Never take scope, tasks or formats from git history or old mail.
   branch. Commit and push early.
 - **Worker folders live in `.claude\worktrees\<handle>`**, never beside the
   repo. See `ops/PROTOCOL.md`.
-- **Formats change only with notice.** Changing `docs/handoffs.md` means
-  telling the others and updating it in the same commit.
 - **No secrets in the repo.** Keys live in `.env` (git-ignored).
 - **Hosting is local only** until Joseph says it is right. Never republish
   lantern-teal.vercel.app (the hackathon record).

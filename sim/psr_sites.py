@@ -1,4 +1,4 @@
-"""Candidate PSR terrain windows for the campaign (docs/campaign-spec.md 11.1).
+"""Candidate PSR sites for the campaign.
 
 Each site is an 8 km square of real LOLA terrain at its native spacing (5 m
 in 87-90 S, 10 m in 84.5-87 S),
@@ -10,8 +10,7 @@ region, with PSR floor that a Scout can reach on slopes under 15 deg.
     python -m sim.psr_sites look [SITE]     # top-down check maps
 
 Built files: DATA/terrain/psr_sites/<site>.npz (git-ignored, shared by all
-worktrees through sim/terrain.py DATA). Arrays follow docs/handoffs.md
-"Frames and units": cell [i, j] centre at x = x0 + j*cell, y = y0 + i*cell,
+worktrees through sim/terrain.py DATA). Cell [i, j] centre at x = x0 + j*cell, y = y0 + i*cell,
 rows run north; x, y are south polar stereographic metres (R 1737.4 km,
 true scale at the pole), the frame of every LOLA product used here.
 

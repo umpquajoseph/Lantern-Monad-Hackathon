@@ -1,31 +1,25 @@
 """Lantern, one command: python app.py
 
-Builds whatever is missing, collects the campaign runs and opens Mission
-Control on them. Each step is skipped when its output is newer than its inputs.
+Builds whatever terrain and web assets are missing, then serves Mission
+Control at http://localhost:8000. Each step is skipped when its output is
+newer than its inputs.
 
     python app.py              build what is missing, open the site
     python app.py --no-open    do not open a browser
     python app.py --port 8001
-    python app.py --max-runs N host at most N runs per batch
-    python app.py --site DIR   also copy the finished static site to DIR
 
-Pieces, in order:
-    1. terrain       sim/terrain.py build           -> data/terrain/shoemaker.npz
-    2. display layer sim/terrain_display.py build   -> data/terrain/display/
+Steps:
+    1. terrain       sim/terrain.py build           -> DATA/terrain/shoemaker.npz
+    2. display layer sim/terrain_display.py build   -> DATA/terrain/display/
     3. web assets    web/build_assets.py            -> web/assets/terrain/
-                     web/build_assets.py --run-ground, per camera run -> web/assets/terrain/runs/<run_id>/
-    4. campaigns     python -m sim.live_runs        -> data/campaigns/<batch_id>/
-    5. site index    web/collect_campaigns.py       -> web/campaigns/index.json (+ terrain windows)
-    6. site          web/serve.py                   -> http://localhost:<port>
+    4. site          web/serve.py                   -> http://localhost:<port>
 
-Data lives where sim/terrain.py says: LANTERN_DATA if set, else the main
-checkout (C:/Monad-Hackathon-Project/data), else ./data. Set
-LANTERN_DATA=lantern_data to use the committed terrain. The site runs locally only.
+DATA is LANTERN_DATA if set, else the main checkout's data/, else ./data.
+Set LANTERN_DATA=lantern_data to use the committed terrain.
 """
 from __future__ import annotations
 
 import argparse
-import shutil
 import subprocess
 import sys
 import time
@@ -35,10 +29,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from sim.terrain import DATA, LOLA_SHOEMAKER  # noqa: E402  LANTERN_DATA, else the main checkout, else ./data
+from sim.terrain import DATA, LOLA_SHOEMAKER  # noqa: E402
 TERRAIN = DATA / "terrain" / "shoemaker.npz"
 DISPLAY = DATA / "terrain" / "display" / "display.json"
-CAMPAIGNS = DATA / "campaigns"
 WEB = ROOT / "web"
 ASSETS_META = WEB / "assets" / "terrain" / "meta.json"
 PY = sys.executable
@@ -84,53 +77,6 @@ def build():
     else:
         say(f"web assets: {ASSETS_META.parent} (kept)")
 
-    batches = sorted(CAMPAIGNS.glob("*/summary.csv")) if CAMPAIGNS.exists() else []
-    say(f"campaigns: {', '.join(p.parent.name for p in batches) or 'none; run python -m sim.live_runs'}")
-
-
-def run_grounds():
-    """Each camera run's own ground (record `ground`, docs/handoffs.md) -> web/assets/terrain/runs/<run_id>/.
-
-    Mission Control draws a camera run on the ground its cameras saw; without
-    these assets it falls back to the Shoemaker stand-in grid, which is the
-    wrong place for a PSR run. Camera runs are the ones with steps.npz.
-    """
-    import json
-    built = kept = 0
-    for steps in sorted(CAMPAIGNS.glob("*/*/steps.npz")):
-        rdir = steps.parent
-        try:
-            g = json.loads((rdir / "record.json").read_text()).get("ground") or {}
-        except (OSError, ValueError):
-            continue
-        src = DATA / "terrain" / g["file"] if g.get("file") else None
-        if src is None or not src.exists():
-            continue
-        meta = WEB / "assets" / "terrain" / "runs" / rdir.name / "meta.json"
-        if stale(meta, src, WEB / "build_assets.py"):
-            run(["web/build_assets.py", "--run-ground", f"{rdir.parent.name}/{rdir.name}"], f"run ground {rdir.name}")
-            built += 1
-        else:
-            kept += 1
-    say(f"run grounds: {built} built, {kept} kept")
-
-
-def sync_runs(max_runs, copy=False):
-    """Index the batches. Locally web/serve.py reads the runs from DATA; --site copies them."""
-    sys.path.insert(0, str(WEB))
-    from collect_campaigns import collect  # noqa: E402  web/collect_campaigns.py
-    collect(max_runs, copy=copy, say=say)
-
-
-def export_site(dest: Path):
-    """The static site, as a host would get it: web/ without the dev scripts."""
-    if dest.exists() and any(dest.iterdir()):
-        sys.exit(f"--site {dest} is not empty; give an empty or new folder")
-    skip = shutil.ignore_patterns("*.py", "__pycache__", ".gitignore")
-    shutil.copytree(WEB, dest, ignore=skip, dirs_exist_ok=True)
-    size = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()) / 1e6
-    say(f"site: {dest} ({size:.0f} MB), upload this folder as it is")
-
 
 def serve(port: int, open_browser: bool):
     url = f"http://localhost:{port}/"
@@ -151,19 +97,13 @@ def serve(port: int, open_browser: bool):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Build what is missing, collect the campaign runs, open the site.")
-    ap.add_argument("--max-runs", type=int, help="host at most this many runs per batch")
+    ap = argparse.ArgumentParser(description="Build what is missing and open Mission Control.")
     ap.add_argument("--no-open", action="store_true", help="do not open a browser")
-    ap.add_argument("--no-serve", action="store_true", help="build and sync only")
+    ap.add_argument("--no-serve", action="store_true", help="build only")
     ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--site", type=Path, help="copy the finished static site here")
     a = ap.parse_args()
 
     build()
-    run_grounds()
-    sync_runs(a.max_runs, copy=bool(a.site))
-    if a.site:
-        export_site(a.site)
     if not a.no_serve:
         serve(a.port, not a.no_open)
 

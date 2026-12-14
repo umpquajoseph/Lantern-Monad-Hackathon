@@ -2,7 +2,6 @@
 // "Campaign simulator"): the index of batches and summary rows, one run's
 // record, and its pose rows. Nothing here draws.
 import { Run } from "./data.js";
-import { supersededLong } from "./superseded.js";
 
 export const SCOUT_COLOR = { S1: "#5aa7ff", S2: "#f2994a", S3: "#ff6fd8", S4: "#4fd1b5", S5: "#f06a9a" };
 export const STATUS_COLOR = { find: "#e0b84a", confirmed: "#c4e45a", unconfirmed: "#8a9099", drilled: "#58c8ff" };
@@ -237,9 +236,9 @@ export function fitPage() {
   addEventListener("resize", set);
 }
 
-// Every banner a record needs: what is a stand-in, superseded or a sensitivity case.
-export function bannersOf(rec, batch = null) {
-  return standinBanner(standinOf(rec)) + supersededBanner(batch) + standinBanner(sensitivityOf(rec.settings), "Sensitivity");
+// Every banner a record needs: what is a stand-in or a sensitivity case.
+export function bannersOf(rec) {
+  return standinBanner(standinOf(rec)) + standinBanner(sensitivityOf(rec.settings), "Sensitivity");
 }
 
 // Settings.ground_roughness false: the labelled
@@ -249,10 +248,6 @@ export const NO_ROUGH_NOTE = "sensitivity case: the run ground has no roughness 
 export function sensitivityOf(s) {
   const v = s && s.ground_roughness;
   return v === false || v === "False" || v === "false" ? NO_ROUGH_NOTE : null;
-}
-
-export function supersededBanner(batch) {
-  return standinBanner(supersededLong(batch), "Superseded");
 }
 
 export function esc(s) {

@@ -1,27 +1,21 @@
-"""The ground a campaign run is drawn on, for the 3D viewer.
+"""The 1 m ground a run drives on, renders and shows in Mission Control.
 
-    python -m sim.site_ground RUN_DIR [RUN_DIR ...]   # a run folder with record.json and poses.npz
     python -m sim.site_ground --site s89_134e --seed 42 --centre 23100 -20500 --size 2000
 
-One square grid at one cell size (GroundBuild.cell_m, 1 m) covering every
-pose of the run plus the dock, GroundBuild.margin_m beyond them, rounded up to
-whole tiles of GroundBuild.tile_m. It holds:
+One square grid at GroundBuild.cell_m (1 m) covering the asked box plus
+GroundBuild.margin_m, rounded up to whole tiles of GroundBuild.tile_m. It holds:
 
 - the site's LOLA window (sim/psr_sites.py, 5 m or 10 m), smoothed and
   bicubic-upsampled as sim/terrain.py does for the 0.25 m grid. Everything
   finer than the LOLA cell is INTERPOLATED or made up;
 - fractal roughness at wavelengths under two LOLA cells, rms
   Settings.ground_rough_rms_m (docs/terrain/position.md row 3);
-- the run's own craters: exactly the craters `campaign_world(site, seed,
-  ranges)` drew for the run (the record's crater map is a subset of them),
-  stamped with sim/terrain.py's crater profile. Depths are not part of the
-  campaign world; they are drawn here from Cauligi 2023 Table 1 ratios on a
-  stream of their own, so the same world always gets the same depths.
+- the world's craters, exactly those `campaign_world(site, seed, ranges)`
+  draws, stamped with sim/terrain.py's crater profile. Depths are drawn here
+  from Cauligi 2023 Table 1 ratios on their own stream, so the same world
+  always gets the same depths.
 
-Camera runs (Settings.nav = "camera") render, sense and drive on this grid.
-Sampled runs never use it: that engine drives on the LOLA window and the
-crater list. Either way this is what the viewer shows. Rocks are not
-modelled (docs/terrain/position.md row 11).
+Rocks are not modelled (docs/terrain/position.md row 11).
 
 Output: DATA/terrain/run_ground/<run_id>.npz, readable by
 sim.terrain.load_terrain (height rows north, x0/y0 = centre of cell [0, 0],
@@ -90,9 +84,7 @@ def build_ground(site, seed, x_lo, x_hi, y_lo, y_hi, ranges=None, g: GroundBuild
     yc = d["y0"] + c5 * np.arange(i0, i1)
     p = replace(Params(), cell=c, rough_cutoff_m=2 * c5)
     height = upsample(z5, xc, yc, x, y, p.lola_smooth_px)
-    # Roughness under two LOLA cells, rms Settings.ground_rough_rms_m
-    # (docs/terrain/position.md row 3). roughness=False
-    # (Settings.ground_roughness): the labelled sensitivity case without it.
+    # Roughness under two LOLA cells (docs/terrain/position.md row 3).
     if rough_rms_m is None:
         rough_rms_m = Settings().ground_rough_rms_m
     rough_rms = float(rough_rms_m) if roughness else 0.0
@@ -116,10 +108,8 @@ def build_ground(site, seed, x_lo, x_hi, y_lo, y_hi, ranges=None, g: GroundBuild
         box=[x_lo, x_hi, y_lo, y_hi], x_left=x_left, y_bottom=y_bottom, side_m=side,
         tiles=int(side // g.tile_m), craters=int(keep.sum()), world_craters=int(len(w.craters)),
         roughness_rms_m=rough_rms, roughness_cutoff_m=p.rough_cutoff_m,
-        note=("Run ground. LOLA upsampled (INTERPOLATED below the LOLA cell) plus fractal roughness of "
-              f"{rough_rms:g} m rms (docs/terrain/position.md row 3); craters are the run's world's own "
-              "(campaign_world), depths drawn here (Cauligi 2023 Table 1). No rocks (row 11). Camera runs "
-              "drive on this grid; sampled runs drove on the LOLA window."),
+        note=("LOLA upsampled (interpolated below the LOLA cell) plus fractal roughness of "
+              f"{rough_rms:g} m rms; the world's craters, depths from Cauligi 2023 Table 1. No rocks."),
         ground_build=asdict(g), world_draws=w.draws, built_s=None,
     )
     meta["built_s"] = round(time.time() - t0, 1)
@@ -130,24 +120,6 @@ def build_ground(site, seed, x_lo, x_hi, y_lo, y_hi, ranges=None, g: GroundBuild
     print(json.dumps({k: v for k, v in meta.items() if k not in ("world_draws", "ground_build")}))
     look(out, d, poses)
     return out
-
-
-def from_run(run_dir, g: GroundBuild = GroundBuild()):
-    run_dir = Path(run_dir)
-    r = json.loads((run_dir / "record.json").read_text())
-    site = r["terrain"]["site"]
-    ranges = WorldRanges(**{k: tuple(v) if isinstance(v, list) else v for k, v in r["world_ranges"].items()})
-    with np.load(run_dir / "poses.npz") as f:
-        poses = {k: f[k] for k in f.files}
-    # poses columns 1, 2: true x, y (docs/handoffs.md, poses.npz). The dock is the site's.
-    xy = np.concatenate([v[:, 1:3] for v in poses.values()] + [np.array([load_site(site)["dock"]])])
-    s = r.get("settings", {})
-    # Records from before Settings.ground_rough_rms_m were built at the old
-    # Params value, 0.3 x 0.234 m.
-    rms = s.get("ground_rough_rms_m", 0.3 * 0.234)
-    return build_ground(site, r["seed"], xy[:, 0].min(), xy[:, 0].max(), xy[:, 1].min(), xy[:, 1].max(),
-                        ranges, g, name=r["run_id"], poses=poses, roughness=s.get("ground_roughness", True),
-                        rough_rms_m=rms)
 
 
 def look(path, site_d, poses=None, close_m=120.0):
@@ -203,17 +175,13 @@ def look(path, site_d, poses=None, close_m=120.0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("runs", nargs="*", help="run folders (record.json, poses.npz)")
-    ap.add_argument("--site")
-    ap.add_argument("--seed", type=int)
-    ap.add_argument("--centre", type=float, nargs=2)
+    ap.add_argument("--site", required=True)
+    ap.add_argument("--seed", type=int, required=True)
+    ap.add_argument("--centre", type=float, nargs=2, required=True)
     ap.add_argument("--size", type=float, default=2000.0)
     a = ap.parse_args()
-    for r in a.runs:
-        from_run(r)
-    if a.site:
-        cx, cy = a.centre
-        build_ground(a.site, a.seed, cx - a.size / 2, cx + a.size / 2, cy - a.size / 2, cy + a.size / 2)
+    cx, cy = a.centre
+    build_ground(a.site, a.seed, cx - a.size / 2, cx + a.size / 2, cy - a.size / 2, cy + a.size / 2)
 
 
 if __name__ == "__main__":

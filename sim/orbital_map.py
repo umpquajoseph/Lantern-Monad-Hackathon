@@ -1,7 +1,6 @@
 """The Scouts' starting crater map: the craters an orbital product resolves.
 
-One cut, used by the campaign (sim/campaign.py, sim/terrain.py
-campaign_world) and by sim/calibrate.py. The truth keeps every crater; the map keeps
+The truth keeps every crater; the map keeps
 
 - only craters at least WorldRanges.orbital_map_min_d_m across
   (orbital_dem_px_m x orbital_resolve_px, 2 m x 5 px = 10 m by default;
@@ -18,15 +17,7 @@ campaign_world) and by sim/calibrate.py. The truth keeps every crater; the map k
   about 20 m (Mazarico 2025; shadowcam_offsets()). Off in the 10 m main
   case, which draws nothing extra.
 
-orbital_map() applies all of these. in_orbital_map() is the cut alone, which
-the campaign calls with its own draws; its map_start carries no position
-error (sim/campaign.py and sim/terrain.py are not changed here).
-
-    in_map = in_orbital_map(d, u, d_min, share)
-
-`u` is one uniform draw per crater. The campaign passes its own
-`rng.random(nc)`, so its random streams are what they were before this
-module existed.
+orbital_map() applies all of these. in_orbital_map() is the cut alone.
 """
 from __future__ import annotations
 

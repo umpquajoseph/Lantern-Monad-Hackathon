@@ -19,7 +19,15 @@ Event types (every event has t, type, and scout and sortie when it has one):
                    in_fix
     divert         lidar hazard on the local path; replanned
     find           find, believed [x, y], r95, value, true [x, y], true_wt
-    turn_home      energy_wh, needed_wh, reserve_wh, home_m, overhead
+    turn_home      energy_wh, needed_wh, reserve_wh, home_m, route_m, fixes
+    search_start   find, radius_m, r95_find, r95_self, centre [x, y]
+    search_end     find, result (confirmed | rejected | open), believed [x, y], value, true [x, y],
+                   true_wt, searched_m
+    drill          find, believed [x, y], true [x, y], r95, true_err_m, true_wt
+    drill_deferred find, reason
+    dock           campaign events (sortie = the one just home):
+    crater_added   x, y, d, sorties, true_id, true [x, y, d]
+    find_assigned  find, to, kind (check | drill)
     home           true_err_m, energy_wh, outcome (home | below_reserve | lost)
     stuck          reason
 """
@@ -37,7 +45,7 @@ RUNS_DIR = DATA / "runs"
 
 POSE_COLUMNS = ["t", "x", "y", "bx", "by", "heading", "r95", "energy_wh", "activity", "odo", "since_fix", "fix"]
 READING_COLUMNS = ["t", "odo", "x", "y", "bx", "by", "r95", "value", "true_wt"]
-ACTIVITIES = ["out", "survey", "fix", "home", "docked"]
+ACTIVITIES = ["out", "survey", "fix", "home", "docked", "search", "drill"]
 
 
 class Recorder:

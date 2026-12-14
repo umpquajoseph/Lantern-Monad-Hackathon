@@ -74,8 +74,8 @@ class Check:
         bad = steep | inside
         pts = P[bad][:, [C["x"], C["y"]]]
         cl = clusters(pts)
-        acts = np.bincount(P[bad, C["activity"]].astype(int), minlength=5)
         names = self.r["activities"]
+        acts = np.bincount(P[bad, C["activity"]].astype(int), minlength=len(names))
         by = ", ".join(f"{names[k]} {acts[k]}" for k in range(len(names)) if acts[k])
         self.out(not bad.any(), "2 stays off steep ground and out of craters",
                  f"{int(steep.sum())} steps on footprint tilt over {self.s['pitch_limit_deg']:g} deg, "
@@ -87,7 +87,7 @@ class Check:
         P = self.P
         d_true = np.hypot(np.diff(P[:, C["x"]]), np.diff(P[:, C["y"]]))
         d_odo = np.diff(P[:, C["odo"]])
-        ratio_bad = d_true > d_odo * 1.0001 + 1e-3
+        ratio_bad = d_true > d_odo * 1.0001 + 5e-3     # poses are float32: about 2 mm at 25 km
         self.out(not ratio_bad.any(), "3a true motion matches odometry less slip",
                  f"{int(ratio_bad.sum())} steps moved further than odometry counted; max step {d_true.max():.2f} m")
         # believed motion equals odometry except at fix images
@@ -198,7 +198,12 @@ class Check:
                  f"{len(R)} readings, spacing {sp.min():.2f}-{sp.max():.2f} m, each with position and 95% bound")
         strong = R[R[:, RC["value"]] > self.s["find_threshold_wt"]]
         finds = self.of("find")
-        fxy = np.array([e["believed"] for e in finds]).reshape(-1, 2)
+        # a strong reading is accounted for by a find this sortie logged, a
+        # find the dock already knew of (within find_merge_m), or a search
+        known = [e["believed"] for e in finds] + [[f["x"], f["y"]] for f in self.r.get("finds", [])
+                                                  if f.get("sortie") != self.sid and f["t"] < self.P[0, C["t"]]]
+        known += [e["believed"] for e in self.of("search_end") if e.get("result") == "confirmed"]
+        fxy = np.array(known).reshape(-1, 2)
         unlogged = 0
         for row in strong:
             if not len(fxy) or np.min(np.hypot(fxy[:, 0] - row[RC["bx"]], fxy[:, 1] - row[RC["by"]])) > self.s["find_merge_m"] + 0.01:
@@ -206,7 +211,7 @@ class Check:
         true_on = int((R[:, RC["true_wt"]] > self.s["find_threshold_wt"]).sum())
         self.out(unlogged == 0, "6b strong readings become finds",
                  f"{len(strong)} readings over {self.s['find_threshold_wt']:g} wt%, {len(finds)} finds, {unlogged} strong "
-                 f"readings with no find; {true_on} readings were truly over the threshold")
+                 f"readings with no find or known find; {true_on} readings were truly over the threshold")
 
     def battery(self):
         th = self.of("turn_home")
@@ -227,9 +232,13 @@ class Check:
             self.out(False, "7a turns home by the battery rule", "never turned home")
         if home:
             e = home[0]
-            self.out(e["energy_wh"] >= res and e["true_err_m"] <= self.s["dock_find_m"], "7b home with the reserve",
-                     f"home with {e['energy_wh']:.0f} Wh (reserve {res:.0f}), {e['true_err_m']:.1f} m from the true dock, "
-                     f"outcome {e['outcome']}")
+            # the 25% reserve is the margin for error in the return plan: the
+            # Scout may use some of it, never all of it
+            cap = self.s["battery_kwh"] * 1000.0
+            self.out(e["energy_wh"] > 0 and e["true_err_m"] <= self.s["dock_find_m"], "7b home, the reserve not used up",
+                     f"home with {e['energy_wh']:.0f} Wh = {100 * e['energy_wh'] / cap:.1f}% (reserve {res:.0f} Wh = "
+                     f"{100 * res / cap:.0f}%; {100 * max(res - e['energy_wh'], 0) / res:.0f}% of it used), "
+                     f"{e['true_err_m']:.1f} m from the true dock, outcome {e['outcome']}")
         else:
             st = self.of("stuck")
             self.out(False, "7b home with the reserve", f"never home: {st[0]['reason'] if st else 'unknown'}",

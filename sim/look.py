@@ -43,7 +43,8 @@ from sim.record import ACTIVITIES, POSE_COLUMNS, READING_COLUMNS, load  # noqa: 
 C = {k: i for i, k in enumerate(POSE_COLUMNS)}
 RC = {k: i for i, k in enumerate(READING_COLUMNS)}
 FIX_COLOR = {"fixed": "#3ddc84", "circled": "#ffb300", "missed": "#ff4d4d", "aborted": "#b0b0b0"}
-ACT_COLOR = {"out": "#7f9cff", "survey": "#e6e6e6", "fix": "#3ddc84", "home": "#ff9f5a", "docked": "#555555"}
+ACT_COLOR = {"out": "#7f9cff", "survey": "#e6e6e6", "fix": "#3ddc84", "home": "#ff9f5a", "docked": "#555555",
+             "search": "#ff4dff", "drill": "#00e5ff"}
 
 
 def hillshade(z, cell):
@@ -193,7 +194,7 @@ class Look:
         ax.set_yticks([])
         ax.set_facecolor("#222")
         for i, a in enumerate(ACTIVITIES):
-            ax.text(0.01 + 0.08 * i, 0.82, a, color=ACT_COLOR[a], transform=ax.transAxes, fontsize=8, va="top")
+            ax.text(0.01 + 0.07 * i, 0.82, a, color=ACT_COLOR[a], transform=ax.transAxes, fontsize=8, va="top")
         ax = axs[3]
         if R is not None and len(R):
             ax.plot(R[:, RC["odo"]] / 1000, R[:, RC["value"]], ".", ms=1.5, color="#555")

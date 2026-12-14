@@ -33,7 +33,7 @@ from sim.record import ACTIVITIES, Recorder
 from sim.settings import Footprint, Settings
 from sim.terrain import campaign_world
 
-OUT, SURVEY, FIX, HOME, DOCKED = (ACTIVITIES.index(a) for a in ACTIVITIES)
+OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in ACTIVITIES)
 
 
 class TurnHome(Exception):
@@ -42,6 +42,10 @@ class TurnHome(Exception):
 
 class Stuck(Exception):
     """No route to where the Scout must go."""
+
+
+class Confirmed(Exception):
+    """A strong reading during a search."""
 
 
 class World:
@@ -111,7 +115,13 @@ class Sortie:
         self.heading = 0.0
         self.slip = world.w.draws["drift_frac"] if self.s.odometry_slip_from_world else 0.0
         self.nav = world.make_nav(rng)
-        self.nav.start(tuple(world.dock_map), world.w.draws["dock_reg_sigma_m"], world.crater_map)
+        self.crater_map = world.crater_map.copy()          # the map this Scout carries this sortie
+        self.nav.start(tuple(world.dock_map), world.w.draws["dock_reg_sigma_m"], self.crater_map)
+        self.new_finds = []
+        self.sightings = []
+        self.searching = None
+        self.route_s = 0.0
+        self.task_results = []
         self.lidar = Lidar(self.g, self.s)
         self.corr = np.zeros(2)            # sum of fix corrections: believed minus dead reckoning
         self.odo = 0.0
@@ -174,7 +184,7 @@ class Sortie:
         if route is None:
             return np.inf, 0, np.inf
         L = float(polyline_s(route)[-1]) * self.detour()
-        lms = schedule_landmarks(route, self.W.crater_map, self.since_fix, self.s.fix_spacing_m,
+        lms = schedule_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
                                  self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_detour_m)
         extra = 0.0
         for lm in lms:
@@ -225,8 +235,8 @@ class Sortie:
         self.lidar.record(ti, tj, haz, err, self.corr)
         self.timing["lidar"] += time.perf_counter() - tl
         while self.odo >= self.next_reading:
-            self.read_ice()
             self.next_reading += self.s.reading_spacing_m
+            self.read_ice()
         if self.odo >= self.next_sighting:
             if self.activity != FIX:
                 self.sighting_frame()
@@ -240,14 +250,18 @@ class Sortie:
     def check_battery(self):
         """docs/spec.md step 7. Every Settings.home_check_m the way home is
         planned in full (home_plan); in between, the driving distance to the
-        dock on the map is scaled by the last plan's ratio. The Scout turns when
-        what is left above the reserve would not also cover the next check."""
+        dock on the map is scaled by the last plan's ratio, and only brings the
+        next full plan forward (every 20 m near the turn, every 5 m at it). The
+        Scout turns when a full plan finds that what is left above the reserve
+        would not also cover the next 20 m."""
         b = self.believed()
         i, j = self.W.geom.cell_of(*b)
         home_m = self.W.home[i, j]
         if not np.isfinite(home_m):
             c = nearest_free(self.know.blocked, (i, j))
             home_m = self.W.home[c] if c is not None else np.inf
+        ahead = self.s.home_check_m * self.e_per_m
+        planned = False
         if self.odo >= self.next_home_check or self.home_ratio is None:
             tp = time.perf_counter()
             m, n_fix, L = self.home_plan()
@@ -255,17 +269,18 @@ class Sortie:
             self.home_ratio = m / max(home_m, 1.0)
             self.next_home_check = self.odo + self.s.home_check_m
             self.timing["plan"] += time.perf_counter() - tp
-        need_m = home_m * self.home_ratio
-        need = need_m * self.e_per_m
-        ahead = self.s.home_check_m * self.e_per_m
+            planned = True
+        need = home_m * self.home_ratio * self.e_per_m
         if self.energy - self.reserve <= need + 3 * ahead:
             # near the turn: plan in full every fifth of the check distance
             self.next_home_check = min(self.next_home_check, self.odo + self.s.home_check_m / 5)
-        if self.energy - self.reserve <= need + ahead / 5:
-            m, n_fix, L = self.home_plan()
-            if self.energy - self.reserve > m * self.e_per_m + ahead / 5:
-                self.home_ratio = m / max(home_m, 1.0)
-                return
+        # a full plan decides; between plans, the scaled estimate may only bring the next plan forward
+        if not planned:
+            if self.energy - self.reserve <= need + ahead / 5:
+                self.next_home_check = min(self.next_home_check, self.odo + 5.0)
+            return
+        m, n_fix, L = self.home_last
+        if self.energy - self.reserve <= m * self.e_per_m + ahead / 5:
             self.ev("turn_home", energy_wh=self.energy, needed_wh=m * self.e_per_m, reserve_wh=self.reserve,
                     home_m=m, route_m=L, fixes=n_fix, believed=b, lookahead_wh=ahead / 5, detour=self.detour(),
                     fix_factor=self.fix_cost_factor())
@@ -277,12 +292,15 @@ class Sortie:
         tw = float(self.W.ice.true_wt(*self.true))
         self.readings.append([self.t, self.odo, self.true[0], self.true[1], bx, by, r95, v, tw])
         if v > self.s.find_threshold_wt:
-            for f in self.W.finds:
+            if self.searching is not None:
+                raise Confirmed((bx, by, r95, v, tw))
+            for f in self.W.finds + self.new_finds:
                 if math.hypot(f["x"] - bx, f["y"] - by) <= self.s.find_merge_m:
                     return
-            f = {"find": len(self.W.finds), "x": bx, "y": by, "r95": r95, "value": v, "scout": self.scout,
-                 "sortie": self.id, "t": self.t, "true": [float(self.true[0]), float(self.true[1])], "true_wt": tw}
-            self.W.finds.append(f)
+            f = {"find": f"{self.id}-f{len(self.new_finds) + 1}", "x": bx, "y": by, "r95": r95, "value": v,
+                 "scout": self.scout, "sortie": self.id, "t": self.t,
+                 "true": [float(self.true[0]), float(self.true[1])], "true_wt": tw, "status": "candidate"}
+            self.new_finds.append(f)
             self.ev("find", find=f["find"], believed=[bx, by], r95=r95, value=v, true=f["true"], true_wt=tw)
 
     def _log_sightings(self, sightings, in_fix):
@@ -294,6 +312,7 @@ class Sortie:
             tx, ty = sg["x"] - err[0], sg["y"] - err[1]
             # harness only: the true crater nearest in centre and size
             k = int(np.argmin(np.hypot(tc[:, 0] - tx, tc[:, 1] - ty) + 0.5 * np.abs(tc[:, 2] - sg["d"]))) if len(tc) else -1
+            self.sightings.append({"x": sg["x"], "y": sg["y"], "d": sg["d"], "true_id": k, "t": self.t})
             self.ev("sighting", believed=[sg["x"], sg["y"], sg["d"]], sigma_xy=sg.get("sigma_xy"),
                     sigma_d=sg.get("sigma_d"), true_id=k, in_fix=in_fix, true_pose=[*self.true, self.heading])
 
@@ -321,8 +340,10 @@ class Sortie:
             sa = nearest_free(blk, (a[0] - i0, a[1] - j0), 10)
             sz = nearest_free(blk, (z[0] - i0, z[1] - j0), 10)
             if sa is None or sz is None:
+                self.plan_fail = "start enclosed" if sa is None else "target enclosed"
                 continue
             p = astar(blk, sa, sz)
+            self.plan_fail = "no path in window" if p is None else None
             if p is not None:
                 p = shorten(blk, p)
                 out = geom.cells_to_xy(p + [i0, j0])
@@ -380,8 +401,9 @@ class Sortie:
         return "arrived"
 
     # ------------------------------------------------------------ routes
-    def follow(self, route, kind):
+    def follow(self, route, kind, carrot=None, replanned=False):
         """Follow a believed-frame route to its end, fixing on schedule."""
+        carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
         self.ev("route", kind=kind, xy=route)
@@ -399,12 +421,16 @@ class Sortie:
             b = self.believed()
             s_prev = s
             s, off = project(route, s_cum, b, max(int(np.searchsorted(s_cum, s) - 2), 0),
-                             int(np.searchsorted(s_cum, s + 3 * self.s.carrot_m)) + 1)
+                             int(np.searchsorted(s_cum, s + 3 * carrot)) + 1)
             s = max(s, s_prev)
             self.progress += s - s_prev
+            self.route_s = s
             if s_cum[-1] - s < 1.0 and float(np.hypot(*(route[-1] - b))) < 1.5:
                 return
-            if lms and s >= lms[0]["s"] - 2.0:
+            # a fix starts where the route meets the landmark's circle, or at the
+            # route point nearest the landmark when the route stays outside it
+            if lms and (s >= lms[0]["s"] - 2.0
+                        or math.hypot(b[0] - lms[0]["x"], b[1] - lms[0]["y"]) <= lms[0]["r"] + 1.0):
                 lm = lms.pop(0)
                 s_before = s
                 odo0 = self.odo
@@ -417,7 +443,7 @@ class Sortie:
                 lms = self.schedule(route, s_cum, s)
                 continue
             # aim a carrot along the route; skip carrots on known hazards
-            aim = s + self.s.carrot_m
+            aim = s + carrot
             target = point_at(route, s_cum, aim)
             for _ in range(20):
                 i, j = self.W.geom.cell_of(*target)
@@ -431,15 +457,21 @@ class Sortie:
             if capped and float(np.hypot(*(target - b))) <= 3.0:
                 lms[0]["s"] = min(lms[0]["s"], s)        # at the landmark's point: fix now
                 continue
-            if self.goto(target, tol=2.0, max_m=10.0) == "nopath":
+            if self.goto(target, tol=min(2.0, carrot / 2), max_m=10.0) == "nopath":
                 if s_cum[-1] - s < 15.0:
                     return              # the route ends on ground known to be no-go: close enough
                 # carrot unreachable: try further along the route
                 for extra in (20, 40, 80, 160):
-                    if self.goto(point_at(route, s_cum, aim + extra), tol=2.0, max_m=extra + 40) != "nopath":
+                    if self.goto(point_at(route, s_cum, aim + extra), tol=min(2.0, carrot / 2), max_m=extra + 40) != "nopath":
                         break
                 else:
-                    raise Stuck(f"no path along {kind} route at s={s:.0f}")
+                    # replan from the orbital map to the route's end, once
+                    why = getattr(self, "plan_fail", None)
+                    fresh = None if replanned else self.know.route(b, route[-1])
+                    self.ev("replan", kind=kind, s=s, why=why, believed=b, ok=fresh is not None)
+                    if fresh is None:
+                        raise Stuck(f"no path along {kind} route at s={s:.0f} ({why})")
+                    return self.follow(fresh, kind, carrot, replanned=True)
             idle = idle + 1 if self.steps == steps0 else 0
 
     def schedule(self, route, s_cum, s_from):
@@ -449,7 +481,7 @@ class Sortie:
         if len(rest) < 2:
             return []
         rejoin = float(np.hypot(*(rest[0] - self.believed())))
-        lms = schedule_landmarks(rest, self.W.crater_map, self.since_fix, self.s.fix_spacing_m,
+        lms = schedule_landmarks(rest, self.crater_map, self.since_fix, self.s.fix_spacing_m,
                                  self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_detour_m,
                                  exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin)
         for lm in lms:
@@ -485,7 +517,8 @@ class Sortie:
         result = "aborted"
         try:
             entry = c + r * np.array([math.cos(th0), math.sin(th0)])
-            if self.goto(entry, tol=1.0) == "nopath":
+            # within a few metres of the circle the arc itself steers onto it
+            if np.hypot(*(entry - b)) > 3.0 and self.goto(entry, tol=1.0) == "nopath":
                 return
             n_img, n_used = self.arc(c, r, th0, sign * math.pi)
             images += n_img
@@ -552,41 +585,147 @@ class Sortie:
         self.pose_row()
         return int(bool(res["used"]))
 
+    # ------------------------------------------------------------ checks (step 9)
+    def search(self, f):
+        """docs/spec.md step 9: search out from the find to a radius set by
+        both Scouts' 95% bounds combined (root sum of squares, assumed; never
+        capped), along an outward spiral whose rings are one spectrometer
+        footprint apart. The first strong reading confirms; the whole radius
+        with none rejects; the battery rule leaves it open."""
+        c = np.array([f["x"], f["y"]])
+        route = self.know.route(self.believed(), c)
+        if route is not None:
+            self.follow(route, "out")
+        r95_me = self.nav.estimate()[2]
+        R = math.hypot(f["r95"], r95_me)
+        ring = 2.0 * self.s.footprint_radius_m
+        th_max = 2 * math.pi * R / ring
+        th = [0.0]
+        while th[-1] < th_max:      # points about 1 m apart along the spiral r = ring * th / 2 pi
+            r = ring * th[-1] / (2 * math.pi)
+            th.append(th[-1] + 1.0 / max(r, 0.5))
+        th = np.array(th)
+        rr = ring * th / (2 * math.pi)
+        spiral = c + np.column_stack([rr * np.cos(th), rr * np.sin(th)])
+        spiral[0] = self.believed()
+        self.ev("search_start", find=f["find"], radius_m=R, r95_find=f["r95"], r95_self=r95_me, centre=c)
+        odo0 = self.odo
+        prev = self.activity
+        self.activity = SEARCH
+        self.searching = f
+        try:
+            self.follow(spiral, "search", carrot=3.0)
+            res = {"result": "rejected"}
+        except Confirmed as e:
+            bx, by, r95, v, tw = e.args[0]
+            res = {"result": "confirmed", "believed": [bx, by], "r95": r95, "value": v, "true_wt": tw,
+                   "true": [float(self.true[0]), float(self.true[1])]}
+        except TurnHome:
+            self.ev("search_end", find=f["find"], result="open", searched_m=self.odo - odo0)
+            self.task_results.append({"find": f["find"], "kind": "check", "result": "open"})
+            raise
+        finally:
+            self.searching = None
+            self.activity = prev
+        self.ev("search_end", find=f["find"], searched_m=self.odo - odo0, **res)
+        self.task_results.append(dict(res, find=f["find"], kind="check", scout=self.scout, sortie=self.id))
+        if res["result"] == "confirmed":
+            self.drill(f)
+
+    def drill(self, f):
+        """Drill where the Scout stands (only confirmed finds are drilled), if
+        the battery still covers the way home and the reserve afterwards."""
+        e_drill = (self.s.drill_w + self.s.hotel_w) * self.s.drill_h
+        m, _, _ = self.home_plan()
+        if self.energy - e_drill - self.reserve < m * self.e_per_m:
+            self.ev("drill_deferred", find=f["find"], reason="battery")
+            self.task_results.append({"find": f["find"], "kind": "drill", "result": "deferred"})
+            return
+        prev = self.activity
+        self.activity = DRILL
+        self.pose_row()
+        self.t += self.s.drill_h * 3600.0
+        self.energy -= e_drill
+        self.pose_row()
+        self.activity = prev
+        bx, by, r95 = self.nav.estimate()
+        tw = float(self.W.ice.true_wt(*self.true))
+        err = float(math.hypot(bx - self.true[0], by - self.true[1]))
+        self.ev("drill", find=f["find"], believed=[bx, by], true=self.true, r95=r95, true_err_m=err, true_wt=tw)
+        self.task_results.append({"find": f["find"], "kind": "drill", "result": "drilled", "true_err_m": err,
+                                  "r95": r95, "true_wt": tw, "scout": self.scout, "sortie": self.id})
+
+    def drill_at(self, f):
+        """A drill deferred from an earlier sortie: go back to the confirmed spot and drill."""
+        route = self.know.route(self.believed(), np.array(f["confirmed_at"]))
+        if route is not None:
+            self.follow(route, "out")
+        self.drill(f)
+
     # ------------------------------------------------------------ the sortie
-    def run(self, blocks):
-        """Survey the given blocks in order until the battery rule sends the
-        Scout home. Returns the sortie summary."""
+    def run(self, take_block, tasks=()):
+        """Assigned checks and drilling first, then survey blocks the dock
+        hands out (take_block() -> block or None, with its first lane), until
+        the battery rule sends the Scout home. Returns the sortie summary."""
         W = self.W
         self.ev("sortie_start", battery_wh=self.energy, believed=self.believed(), true=self.true,
-                blocks=[b["id"] for b in blocks])
+                tasks=[(t["kind"], t["find"]["find"]) for t in tasks])
         self.pose_row()
         outcome = None
         t_wall = time.perf_counter()
+        self.blocks_used = []
         try:
             try:
-                for blk in blocks:
-                    if W.block_state[blk["id"]]["done"]:
-                        continue
-                    lanes = self.know.lanes(blk, self.s.survey_line_spacing_m)
+                for task in tasks:
+                    try:
+                        if task["kind"] == "check":
+                            self.search(task["find"])
+                        else:
+                            self.drill_at(task["find"])
+                    except Stuck as e:
+                        self.ev("goal_dropped", goal=f"{task['kind']} {task['find']['find']}", reason=str(e))
+                        self.task_results.append({"find": task["find"]["find"], "kind": task["kind"], "result": "open"})
+                while True:
+                    got = take_block()
+                    if got is None:
+                        break
+                    blk, lane0 = got
+                    lanes = self.know.lanes(blk, self.s.survey_line_spacing_m)[lane0:]
+                    self.blocks_used.append({"id": blk["id"], "lane0": lane0, "lanes": len(lanes) + lane0, "lane_end": lane0})
                     if not lanes:
-                        W.block_state[blk["id"]]["done"] = True
+                        self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
                         continue
-                    # out to the block's first lane
-                    self.activity = OUT if self.activity == OUT else self.activity
-                    start = np.array(lanes[0][0])
-                    route = self.know.route(self.believed(), start)
+                    self.activity = OUT
+                    route = self.know.route(self.believed(), np.array(lanes[0][0]))
                     if route is None:
                         self.ev("stuck", reason=f"no route to block {blk['id']}")
-                        W.block_state[blk["id"]]["done"] = True
+                        self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
                         continue
-                    self.follow(route, "out")
+                    try:
+                        self.follow(route, "out")
+                    except Stuck as e:
+                        self.ev("goal_dropped", goal=f"block {blk['id']}", reason=str(e))
+                        self.blocks_used[-1]["lane_end"] = lane0
+                        continue
                     self.activity = SURVEY
                     pts = [self.believed()]
-                    for a, z in lanes:
-                        pts += [np.array(a), np.array(z)]
+                    for a_, z_ in lanes:
+                        pts += [np.array(a_), np.array(z_)]
                     survey = self.lane_route(pts)
-                    self.follow(survey, "survey")
-                    W.block_state[blk["id"]]["done"] = True
+                    s_cum = polyline_s(survey)
+                    self.lane_ends = [project(survey, s_cum, np.array(z_))[0] for _, z_ in lanes]
+                    try:
+                        self.follow(survey, "survey")
+                        self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
+                    except Stuck as e:
+                        # skip the lane it could not drive; a later sortie resumes after it
+                        done = sum(1 for se in self.lane_ends if se <= self.route_s + 1.0)
+                        self.blocks_used[-1]["lane_end"] = lane0 + done + 1
+                        self.ev("goal_dropped", goal=f"block {blk['id']} lane {lane0 + done}", reason=str(e))
+                    except TurnHome:
+                        done = sum(1 for se in self.lane_ends if se <= self.route_s + 1.0)
+                        self.blocks_used[-1]["lane_end"] = lane0 + done
+                        raise
                 raise TurnHome()
             except TurnHome:
                 pass
@@ -598,8 +737,9 @@ class Sortie:
             self.follow(route, "home")
             self.goto(W.dock_map, tol=1.0)
             err = float(np.hypot(*(self.true - W.dock_true)))
-            outcome = "lost" if err > self.s.dock_find_m else ("below_reserve" if self.energy < self.reserve else "home")
-            self.ev("home", true_err_m=err, energy_wh=self.energy, outcome=outcome)
+            outcome = "lost" if err > self.s.dock_find_m else ("flat" if self.energy <= 0 else "home")
+            self.ev("home", true_err_m=err, energy_wh=self.energy, outcome=outcome,
+                    reserve_used_wh=max(self.reserve - self.energy, 0.0))
         except Stuck as e:
             outcome = "stuck"
             self.ev("stuck", reason=str(e), believed=self.believed(), true=self.true)
@@ -610,7 +750,9 @@ class Sortie:
         summary = {"sortie_id": self.id, "scout": self.scout, "t_start": self.poses[0][0], "t_end": self.t,
                    "outcome": outcome, "odo_m": self.odo, "energy_end_wh": self.energy, "fixes": self.fix_no,
                    "frames": self.frame_no, "wall_s": time.perf_counter() - t_wall,
-                   "timing_s": {k: round(v, 2) for k, v in self.timing.items()}, "slip": self.slip}
+                   "timing_s": {k: round(v, 2) for k, v in self.timing.items()}, "slip": self.slip,
+                   "blocks": self.blocks_used, "finds": [f["find"] for f in self.new_finds],
+                   "sightings": len(self.sightings)}
         W.rec.sorties.append(summary)
         return summary
 
@@ -642,8 +784,9 @@ def main():
           f"{len(W.blocks)} survey blocks, slip {W.w.draws['drift_frac']:.3f}")
     rng = np.random.default_rng(np.random.SeedSequence([a.seed, a.rng, 1]))
     so = Sortie(W, "S1", "S1-01", 0.0, a.battery_wh or s.battery_kwh * 1000.0, rng)
-    summ = so.run(W.blocks)
-    W.rec.extra["finds"] = W.finds
+    queue = list(W.blocks)
+    summ = so.run(lambda: (queue.pop(0), 0) if queue else None)
+    W.rec.extra["finds"] = so.new_finds
     d = W.rec.write()
     print({k: (round(v, 1) if isinstance(v, float) else v) for k, v in summ.items()})
     print(f"record: {d}")

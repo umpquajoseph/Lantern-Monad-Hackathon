@@ -1,0 +1,101 @@
+# Lantern spec
+
+This is the top-level spec. It replaces `docs/campaign-spec.md`, and where
+any other document disagrees, this one wins.
+
+Lantern simulates the rover workflow proposed in section 4 of the team's
+paper (`docs/paper/area3-navigation-draft.docx`). Its scope is the paper's:
+anything the paper does not propose is not modelled. A part is modelled in
+detail only if a number in the paper depends on it.
+
+## The workflow
+
+One dock and 1 to 5 identical Scouts. Each Scout drives where it believes
+it is, so its position error changes what its camera and lidar see.
+
+1. **Leave the dock.** The Scout starts from the dock's position on the
+   orbital map. That position carries a registration error, shared by
+   every Scout and every sortie.
+2. **Drive.** Routes are planned on the shared crater map. The lidar keeps
+   the Scout off ground steeper than 15° and out of crater interiors.
+3. **Dead reckoning.** Between fixes, wheel odometry gives distance with 2%
+   drift. A star tracker and inertial unit give heading, taken as exact.
+4. **Position fixes.** Fixes are due by distance driven, at the spacings in
+   the paper's Table 1. When one is due, the Scout drives a half circle
+   10 m outside a landmark crater 7.5 to 20 m across, chosen when the route
+   is planned. It takes an image every 10 m along the half circle without
+   stopping. Lantern renders each lamp-lit view, detects the crater rims in
+   it, and updates ShadowNav's particle filter against the landmark. The
+   filter corrects only on these images. If no rim is seen, the Scout
+   completes the circle once. If that sees none either, it fixes at the
+   next landmark on its route.
+5. **Crater sightings.** The camera runs throughout the sortie and logs
+   every rim the map lacks, with its estimated position and size.
+6. **Ice readings.** The neutron spectrometer reads every 5 m. Each reading
+   stores the Scout's estimated position and 95th-percentile position
+   bound. A reading over the threshold is a candidate find.
+7. **Turn home.** The Scout turns home when its battery holds the energy
+   to reach the dock plus a 25% reserve.
+8. **Map refinement.** At the dock, crater sightings from all Scouts are
+   merged. A crater joins the shared map when two independent sightings
+   agree. Later sorties plan and navigate on the improved map.
+9. **Checks and drilling.** Each candidate find is assigned to a different
+   Scout. A sortie carries out its assigned checks and drilling before it
+   surveys new ground. The checking Scout searches out to a radius set by
+   both Scouts' bounds combined, and the radius is never capped. The first
+   strong reading confirms the find. A search of the whole radius with no
+   strong reading rejects it. A search the battery rule ends early leaves
+   the find open. Only confirmed finds are drilled.
+
+## What Lantern produces
+
+- **Figure 1a.** Probability of returning with the reserve, and
+  95th-percentile drill-site error, against crater density for each fix
+  spacing. It gives the lowest crater density at which each spacing keeps
+  the Scouts from getting lost.
+- **Figure 1b.** False-match rate and fixes per sortie against sortie
+  number, with and without map refinement.
+- **Section 4.5 numbers.** Probability of returning with the reserve,
+  95th-percentile position error at finds and drill sites, fixes per
+  sortie, share of finds confirmed, and growth of the shared crater map.
+
+Runs are seeded batches that sweep fix spacing, crater density, 1 to 5
+Scouts, and map refinement on or off.
+
+## Built in full
+
+- **Camera fixes:** rendering, rim detection and the particle filter. Both
+  figures come from them.
+- **Terrain**, as approved in `docs/terrain/position.md`.
+- **Position drift** between fixes.
+- **The shared crater map** and its merge rule.
+
+## Kept simple
+
+- **Driving:** straight segments at top speed. The wheels steer freely, as
+  VIPER's do.
+- **Energy:** a constant draw for each activity.
+- **Lidar:** a slope and crater check on the true ground ahead.
+- **Ice:** simple deposits and readings.
+
+Where the paper is silent but the sim needs a value, `sim/settings.py`
+holds one value marked `assumed`. This covers the survey pattern, deposit
+size, the reading threshold, the dock's registration error, and when two
+sightings agree.
+
+## Cut
+
+These are not in the paper, so they are not modelled:
+
+- part faults and swaps
+- communication gaps and data storage
+- a sortie clock apart from the battery rule
+- caps on checks or drills per sortie
+- stuck-rover and retrace rules
+- rocks, which the paper leaves out for now (its open item 23)
+
+## Seeing a run
+
+Every run writes images an agent can open: a path plot of each sortie,
+showing the true and believed tracks, fixes and finds, and the camera
+frames of each fix. Mission Control replays the run for people.

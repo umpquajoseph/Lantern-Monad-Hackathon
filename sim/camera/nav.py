@@ -86,7 +86,7 @@ class CameraNav:
     def _perceive(self, pose_true) -> dict:
         t = [time.perf_counter()]
         rg = rig(self.g, pose_true, self.s, self.cm)
-        L, Rr, _ = self.R.render(rg, self.K, self.rng)
+        L, Rr, _ = self.R.render(rg, self.K, self.rng, ss=self.cm.supersample)
         t.append(time.perf_counter())
         le, disp, rng_m, cut = self.st.run(L, Rr)
         t.append(time.perf_counter())

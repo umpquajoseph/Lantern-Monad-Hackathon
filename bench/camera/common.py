@@ -63,7 +63,7 @@ class Frame:
     def run(self, pose, rng, cm: CameraModel | None = None):
         cm = cm or self.cm
         rg = rig(self.g, pose, self.s, cm)
-        L, Rr, D = self.R.render(rg, self.K, rng)
+        L, Rr, D = self.R.render(rg, self.K, rng, ss=cm.supersample)
         le, disp, r, cut = self.st.run(L, Rr)
         rs = rims_mod.detect(disp, r, self.K, rg, self.s, cm)
         return dict(rig=rg, left=L, right=Rr, depth=D, enh=le, disp=disp, range=r, cut=cut, rims=rs)
@@ -135,4 +135,42 @@ def flat_landmarks(g: Ground, dmin=7.5, dmax=20.0, n=8, max_tilt=4.0, clear_m=30
         out.append(int(k))
         if len(out) >= n:
             break
+    return out
+
+
+def survey_poses(c, start_deg, offset_m=10.0, spacing_m=10.0, half=True):
+    """True poses of a fix survey (docs/spec.md step 4): a half circle offset_m outside the rim of crater
+    c = (x, y, d), an image every spacing_m, the body turned to the crater centre."""
+    R = c[2] / 2 + offset_m
+    span = np.pi if half else 2 * np.pi
+    n = int(np.floor(R * span / spacing_m)) + 1
+    th = np.radians(start_deg) + np.arange(n) * spacing_m / R
+    return [(c[0] + R * np.cos(t), c[1] + R * np.sin(t), t + np.pi) for t in th]
+
+
+def unmapped_rows(dmin=7.5, dmax=20.0):
+    g = dev_ground()
+    _, rows = dev_map()
+    m = np.ones(len(g.craters), bool)
+    m[rows] = False
+    return np.flatnonzero(m & (g.craters[:, 2] >= dmin) & (g.craters[:, 2] <= dmax))
+
+
+def empty_view_poses(n, seed=0, reach=45.0, half_fov_deg=40.0):
+    """True poses with no true crater rim within reach in the field of view."""
+    g = dev_ground()
+    rng = np.random.default_rng(seed)
+    out = []
+    while len(out) < n:
+        x = rng.uniform(g.x0 + 300, g.x_max - 300)
+        y = rng.uniform(g.y0 + 300, g.y_max - 300)
+        h = rng.uniform(-np.pi, np.pi)
+        i, j = g.ij(x, y)
+        if g.interior[i, j] or g.tilt[i, j] > 8:
+            continue
+        ks = craters_near(g, (x, y), reach)
+        v = g.craters[ks, :2] - (x, y)
+        b = np.abs((np.arctan2(v[:, 1], v[:, 0]) - h + np.pi) % (2 * np.pi) - np.pi)
+        if np.all(b > np.radians(half_fov_deg) + np.arcsin(np.clip(g.craters[ks, 2] / 2 / np.maximum(np.hypot(*v.T), 1e-6), 0, 1))):
+            out.append((x, y, h))
     return out

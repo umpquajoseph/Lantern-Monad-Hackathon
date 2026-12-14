@@ -237,9 +237,13 @@ class CameraModel:
     render_width_px: int = S(1280, NUMERICS + "; processing width, the native 5,120 x 3,840 binned by 4. "
                                               "bench/camera/resolution.py. A24 Table 4 processed 1,295 and 2,039 px")
     supersample: int = S(2, NUMERICS + "; rays per pixel side, averaged as a sensor bins")
-    exposure_full_m: float = S(5.0, ASSUMED + "; level ground this far ahead reads 255 DN. A24 sec. V-A: at high "
-                                              "light power the near range is fully exposed")
+    exposure_full_m: float = S(2.0, ASSUMED + "; level ground this far ahead reads 255 DN. A24 sec. V-A: at high "
+                                              "light power the near range is fully exposed; at 2 m the frame "
+                                              "matches A24 Fig. 8's simulated frames, and it gives the fewest "
+                                              "0-10 m stereo holes of 1.5, 2, 2.5 and 3 m")
     noise_dn: float = S(1.2, "A24 sec. V-A: zero-mean 1.2 DN Gaussian noise added to the simulated images")
+    srgb: bool = S(True, "A24 sec. IV-A renders in Blender, whose 8-bit image output is sRGB-encoded (its Standard "
+                         "view transform; assumed, A24 does not name one); noise is added after, A24 sec. V-A")
     max_range_m: float = S(120.0, NUMERICS + "; lamp light falls under 0.5 DN beyond this")
     local_cell_m: float = S(0.25, "C23 sec. 4A: DEM scaled to 0.25 m for rendering; used for ray marching")
     clahe_clip: float = S(2.0, ASSUMED + "; A24 sec. III-B uses CLAHE, parameters not given")
@@ -247,12 +251,13 @@ class CameraModel:
     sgbm_block: int = S(5, ASSUMED + "; A24 sec. III-C uses SGBM (Hirschmuller 2008), parameters not given")
     sgbm_p1: int = S(8, ASSUMED + "; times 3 x block^2, OpenCV's recommended smoothness penalty")
     sgbm_p2: int = S(32, ASSUMED + "; times 3 x block^2, OpenCV's recommended smoothness penalty")
-    sgbm_uniqueness: int = S(10, ASSUMED)
+    sgbm_uniqueness: int = S(10, ASSUMED + "; set to 0 it doubles 0-10 m gross range errors")
     sgbm_speckle_window: int = S(100, ASSUMED)
     sgbm_speckle_range: int = S(2, ASSUMED)
     refine_start_m: float = S(20.0, "A24 sec. III-C: the far-range search starts at ranges beyond 20 m")
     refine_rows_frac: float = S(0.01, ASSUMED + "; A24 sec. III-C 'a parameterized number of rows', as a share "
                                                 "of image height")
+    refine_min_valid: float = S(0.05, ASSUMED + "; rows with fewer ranged pixels are skipped by the far-range search")
     disc_disparity_px: float = S(1.5, ASSUMED + "; A24 sec. III-D disparity jump threshold, not given")
     disc_range_m: float = S(1.0, ASSUMED + "; A24 sec. III-D range jump threshold, not given")
     close_px: int = S(3, ASSUMED + "; A24 sec. III-D dilate then erode, kernel not given")

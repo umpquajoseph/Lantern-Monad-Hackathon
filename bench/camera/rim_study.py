@@ -94,7 +94,8 @@ def rims_mod_world(rs, pose):
 def calibrate():
     A, _ = craters_sets()
     fr = Frame(dev_ground())
-    grid_keys = dict(close_px=(3, 5, 7), disc_disparity_px=(1.5, 2.0, 3.0), contour_min_m=(1.0, 2.0))
+    grid_keys = dict(close_px=(5, 7, 9), disc_disparity_px=(1.0, 1.5, 2.0), disc_range_m=(1.0, 2.0, 3.0),
+                     contour_min_m=(1.0, 2.0, 3.0))
     grid = [dict(zip(grid_keys, v)) for v in itertools.product(*grid_keys.values())]
     t = time.time()
     rows = run_set(fr, A, grid)

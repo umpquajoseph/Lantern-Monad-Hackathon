@@ -82,7 +82,9 @@ def build_ground() -> Ground:
         h = stamp_craters(h, cr, dep, p)
         meta = dict(name="c23_ground", source="c23-fig5", roughness_rms_m=rough, roughness_cutoff_m=p.rough_cutoff_m,
                     note="level ground, Lantern roughness, C23 Table 1 craters at Fig. 5 positions")
-        save_terrain(path, h.astype(np.float32), cr, -MARGIN + CELL / 2, -MARGIN + CELL / 2, CELL,
+        world = cr.copy()
+        world[:, :2] -= MARGIN          # stamp_craters takes grid-local coordinates; the file holds world ones
+        save_terrain(path, h.astype(np.float32), world, -MARGIN + CELL / 2, -MARGIN + CELL / 2, CELL,
                      crater_depth=dep.astype(np.float32), meta=np.array(json.dumps(meta)))
     return Ground.load(path)
 

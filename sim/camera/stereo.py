@@ -2,12 +2,17 @@
 
 1. CLAHE on both raw images (A24 sec. III-B).
 2. SGBM disparity (Hirschmuller 2008; A24 sec. III-C), OpenCV's
-   StereoSGBM in its 3-way mode, left image as reference.
+   StereoSGBM in its 3-way mode, left image as reference. Pixels clipped at
+   255 DN in the raw left image get no disparity (assumed; A24 does not say
+   how its washed-out near range, its Fig. 8e, is handled).
 3. Range for every valid pixel, then A24's far-range clean-up: the mean range
    of each image row is taken; going up the image from the first row whose
    mean is beyond CameraModel.refine_start_m, once the mean decreases row
    after row for a run of rows ("consistently"), every row above the peak
-   where the run began is cleared.
+   where the run began is cleared. Row means are pooled over a window of
+   the run's length first, and rows where under CameraModel.refine_min_valid
+   of pixels have a range are skipped (both assumed; A24 does not say how
+   noise in a single row's mean is handled).
 """
 from __future__ import annotations
 
@@ -62,8 +67,15 @@ class Stereo:
         with np.errstate(all="ignore"):
             valid = np.isfinite(rng_m)
             cnt = valid.sum(1)
-            mean = np.where(cnt > 0, np.nansum(np.where(valid, rng_m, 0.0), 1) / np.maximum(cnt, 1), np.nan)
+            tot = np.nansum(np.where(valid, rng_m, 0.0), 1)
         run = max(1, int(round(self.cm.refine_rows_frac * self.K.h)))
+        # row means averaged over a window of `run` rows (valid pixels pooled), so a noisy row neither
+        # starts nor breaks a run
+        k = np.ones(run)
+        tot_s = np.convolve(tot, k, mode="same")
+        cnt_s = np.convolve(cnt.astype(float), k, mode="same")
+        with np.errstate(all="ignore"):
+            mean = np.where(cnt_s >= self.cm.refine_min_valid * run * self.K.w, tot_s / cnt_s, np.nan)
         started, prev, peak_i, dec = False, None, -1, 0
         for i in range(self.K.h - 1, -1, -1):     # bottom to top
             m = mean[i]
@@ -87,6 +99,7 @@ class Stereo:
     def run(self, left: np.ndarray, right: np.ndarray):
         le, re = self.enhance(left), self.enhance(right)
         disp = self.disparity(le, re)
+        disp[left >= 255] = np.nan          # clipped pixels carry no match information
         r = self.ranges(disp)
         cut = self.refine(disp, r)
         return le, disp, r, cut

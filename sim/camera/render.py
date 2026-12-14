@@ -10,8 +10,9 @@ What is drawn, as ShadowNav's renders (C23 sec. 4A, A24 sec. IV-A):
   only, no CBOE, no macroscopic roughness);
 - one point lamp below the cameras (sim/camera/geometry.py), irradiance
   falling as 1/r^2, with cast shadows;
-- sensor: 8-bit, scaled so level ground CameraModel.exposure_full_m ahead
-  reads 255 DN, plus CameraModel.noise_dn Gaussian noise (A24 sec. V-A).
+- sensor: scaled so level ground CameraModel.exposure_full_m ahead reads
+  255 DN, sRGB-encoded to 8 bits as Blender writes its renders
+  (CameraModel.srgb), plus CameraModel.noise_dn Gaussian noise (A24 sec. V-A).
 
 How: each pixel casts CameraModel.supersample^2 rays and averages them, as
 a sensor bins. Rays march over the height grid resampled at
@@ -335,6 +336,9 @@ class Renderer:
         if rng is None:
             out = cp.asnumpy(img)
             return out[0], out[1], cp.asnumpy(dep[0])
+        if cm.srgb:
+            v = cp.clip(img / 255.0, 0.0, 1.0)
+            img = 255.0 * cp.where(v <= 0.0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - 0.055)
         seed = int(rng.integers(0, 2**31 - 1))
         noise = cp.random.RandomState(seed).standard_normal(img.shape, dtype=cp.float32) * cm.noise_dn
         dn = cp.clip(cp.rint(img + noise), 0, 255).astype(cp.uint8)

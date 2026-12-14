@@ -1,0 +1,91 @@
+# Interfaces between Lantern's parts
+
+Read this before writing a function another part calls. A change here is
+made in the same commit as the code, with a mail to the other side.
+
+## Frames and units
+
+- **World frame:** south polar stereographic metres (x, y), the terrain's
+  own frame. Heights in metres.
+- **Heading:** radians, counter-clockwise from +x. The Scout's heading is
+  exact (star tracker and inertial unit, docs/spec.md step 3).
+- **Rover frame:** x forward, y left, z up, origin on the ground under the
+  mast.
+- **Pose:** `(x, y, heading)`. A *true* pose is where the Scout is. A
+  *believed* pose is its own estimate.
+
+## The ground: `sim/ground.py`
+
+`Ground.load(name)` loads a run ground built by `sim/site_ground.py`
+(`DATA/terrain/run_ground/<name>.npz`). It gives the true height grid
+(`height`, 1 m, rows north), `z(x, y)`, the true craters `craters`
+(N, 3) `[x, y, d]` and their `depth`, the footprint tilt `tilt` and the
+crater-interior mask `interior`. `Ground.path` is the npz, for
+`sim/terrain_display.py build_for_ground`.
+
+Development ground, shared by everyone: `dev-s89_134e-w00001`
+(site s89_134e, world seed 1, dock at (22117.5, -21057.5)).
+
+## Navigation: what the sortie calls
+
+The sortie (`sim/sortie.py`) holds the truth and drives the Scout. All
+position knowledge goes through one object with this interface. Two
+implementations exist: `sim/camera/` (`CameraNav`, the real one) and
+`sim/nav_standin.py` (`StandinNav`, which draws fixes from ShadowNav's
+published errors; for building the sortie and harness only, never for a
+number in the paper).
+
+```python
+nav = CameraNav(ground: Ground, settings: Settings, rng: np.random.Generator)
+
+nav.start(est_xy, sigma_m, crater_map)
+    # A sortie begins. Belief starts around est_xy (world frame) with isotropic
+    # 1-sigma sigma_m. crater_map: (M, 3) [x, y, d], the map this Scout carries
+    # this sortie, in world frame, with its errors. Rows are map ids.
+
+nav.move(dx, dy)
+    # Dead reckoning: the displacement odometry measured, world frame (heading
+    # is exact, so this is distance_measured * (cos h, sin h)). The belief
+    # moves by it and spreads by settings.drift_frac per metre.
+
+nav.fix_image(pose_true) -> dict
+    # One fix exposure. Renders the lamp-lit view at the TRUE pose, detects
+    # rims, updates the belief against crater_map, and logs sightings.
+    # Returns:
+    #   rims:       int, rim points detected
+    #   used:       bool, the belief was corrected by this image
+    #   matched:    list[int], crater_map rows the update paired rims with
+    #   sightings:  list[dict], as sighting_image
+    #   thumb:      uint8 (h, w, 3) or None, the frame with detected rims drawn,
+    #               at most 640 px wide, for the record
+    #   seconds:    float, wall time of this call
+
+nav.sighting_image(pose_true) -> dict
+    # One drive frame (every Settings.sighting_spacing_m). Renders, detects
+    # rims, does NOT correct the belief. Returns rims, sightings, thumb
+    # (may be None), seconds. A sighting is one rim that matches no
+    # crater_map crater:
+    #   {x, y, d, sigma_xy, sigma_d, n_points}  in the believed world frame
+
+nav.estimate() -> (x, y, r95)
+    # Belief mean and its 95th-percentile radial bound, metres.
+```
+
+The camera faces where the body faces. During a fix the Scout crabs round
+the half circle with its body turned to the landmark (the wheels steer
+freely, docs/spec.md "Kept simple"), so `pose_true` heading points at the
+landmark.
+
+## The run record
+
+Written by `sim/record.py`, under `DATA/runs/<run_id>/`:
+
+- `record.json`: settings, world draws, scouts, sorties, events, finds,
+  crater map. Event types and fields are listed in `sim/record.py`.
+- `poses_<sortie_id>.npy`: float32 rows, columns in `record.json`
+  `pose_columns`.
+- `frames/<sortie_id>/<k>.jpg`: each fix image's thumb, numbered by the
+  `frame` field of its `fix_image` event.
+
+`sim/look.py` turns a run into pictures and `sim/rules.py` checks it
+against the spec. Mission Control reads the same record.

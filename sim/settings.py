@@ -52,6 +52,8 @@ class Settings:
     fix_crater_d_m: tuple = S((7.5, 20.0), "A24 sec. V-B: craters 7.5-20 m across are detected reliably")
     fix_survey_offset_m: float = S(10.0, "draft 4.1: a half circle 10 m outside the landmark")
     fix_survey_spacing_m: float = S(10.0, "draft 4.1 and A24 sec. V-D: an image every 10 m")
+    sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
+                                        "image spacing of draft 4.1 is used")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")
     sighting_tol_m: float = S(3.0, ASSUMED + "; two sightings agree within this distance; draft item 12 open")
     sighting_size_tol_frac: float = S(0.3, ASSUMED + "; and within this share of diameter; draft item 12 open")

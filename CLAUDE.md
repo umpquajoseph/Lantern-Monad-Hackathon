@@ -7,9 +7,12 @@ figures, and Mission Control replays any run.
 
 ## Start here
 
-1. `docs/spec.md`: what Lantern does. It wins over anything else.
-2. Your brief in `docs/briefs/`, if you are a worker.
-3. `ops/PROTOCOL.md`: how sessions talk through the mailboxes.
+1. `ops/HANDOFF.md`: where things stand and what is next.
+2. `docs/spec.md`: what Lantern does. It wins over anything else.
+3. Your brief in `docs/briefs/`, if you are a worker.
+4. `ops/PROTOCOL.md`: how sessions talk through the mailboxes.
+5. `docs/handoffs.md`: the interfaces between parts. Read it before
+   writing a function another part calls.
 
 Never take scope, tasks or formats from git history or old mail.
 

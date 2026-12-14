@@ -2,7 +2,7 @@
 // uncertainty circle, finds with status, and the real ice when the log has it.
 import { COLORS, CHECK_ACT } from "./world.js";
 
-const PLAN_CSS = "rgba(255, 242, 122, 0.95)";   // the camera view's plan colour (the hackathon page's drawPlan, now mission.js drawFpOverlay)
+const PLAN_CSS = "rgba(255, 242, 122, 0.95)";   // the camera view's plan colour (mission.js drawFpOverlay)
 
 const hex = (c) => "#" + c.toString(16).padStart(6, "0");
 
@@ -73,8 +73,8 @@ export class MapView {
     this.img = new Image();
     this.img.onload = () => this.draw();
     this.img.src = terrain.base + terrain.meta.map.file;
-    // The planner's steep ground (build_assets.py, from sim/rover.py), split
-    // into its two shades as masks; a ground built before the split has one.
+    // The planner's steep ground, if the assets carry it, split into its two
+    // shades as masks.
     if (terrain.meta.nogo) {
       this.nogo = new Image();
       this.nogo.onload = () => { this.nogoMasks = splitNogo(this.nogo); this.nogoCache = null; this.draw(); };
@@ -355,7 +355,7 @@ export class MapView {
     }
 
     // Planned route (logged per step as "plan", world xy from the rover
-    // forward): pale yellow dashes, as on the camera image (the hackathon page's drawPlan, now mission.js drawFpOverlay).
+    // forward): pale yellow dashes, as on the camera image (mission.js drawFpOverlay).
     for (const a of run.agencies) {
       const plan = run.rover(a, k).plan;
       if (!plan || plan.length < 2) continue;

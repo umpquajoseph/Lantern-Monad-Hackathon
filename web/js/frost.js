@@ -1,7 +1,7 @@
 // Frost patch: the viewer's marker for ground with water ice. White at the
 // core, pale blue at a soft ragged edge, faintly mottled, with a couple of
-// slow glints. Drawn for people watching only; the rovers' camera
-// frames (sim/scene.py) carry no ice. The look is assumed, not measured.
+// slow glints. Drawn for people watching only; the rovers' cameras see no
+// ice. The look is assumed, not measured.
 import * as THREE from "three";
 
 export const ICE_HEX = 0xcfeeff;     // rings, labels, ticks: one ice colour

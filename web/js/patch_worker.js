@@ -1,7 +1,7 @@
 // Builds the fine height patch ahead of a rover, off the main thread.
 //
 // The 0.25 m tiles carry the rim lips sampled at 0.25 m, but a lip is a few
-// cm to tens of cm wide (lips.bin, from the terrain worker's lips.npy), so
+// cm to tens of cm wide (lips.bin, from the display layer's lips.npy), so
 // its lamp shadow, the arc ShadowNav navigates on, breaks up into dashes.
 // Here, as in sim/terrain_display.py Display.patch: base heights cubic-
 // interpolated from the sim grid, plus each lip evaluated at the patch's own

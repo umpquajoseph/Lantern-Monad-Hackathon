@@ -1,12 +1,11 @@
-// Campaign runs as web/collect_campaigns.py writes them (docs/handoffs.md,
-// "Campaign simulator"): the index of batches and summary rows, one run's
-// record, and its pose rows. Nothing here draws.
+// Campaign runs in the old run format: the index of batches and summary
+// rows, one run's record, and its pose rows. Nothing here draws.
 import { Run } from "./data.js";
 
 export const SCOUT_COLOR = { S1: "#5aa7ff", S2: "#f2994a", S3: "#ff6fd8", S4: "#4fd1b5", S5: "#f06a9a" };
 export const STATUS_COLOR = { find: "#e0b84a", confirmed: "#c4e45a", unconfirmed: "#8a9099", drilled: "#58c8ff" };
 export const STATUS_WORD = { find: "find, not yet checked", confirmed: "confirmed by a second Scout", unconfirmed: "not confirmed", drilled: "drilled" };
-// poses.npz `activity` codes (docs/handoffs.md).
+// Pose `activity` codes.
 export const ACTIVITY = ["descent", "survey", "return", "position check", "reading", "drilling", "searching a find", "docked", "waiting at dock"];
 export const TIME_KINDS = [
   ["drive", "driving", "var(--t-drive)"], ["check", "position checks", "var(--t-check)"],
@@ -18,8 +17,8 @@ export const OUTCOME_SHORT = { ok: "", below_reserve: "below reserve", fault_ret
 
 const T_EPS_S = 0.5;   // display only: float32 rounding of pose times, see FleetRun.findsAt
 
-// A searcher gave up before reaching a find (docs/handoffs.md `search_abandoned`,
-// reason `unreached`). `search_unreached` is its earlier name, in workflow-first3.
+// A searcher gave up before reaching a find (`search_abandoned`, reason
+// `unreached`, or `search_unreached`).
 export const isUnreached = (e) => e.type === "search_unreached" || (e.type === "search_abandoned" && e.reason === "unreached");
 
 async function fetchOk(url) {
@@ -142,10 +141,8 @@ export function fmtNum(v, d = 1) {
   return Number.isInteger(v) && d <= 1 ? String(v) : v.toFixed(d);
 }
 
-// Why a search ended (search_end reason, docs/handoffs.md), in words. Records
-// before bound_over_limit carry reason bound_too_large: the search was refused.
-// Newer records never refuse; bound_over_limit flags a combined bound over
-// settings.confirm_bound_max_m, shown after the reason.
+// Why a search ended (search_end reason), in words. bound_over_limit flags a
+// combined bound over settings.confirm_bound_max_m, shown after the reason.
 const SEARCH_REASON = { match: "a matching reading inside the search area", no_readings: "no readings in the search area",
   no_match: "no reading matched", bound_too_large: "the combined position bound was too large to judge" };
 export function searchWhy(e, settings) {
@@ -184,7 +181,7 @@ export function timeLegend(time_s) {
 }
 
 // What a record says is not real yet: this site's stand-in sentence and the
-// engine's `standins` list (docs/handoffs.md), in one line.
+// record's `standins` list, in one line.
 export function standinOf(rec) {
   const parts = [];
   if (rec.standin) parts.push(String(rec.standin));
@@ -210,7 +207,7 @@ export async function assetsBase(rec) {
   return "assets/terrain/";
 }
 
-// The 5 m terrain window under a run (web/build_windows.py), if the site has one.
+// The 5 m terrain window under a run, if windows.json lists one.
 export async function windowFor(rec, base = "assets/terrain/") {
   try {
     const list = await (await fetch(base + "windows.json")).json();
@@ -243,7 +240,7 @@ export function bannersOf(rec) {
 
 // Settings.ground_roughness false: the labelled
 // sensitivity case, run ground without its roughness layer. `s` is a record's
-// settings or a summary row; the column may be absent (older runs: roughness on).
+// settings or a summary row; an absent column means roughness on.
 export const NO_ROUGH_NOTE = "sensitivity case: the run ground has no roughness layer (ground_roughness off), not the default world";
 export function sensitivityOf(s) {
   const v = s && s.ground_roughness;
@@ -255,7 +252,7 @@ export function esc(s) {
 }
 
 // ------------------------------------------------------------ sortie window
-export const DOCKED = 7;            // poses.npz activity: docked (docs/handoffs.md)
+export const DOCKED = 7;            // pose activity: docked
 const PARK_M = 4;                   // display only: Scouts at the dock are drawn this far apart, beside the pad
 
 function lerpPose(a, b, f) {
@@ -264,14 +261,14 @@ function lerpPose(a, b, f) {
   return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + dh * f];
 }
 
-// One sortie's time window as a "Run log" (docs/handoffs.md, "Part 4 reads"):
+// One sortie's time window as a Run (data.js):
 // every Scout out during it, sampled on one shared timeline, one rover per
 // Scout, so world.js and map.js replay it unchanged. Between its own sorties
 // a Scout is parked at the dock. Nothing is re-simulated.
 //
 // believed: draw each Scout at the pose it believed (the sortie replay page,
 // truth behind a reveal); otherwise at its true pose with the estimate drawn
-// beside it (Mission Control, as the hackathon page drew it).
+// beside it.
 // pipes: {sortie_id: pipeline doc} from loadPipeline. Each pipeline step's
 // time becomes a step here, and that step's rover carries what the Scout's
 // pipeline produced: rims ([[x_fwd, y_left]], at that step's true pose),
@@ -379,29 +376,28 @@ export class FleetRun extends Run {
     const list = this.cr.findsFrom(this.cr.iceEvents.filter((e) => e.t <= T)).map((f) => ({
       find_id: f.find_id, agency: f.scout, x: f.est[0], y: f.est[1], sigma: f.bound95, status: f.status, checks: [],
       reading: f.reading_wt, sortie_id: f.sortie_id, searches: f.searches, drill: f.drill, tx: f.x, ty: f.y,
-      target: f.confirm_est || null,   // where a drill aims (docs/handoffs.md search_end confirm_est)
+      target: f.confirm_est || null,   // where a drill aims (search_end confirm_est)
     }));
     this._finds.set(k, list);
     return list;
   }
 }
 
-// Per-step pipeline data for some sorties: the run's steps.npz (docs/handoffs.md,
-// "Camera navigation"), served as steps/<sortie_id>.bin + .json by
-// web/collect_campaigns.py convert_steps. Returns {sortie_id: doc}, doc =
+// Per-step pipeline data for some sorties, served as steps/<sortie_id>.bin
+// + .json. Returns {sortie_id: doc}, doc =
 // {steps: [{t, rims: [[fwd, left, map_row | null, wrong]], particles: [[x, y, w]],
 // plan: [[x, y]], haz: [[fwd, left, kind]], range: Uint16Array (rows x cols, cm),
 // lidar: hazard grid string (see HAZ_GRID)}], lidar_grid, standin}. A sortie
 // without data is left out.
-// HAZ_GRID: sim/lidar.py's hazard cells (HAZ_CELL_M 0.5, HAZ_RANGE_M 2-25 m,
-// HAZ_HALF_WIDTH_M 15) as one char per cell, row-major (i forward, j left):
+// HAZ_GRID: the lidar's hazard cells (0.5 m, 2-25 m ahead, 15 m each side)
+// as one char per cell, row-major (i forward, j left):
 // 0 not seen, 1 seen by the lidar with no hazard, 2 crater floor, 3 slope no
 // heading may cross or rock, 4 slope some heading may cross (merged map only).
 export const HAZ_GRID = { cell_m: 0.5, fwd0_m: 2, half_width_m: 15, nx: 46, ny: 60 };
 const HAZ_KIND_CELL = { 0: 2, 1: 3, 2: 3 };   // steps.npz haz_kind: 0 crater, 1 slope, 2 rock
 // steps.npz map_v: 1 crater, 2 rock, 3 slope no heading may cross, 4 slope some heading may cross.
 const MAP_VERDICT_CELL = { 1: 2, 2: 3, 3: 3, 4: 4 };
-// steps.npz steep_why codes (sim/campaign_camera.py STEEP_WHY).
+// steep_why codes.
 export const STEEP_WHY = ["never_in_band", "shadow", "too_sparse", "under_read", "judged", "orbital", "lidar_steep", "lidar_crater"];
 // One number per merged-map cell [i, j] (world cell floor(x / c), floor(y / c)).
 export const mapKey = (i, j) => (i + 1048576) * 2097152 + (j + 1048576);
@@ -416,7 +412,7 @@ export async function loadPipeline(cr, sortieIds) {
   } catch { return {}; }
   const el = index.lidar_el_deg.map((d) => (d * Math.PI) / 180), az = index.lidar_az_deg.map((d) => (d * Math.PI) / 180);
   const g = { ...HAZ_GRID, el_deg: index.lidar_el_deg, az_deg: index.lidar_az_deg };
-  const tol = (cr.rec.settings && cr.rec.settings.cam_match_tol_m) ?? 1.0;   // sim/settings.py cam_match_tol_m
+  const tol = (cr.rec.settings && cr.rec.settings.cam_match_tol_m) ?? 1.0;   // settings.cam_match_tol_m
   const out = {};
   await Promise.all(sortieIds.filter((sid) => index.sorties.includes(sid)).map(async (sid) => {
     const [mr, br] = await Promise.all([fetch(`${cr.dir}steps/${encodeURIComponent(sid)}.json`), fetch(`${cr.dir}steps/${encodeURIComponent(sid)}.bin`)]);
@@ -427,9 +423,9 @@ export async function loadPipeline(cr, sortieIds) {
       A[name] = { a: new TYPED[dtype](buf, off, shape.reduce((p, q) => p * q, 1)), shape };
     }
     const K = A.step.shape[0], NP = A.particles.shape[1], [LR, LC] = A.lidar.shape.slice(1);
-    // The lidar's merged map (sim/lidar.py HazardMemory), what the Scout plans on,
-    // rebuilt by replaying its per-step verdict changes (steps.npz map_*). Older
-    // runs carry none: their cells show each scan's own verdicts.
+    // The lidar's merged map, what the Scout plans on, rebuilt by replaying
+    // its per-step verdict changes (map_*). Without them, cells show each
+    // scan's own verdicts.
     const merged = !!A.map_o, mc = index.map_cell_m ?? 0.5;
     const apply = (m, k) => {
       for (let q = A.map_o.a[k]; q < A.map_o.a[k + 1]; q++) {
@@ -445,7 +441,7 @@ export async function loadPipeline(cr, sortieIds) {
       view.k = k;
       return view.m;
     };
-    // Steps onto ground truly over 15 deg (sim/rover.py _note_true_steep), with why.
+    // Steps onto ground truly over 15 deg, with why.
     const steep = [];
     if (A.steep) for (let i = 0; i < A.steep.shape[0]; i++) {
       const o = 5 * i, k = A.steep.a[o];
@@ -460,9 +456,8 @@ export async function loadPipeline(cr, sortieIds) {
       for (let i = 0; i < NP; i++) { const o = (k * NP + i) * 3; particles.push([ex + A.particles.a[o], ey + A.particles.a[o + 1], A.particles.a[o + 2]]); }
       const rims = [];
       for (let i = A.rim_o.a[k]; i < A.rim_o.a[k + 1]; i++) {
-        // The filter pairs every rim with its nearest map crater (rim_map, no limit; live-nav
-        // 5fc6744). A rim counts as on a map crater when that edge is within cam_match_tol_m
-        // (rim_map_m), as the record's rim_matched does; older runs cut at the tolerance already.
+        // The filter pairs every rim with its nearest map crater (rim_map). A rim
+        // counts as on a map crater when that edge is within cam_match_tol_m (rim_map_m).
         const m = A.rim_map.a[i], on = m >= 0 && (!A.rim_map_m || A.rim_map_m.a[i] <= tol);
         rims.push([A.rims.a[2 * i], A.rims.a[2 * i + 1], on ? m : null, A.rim_wrong.a[i] === 1]);
       }

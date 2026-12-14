@@ -1,5 +1,5 @@
 // Loading the terrain assets and the run logs, and reading a run at time t.
-// The run-log format is docs/handoffs.md, "Run log". Nothing here draws.
+// Nothing here draws.
 
 async function fetchOk(url) {
   const r = await fetch(url);
@@ -130,7 +130,7 @@ export class Terrain {
 
 // ---------------------------------------------------------------------------
 
-// A run in the "Run log" shape (docs/handoffs.md): steps, each with its time
+// A run log: steps, each with its time
 // and every rover's poses. FleetRun (campaign.js) builds one per sortie.
 export class Run {
   constructor(log, dir) {

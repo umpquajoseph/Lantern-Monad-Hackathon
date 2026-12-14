@@ -1,8 +1,7 @@
-// Lantern Mission Control: plays a campaign run (docs/handoffs.md, "Campaign
-// simulator") sortie by sortie on the 3D world (world.js). The hackathon's
-// page, with the chain taken out: the 3D scene fills the window, the
-// first-person box, the satellite map and the lidar sit in small boxes over
-// it, the panels on the left, one play bar along the bottom.
+// Lantern Mission Control: plays a campaign run sortie by sortie on the 3D
+// world (world.js). The 3D scene fills the window, the first-person box, the
+// satellite map and the lidar sit in small boxes over it, the panels on the
+// left, one play bar along the bottom.
 //
 // Everything drawn comes from the run record, its poses and, where a record
 // has it, the per-step pipeline data (campaign.js loadPipeline). Sensor frames
@@ -29,15 +28,15 @@ for (const [k, v] of Object.entries(STATUS_COLOR)) COLORS[k] = hexInt(v);
 const scol = (a) => SCOUT_COLOR[a] || "#cccccc";
 const NARROW = matchMedia("(max-width: 760px)");
 
-// Rover camera as sim/scene.py: 640 x 480 (FP_SIZE, assumed), 60 deg wide
-// (HFOV_DEG), 15 deg down (CAMERA_PITCH_DEG), on the 1.6 m mast.
+// Drawn rover camera: 640 x 480 (assumed), 60 deg wide, 15 deg down, on the
+// 1.6 m mast.
 const FP = { w: 640, h: 480, pitch: THREE.MathUtils.degToRad(CAMERA_PITCH_DEG), camH: CAMERA_HEIGHT_M,
   fx: 320 / Math.tan(THREE.MathUtils.degToRad(CAMERA_HFOV_DEG / 2)) };
 FP.vfovDeg = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(CAMERA_HFOV_DEG / 2)) * FP.h / FP.w));
-// Lidar, copied from sim/lidar.py: 120 x 33 deg (H_FOV_DEG, V_ANGLES_DEG -35..-2), 30 m
-// (MAX_RANGE_M), panel to 25 m (VIEW_RANGE_M), 0.25 m right of the camera (LIDAR_RIGHT_OF_CAMERA_M).
+// Drawn lidar: 120 x 33 deg (-35 to -2 deg), 30 m range, panel to 25 m,
+// 0.25 m right of the camera. All assumed.
 const LIDAR = { hfov: 120, elLo: -35, elHi: -2, maxR: 30, viewR: 25, right: 0.25 };
-// sim/lidar.py view(): seen, crater floor, no-go, and slope some heading may
+// Lidar cells: seen, crater floor, no-go, and slope some heading may
 // cross (drawn hatched). The lidar's cells are violet so they are never
 // mistaken for the orbital map's red (display only).
 const HAZ_RGB = { 1: [95, 98, 104], 2: [160, 110, 60], 3: [150, 110, 255], 4: [196, 178, 255] };
@@ -480,13 +479,11 @@ function checkpointsFor(run) {
   return out;
 }
 // ------------------------------------------------------------- drilling
-// The hackathon's drill rig (science_rig.js): arm out, drill down, dust, core
-// up, stow, played at each drill event. A campaign drill is one stop of
-// settings.drill_h hours that ends at the event's t (sim/campaign.py drill),
-// so the phase list (28 s) is stretched over the stop; the split between
-// phases is assumed. While
-// a drill plays the clock slows so the stop takes DRILL_FOCUS_S real seconds,
-// and the camera closes in on the drill, as the hackathon page did.
+// The drill rig (science_rig.js): arm out, drill down, dust, core up, stow,
+// played at each drill event. A drill is one stop of settings.drill_h hours
+// that ends at the event's t, so the phase list (28 s) is stretched over the
+// stop; the split between phases is assumed. While a drill plays the clock
+// slows so the stop takes DRILL_FOCUS_S real seconds, and the camera closes in.
 const DRILL_PHASES = [["park", 2], ["arm_deploy", 4], ["drill", 10], ["sample_lift", 3], ["analyze", 5], ["arm_stow", 4]];   // assumed
 const DRILL_WORD = { idle: "parking", park: "parking", arm_deploy: "arm out", drill: "drilling", sample_lift: "core up", analyze: "reading the core", arm_stow: "arm back", done: "done" };
 const DRILL_FOCUS_S = 30;   // display only
@@ -514,7 +511,7 @@ function updateRigs(t) {
   }
 }
 
-// The camera in close on the drill (the hackathon's closeUp), and back after.
+// The camera in close on the drill, and back after.
 function enterDrill(d) {
   if (!S.prevView) S.prevView = { cam: S.cam, rover: S.rover };
   S.focusDrill = d;
@@ -536,14 +533,13 @@ function exitDrill() {
 }
 
 // How a search ended. `end`: its search_end (a result). Else `stop`: its
-// search_abandoned (docs/handoffs.md), or in a record without that event the
+// search_abandoned, or in a record without that event the
 // first turn back, dock arrival or loss of the same sortie after the start,
 // and `why` in words. Neither: still searching at the record's end.
 const STOP_WHY = { time: "turned back for time", energy: "turned back on energy", fault: "turned back on a fault", lost: "lost before the dock", budget: "its survey distance was spent", neutron: "its neutron spectrometer failed", turn_back: "turned back" };
 const PARTIAL_WHY = { no_readings: "no readings so far", no_match: "no reading matched so far", bound_too_large: "the combined position bound was too large to judge" };
-// event `lost` reason (docs/handoffs.md): a flat battery, the route ended far
-// from the dock, or the battery ran flat while the Scout was held in place
-// (`stuck`; older records call those `battery`).
+// event `lost` reason: a flat battery, the route ended far from the dock, or
+// the battery ran flat while the Scout was held in place (`stuck`).
 const LOST_WHY = { battery: "battery flat before the dock", stranded: "stranded, its route ended far from the dock", stuck: "stuck in place until its battery ran flat" };
 const searchEnds = new Map();
 function searchEnd(start) {
@@ -868,7 +864,7 @@ function firstPerson(k, t) {
   drawFpOverlay(ov, k, [px, py, ph], camZ, !full);
 }
 
-// Project a world point into the drawn camera (pinhole, sim/scene.py camera_model()).
+// Project a world point into the drawn camera (pinhole).
 function project(pose, camZ, wx, wy, wz) {
   const [x, y, h] = pose;
   const dx = wx - x, dy = wy - y, up = wz - camZ;
@@ -994,8 +990,7 @@ function fpKey(c, K, font, small) {
 // ------------------------------------------------------------------ lidar
 // The logged scan of the followed Scout at the shown step. Top-down: the
 // hazard grid, forward up, rings every 5 m: grey where this scan's returns
-// fell, hazards from the Scout's merged lidar map (sim/lidar.py HazardMemory;
-// older runs: this scan's own verdicts).
+// fell, hazards from the Scout's merged lidar map, else this scan's own verdicts.
 // First person: the logged range image, shaded by range, hazard cells coloured.
 let lidarKey = null, fpLidarCache = null;
 function drawLidar(k) {
@@ -1047,8 +1042,8 @@ function drawLidar(k) {
   }
 }
 
-// The logged range image itself (steps.npz lidar: every 2nd beam row and
-// column of sim/lidar.py's scan), shaded by range, hazard cells coloured.
+// The logged range image itself (every 2nd beam row and column of the
+// scan), shaded by range, hazard cells coloured.
 function lidarFp(c, W, H, r, g) {
   if (!r.range) return;
   const R = g.rows, C = g.cols, rad = Math.PI / 180;
@@ -1132,8 +1127,8 @@ class MissionMap extends MapView {
         });
         c.stroke();
         c.setLineDash([]);
-        // Misplaced additions: a cross over it, and in older records (true_crater set)
-        // a line to the missing crater it was placed too far from.
+        // Misplaced additions: a cross over it, and where true_crater is set a
+        // line to the missing crater it was placed too far from.
         c.strokeStyle = "#ff9b5e";
         c.lineWidth = 1.5;
         for (const a of known) {
@@ -1146,8 +1141,8 @@ class MissionMap extends MapView {
         }
       }
     }
-    // The followed Scout's lidar map as it stood at t (sim/lidar.py HazardMemory,
-    // what its planner reads): crater floors brown, slope and rock violet,
+    // The followed Scout's lidar map as it stood at t (what its planner
+    // reads): crater floors brown, slope and rock violet,
     // slope some heading may cross hatched in a lighter violet.
     const k = S.run.stepAt(t), rv = S.run.rover(S.rover, k);
     const mc = (S.run.lidarGrid && S.run.lidarGrid.map_cell_m) || 0.5;
@@ -1161,7 +1156,7 @@ class MissionMap extends MapView {
         hazFill(c, v === 1 ? 2 : v === 4 ? HAZ_SOME : 3, 0.7, [[px, py + e], [px + e, py + e], [px + e, py], [px, py]]);
       }
     }
-    // Steps onto ground truly over 15 deg (sim/rover.py _note_true_steep), up to t.
+    // Steps onto ground truly over 15 deg, up to t.
     // Red (too steep): neither the orbital slope nor the lidar map flagged it, with the
     // lidar's reason; grey: a map knew of it.
     c.font = "600 11px Barlow, sans-serif";
@@ -1340,10 +1335,9 @@ function renderScouts(t, k) {
   });
 }
 
-// A drill's hidden truth, with only the fields the record has (miss_m and hit
-// are newer than the stand-in records; true_err_m is in every record). With
-// `deposit` (docs/handoffs.md) miss_m is to the deposit's centre, null when
-// the find was on no deposit; before it, to the finder's reading point.
+// A drill's hidden truth, with only the fields the record has. With
+// `deposit`, miss_m is to the deposit's centre, null when the find was on no
+// deposit; without it, to the finder's reading point.
 function drillTruth(d) {
   const bits = [];
   const toDep = "deposit" in d;
@@ -1429,11 +1423,10 @@ function runInfo() {
       ["Navigation", esc(String(rec.nav || "").split(":")[0])]]) +
     `<div class="mini-h">Results</div>` + kv([["Sorties ok", sm.sorties != null ? `${sm.sorties_ok}/${sm.sorties}` : null], ["Scouts lost", sm.scouts_lost],
       ["Finds", sm.finds], ["Confirmed", sm.confirmed], ["False confirmations", sm.false_confirmed], ["Deposits missed", sm.deposits_missed],
-      // One wrong-match number, read from the run's summary (docs/handoffs.md, "False-match
-      // rate"). A camera run: of the rim points the filter paired with a mapped crater, the
-      // share paired with the wrong one (draft sec. 4.2), and the unpaired share beside it.
-      // A camera record from before that field says so rather than show an older count.
-      // A sampled run: its share of position checks that matched the wrong crater.
+      // One wrong-match number, read from the run's summary. A camera run: of the
+      // rim points the filter paired with a mapped crater, the share paired with the
+      // wrong one, and the unpaired share beside it. A sampled run: its share of
+      // position checks that matched the wrong crater.
       ...(String(rec.nav || "").startsWith("camera")
         ? [[`<span title="Of the rim points the filter paired with a mapped crater, the share paired with the wrong one. A spurious rim, or one from a crater missing from the map, counts as wrong. Unpaired rims are left out. From the run's summary.">False-match rate (paired rims)</span>`,
           sm.false_match_rate != null ? `${fmtNum(sm.false_match_rate * 100, 1)}% <span class="hint">of ${Number(sm.rim_points).toLocaleString("en")} paired rims</span>`

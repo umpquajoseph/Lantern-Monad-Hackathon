@@ -1,6 +1,6 @@
 // Lunar regolith shading for the 3D view.
 //
-// Reflectance is Hapke, as in the terrain worker's sim/terrain_display.py
+// Reflectance is Hapke, as in sim/terrain_display.py
 // hapke_radf: Xu et al. 2020, Remote Sensing 12(22) 3676, Eqs. (5)-(12), with
 // K = 1, no CBOE and no roughness term, and the "old highland" parameters
 // from display.json. Cauligi et al. 2023 (ShadowNav) sec. 4A uses the same
@@ -56,7 +56,7 @@ float hapkeRadf(float mu0, float mu, float g) {
 varying vec3 vViewPosition;
 struct LambertMaterial { vec3 diffuseColor; float specularStrength; };
 // Set per light by the light loop (see LIGHTS_BEGIN): directional lights are
-// the viewer fill, shaded Lambert as sim/scene.py shades its fill; spot
+// the viewer fill, shaded Lambert; spot
 // lights are the rover lamps, shaded Hapke.
 bool gFillLight = false;
 void RE_Direct_Lambert(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
@@ -153,11 +153,10 @@ function glslType(v) {
   return "float";
 }
 
-// sim/scene.py's tone curve (step-6-scene 2c8af7e, scene.py:83-87 and
-// _tone_lin, assumed there): in display-linear light y, straight below
+// Tone curve (assumed): in display-linear light y, straight below
 // TONE_KNEE = 0.6, then a soft shoulder y = k + w (1 - exp(-(y - k) / w)),
 // w = 1 - k, so hot ground rolls off toward white instead of clipping. The
-// renderer's input is y itself; its sRGB output stands in for scene.py's
+// renderer's input is y itself; its sRGB output stands in for
 // DISPLAY_GAMMA = 2.2.
 export const TONE_KNEE = 0.6;
 export const DISPLAY_GAMMA = 2.2;
@@ -173,8 +172,7 @@ export function radianceFor(v) {
 }
 
 // The lamp intensity that puts flat ground refRange ahead of the rover at
-// refLevel on screen, the rule sim/scene.py uses for the rover camera
-// (ASSUMED there).
+// refLevel on screen (assumed).
 export function lampIntensity(hp, { camH, lampBelow, pitchDeg, refRange, refLevel }) {
   const lampZ = camH - lampBelow;
   const P = [refRange, 0, 0], L = [0, 0, lampZ], C = [0, 0, camH];
@@ -193,11 +191,11 @@ export function lampIntensity(hp, { camH, lampBelow, pitchDeg, refRange, refLeve
 // Fill-light intensity: flat ground under the fill
 // alone shows at `level`, using the reference geometry (sun at elDeg,
 // mu = 0.7, phase 60 deg).
-// sim/scene.py _fill_rgb (step-6-scene, scene.py:1131), in display-linear
-// light before the tone curve: albedo * level * (wrap + (1 - wrap) * max(N.s, 0)).
+// In display-linear light before the tone curve:
+// albedo * level * (wrap + (1 - wrap) * max(N.s, 0)).
 // Directional part and wrap part (ambient light) are both Lambert.
-export const FILL_WRAP = 0.35;   // scene.py:1131, assumed there
-// The fill is shaded Lambert (albedo * N.L / pi), as scene.py's, so the
+export const FILL_WRAP = 0.35;   // assumed
+// The fill is shaded Lambert (albedo * N.L / pi), so the
 // directional light's intensity is level * (1 - wrap) * pi.
 export function fillIntensity(level) { return level * (1 - FILL_WRAP) * Math.PI; }
 export function fillAmbient(level) { return level * FILL_WRAP * Math.PI; }

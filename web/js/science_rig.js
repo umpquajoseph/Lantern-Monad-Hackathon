@@ -9,7 +9,7 @@
 //   rig.update(t);      // sim seconds
 import * as THREE from "three";
 
-// Rover body and deck, as sim/scene.py _rover_polydata().
+// Rover body and deck (assumed dimensions).
 const DECK_Z = 1.05;
 // ASSUMED: arm and drill geometry, sized to look right on that body.
 const ARM = {

@@ -1,7 +1,6 @@
 // Checkpoints for a Mission Control replay: while playing, crossing a
-// checkpoint pauses there at once and shows its label until Play goes on
-// (the hackathon page's rule: "when it reaches a checkpoint it hits the pause
-// button and doesnt wait at all"). Jumping backwards re-arms the checkpoints
+// checkpoint pauses there at once and shows its label until Play goes on.
+// Jumping backwards re-arms the checkpoints
 // after the new time, so a second pass pauses again; jumping forward over one
 // does not pause.
 //
@@ -39,7 +38,7 @@ export class MissionPlayer {
   }
 }
 
-// The checkpoint card's look (the hackathon page added it from here).
+// The checkpoint card's look.
 export function ensureStyles() {
   if (document.getElementById("mp-styles")) return;
   const st = document.createElement("style");

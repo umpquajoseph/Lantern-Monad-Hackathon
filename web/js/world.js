@@ -1,5 +1,5 @@
 // The live third-person 3D view, drawn on the viewer's own GPU.
-// World frame (docs/handoffs.md): metres, x east, y north, z up. Everything is
+// World frame: metres, x east, y north, z up. Everything is
 // drawn relative to the map centre, because LOLA stereographic metres (~1e5)
 // lose centimetres in float32.
 import * as THREE from "three";
@@ -12,25 +12,23 @@ import { regolith, lampIntensity, fillIntensity, fillAmbient, TONE_GLSL } from "
 import { fetchF32 } from "./data.js";
 import { frostPatch } from "./frost.js";
 
-// As sim/scene.py: camera on the Scout's 1.6 m mast (sim/settings.py
-// camera_height_m, brief p.6), lamp 0.2 m below it (lamp_below_camera_m,
-// Atha et al. 2024 sec. IV). The hackathon rover used 2.5 m.
+// Camera on the Scout's 1.6 m mast (brief p.6), lamp 0.2 m below it (Atha et
+// al. 2024 sec. IV).
 export const CAMERA_HEIGHT_M = 1.6;
 const LAMP_BELOW_CAMERA_M = 0.2;
-// The rest match sim/scene.py's assumed values so both views agree.
-export const CAMERA_PITCH_DEG = 15;   // scene.py CAMERA_PITCH_DEG, assumed
-export const CAMERA_HFOV_DEG = 60;    // scene.py HFOV_DEG (Atha et al. 2024 sec. IV)
-const LAMP_INNER_DEG = 15;     // scene.py:76 (step-6-scene 2c8af7e), assumed
-const LAMP_OUTER_DEG = 32;     // scene.py:77 (2c8af7e), assumed; was 30/45
-const LAMP_FADE_END_M = 80;    // scene.py, assumed
-const CHASE_BACK_M = 14, CHASE_UP_M = 8;  // scene.py, assumed
-// Exposure as sim/scene.py (step-6-scene 2c8af7e), assumed there: flat ground
-// 5 m ahead of the rover shows at 0.55 on screen through the tone curve.
-const EXPOSURE_REF_RANGE_M = 5, EXPOSURE_REF_LEVEL = 0.55;  // scene.py:80-81 (2c8af7e)
+export const CAMERA_PITCH_DEG = 15;   // assumed
+export const CAMERA_HFOV_DEG = 60;    // Atha et al. 2024 sec. IV-B
+const LAMP_INNER_DEG = 15;     // assumed
+const LAMP_OUTER_DEG = 32;     // assumed
+const LAMP_FADE_END_M = 80;    // assumed
+const CHASE_BACK_M = 14, CHASE_UP_M = 8;  // assumed
+// Exposure (assumed): flat ground 5 m ahead of the rover shows at 0.55 on
+// screen through the tone curve.
+const EXPOSURE_REF_RANGE_M = 5, EXPOSURE_REF_LEVEL = 0.55;
 const LAMP_RGB = [1.0, 0.93, 0.8];   // assumed (linear)
 const FILL_RGB = [0.62, 0.68, 0.82]; // assumed (linear)
-const FILL_LEVEL = 0.22;                    // sim/scene.py:156, assumed: display-linear, before gamma
-const FILL_AZ_DEG = 200, FILL_EL_DEG = 35;  // sim/scene.py:157, assumed: where the fill comes from (fixed)
+const FILL_LEVEL = 0.22;                    // assumed: display-linear, before gamma
+const FILL_AZ_DEG = 200, FILL_EL_DEG = 35;  // assumed: where the fill comes from (fixed)
 
 // Viewer only, assumed. "low" is for weak GPUs (?quality=low).
 const QUALITY = {
@@ -59,7 +57,7 @@ export const COLORS = {
   truth: 0xd8f3ff, track: 0xe9ecef, odom: 0x9aa0a6,
   check: 0x3ee08a,   // a track driven as a position check (activity 3), display only
 };
-export const CHECK_ACT = 3;   // docs/handoffs.md poses.npz activity: 3 check
+export const CHECK_ACT = 3;   // pose activity: 3 check
 
 // Per track point, the colour of the stretch ending there: the check colour
 // where the run's step there is a position check, else base. null when the
@@ -87,7 +85,7 @@ export class World {
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
-    // sim/scene.py's tone curve, then the sRGB display curve.
+    // The tone curve (regolith.js), then the sRGB display curve.
     THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
       "vec3 CustomToneMapping( vec3 color ) { return color; }", TONE_GLSL);
     r.toneMapping = THREE.CustomToneMapping;
@@ -111,11 +109,11 @@ export class World {
 
     // Fill light: the one cheat, labelled on screen and switchable. It is
     // there only so a viewer can see the ground; the rovers' cameras never
-    // get it. Level, colour and wrap as sim/scene.py's chase view.
+    // get it. Level, colour and wrap assumed.
     const fc = new THREE.Color().setRGB(...FILL_RGB, THREE.LinearSRGBColorSpace);
     this.fill = new THREE.DirectionalLight(fc, fillIntensity(FILL_LEVEL));
     this.scene.add(this.fill, this.fill.target);
-    // scene.py's wrap term: part of the fill reaches every surface.
+    // Wrap term: part of the fill reaches every surface.
     this.ambient = new THREE.AmbientLight(fc, fillAmbient(FILL_LEVEL));
     this.scene.add(this.ambient);
     this.lampI = lampIntensity(this.hapke, { camH: CAMERA_HEIGHT_M, lampBelow: LAMP_BELOW_CAMERA_M,
@@ -287,7 +285,7 @@ uniform vec4 uP1;`)
     }
   }
 
-  // Rocks from the terrain worker's rocks.npy (made up, and listed as made up
+  // Rocks from the display layer's rocks.npy (made up, and listed as made up
   // in display.json): one instanced mesh per loaded fine tile.
   async loadRocks() {
     const r = this.terrain.meta.rocks;
@@ -570,7 +568,7 @@ uniform vec4 uP1;`)
       m.castShadow = true;
       g.add(m);
     };
-    // Dimensions from sim/scene.py _rover_polydata.
+    // Dimensions assumed.
     box(body, -0.2, 0, 0.75, 1.7, 1.2, 0.5);
     box(metal, -0.2, 0, 1.05, 1.2, 1.0, 0.08);
     box(metal, 0, 0, 1.75, 0.1, 0.1, 1.5);
@@ -942,7 +940,7 @@ uniform vec4 uP1;`)
   render() {
     this.applyDistanceLod();
     this.controls.update();
-    // The fill comes from a fixed direction, as scene.py's; shaded Lambert,
+    // The fill comes from a fixed direction; shaded Lambert,
     // so no opposition blob when it is behind the camera.
     const t = this.controls.target;
     const az = THREE.MathUtils.degToRad(FILL_AZ_DEG);

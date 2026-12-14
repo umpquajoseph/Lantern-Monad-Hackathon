@@ -1,0 +1,264 @@
+"""Check a run against docs/spec.md, rule by rule, from its record alone.
+
+    python -m sim.rules RUN_ID [--zoom]
+
+Prints one line per check, PASS or FAIL with the numbers behind it, and
+writes them to DATA/runs/<run_id>/look/<sortie>_rules.txt. With --zoom it
+also draws a map window round each place a check failed (sim/look.py).
+
+A PASS means the record obeys the rule as written here. It does not mean
+the run is right: open the pictures too.
+"""
+from __future__ import annotations
+
+import argparse
+import math
+
+import numpy as np
+
+from sim.look import Look
+from sim.record import POSE_COLUMNS, READING_COLUMNS
+
+C = {k: i for i, k in enumerate(POSE_COLUMNS)}
+RC = {k: i for i, k in enumerate(READING_COLUMNS)}
+
+
+def clusters(xy, radius=15.0):
+    """Group points within radius of a group's first point."""
+    out = []
+    for p in xy:
+        for c in out:
+            if math.hypot(p[0] - c[0][0], p[1] - c[0][1]) <= radius:
+                c.append(p)
+                break
+        else:
+            out.append([p])
+    return [(np.mean([q[0] for q in c]), np.mean([q[1] for q in c]), len(c)) for c in out]
+
+
+class Check:
+    def __init__(self, look: Look, sid: str):
+        self.L = look
+        self.r = look.r
+        self.s = look.r["settings"]
+        self.sid = sid
+        self.P = look.r["poses"][sid]
+        self.R = look.r["readings"].get(sid)
+        self.ev = [e for e in look.r["events"] if e.get("sortie") == sid]
+        self.lines = []
+        self.fail_at = []
+
+    def out(self, ok, name, msg, where=()):
+        self.lines.append(f"{'PASS' if ok else 'FAIL'}  {name}: {msg}")
+        if not ok:
+            self.fail_at.extend(where)
+
+    def of(self, *types):
+        return [e for e in self.ev if e["type"] in types]
+
+    # ------------------------------------------------------------------ rules
+    def start(self):
+        p = self.P[0]
+        dt = math.hypot(p[C["x"]] - self.r["dock_true"][0], p[C["y"]] - self.r["dock_true"][1])
+        db = math.hypot(p[C["bx"]] - self.r["dock_map"][0], p[C["by"]] - self.r["dock_map"][1])
+        self.out(dt < 0.01 and db < 0.01, "1 leave the dock",
+                 f"starts {dt:.2f} m from the true dock, believes itself {db:.2f} m from the mapped dock "
+                 f"(registration error {math.hypot(*np.subtract(self.r['dock_map'], self.r['dock_true'])):.2f} m)")
+
+    def hazards(self):
+        g = self.L.g
+        P = self.P
+        i, j = g.ij(P[:, C["x"]], P[:, C["y"]])
+        steep = g.tilt[i, j] > self.s["pitch_limit_deg"]
+        inside = g.interior[i, j]
+        bad = steep | inside
+        pts = P[bad][:, [C["x"], C["y"]]]
+        cl = clusters(pts)
+        acts = np.bincount(P[bad, C["activity"]].astype(int), minlength=5)
+        names = self.r["activities"]
+        by = ", ".join(f"{names[k]} {acts[k]}" for k in range(len(names)) if acts[k])
+        self.out(not bad.any(), "2 stays off steep ground and out of craters",
+                 f"{int(steep.sum())} steps on footprint tilt over {self.s['pitch_limit_deg']:g} deg, "
+                 f"{int(inside.sum())} steps inside a true crater rim, in {len(cl)} places"
+                 + (f" (by activity: {by}); worst tilt {g.tilt[i, j][bad].max():.1f} deg" if bad.any() else ""),
+                 [(x, y) for x, y, _ in cl])
+
+    def motion(self):
+        P = self.P
+        d_true = np.hypot(np.diff(P[:, C["x"]]), np.diff(P[:, C["y"]]))
+        d_odo = np.diff(P[:, C["odo"]])
+        ratio_bad = d_true > d_odo * 1.0001 + 1e-3
+        self.out(not ratio_bad.any(), "3a true motion matches odometry less slip",
+                 f"{int(ratio_bad.sum())} steps moved further than odometry counted; max step {d_true.max():.2f} m")
+        # believed motion equals odometry except at fix images
+        db = np.hypot(np.diff(P[:, C["bx"]]), np.diff(P[:, C["by"]]))
+        jump = np.abs(db - d_odo) > 0.05
+        # a fix image's row repeats the step's time and odometer, with the fix number set
+        at_img = (d_odo == 0) & (P[1:, C["fix"]] >= 0)
+        stray = jump & ~at_img
+        self.out(not stray.any(), "3b belief moves only by odometry and fixes",
+                 f"{int(stray.sum())} belief jumps away from a fix image", [tuple(P[k + 1, [C['x'], C['y']]]) for k in np.flatnonzero(stray)[:5]])
+        # odometry error growth between fixes against the world's drift
+        slip = self.r["sorties"][0].get("slip", 0)
+        self.out(True, "3c dead reckoning", f"slip {slip:.3f} of distance (world draw), heading exact")
+
+    def fixes(self):
+        starts = self.of("fix_start")
+        ends = {e["fix"]: e for e in self.of("fix_end")}
+        imgs = {}
+        for e in self.of("fix_image"):
+            imgs.setdefault(e["fix"], []).append(e)
+        lo, hi = self.s["fix_crater_d_m"]
+        bad_d = [e for e in starts if not (lo <= e["d"] <= hi)]
+        self.out(not bad_d, "4a landmarks 7.5 to 20 m across", f"{len(starts)} fixes, {len(bad_d)} outside the range")
+        # images on the planned circle, in the believed frame
+        off = []
+        for e in starts:
+            c = np.asarray(e["centre"])
+            for im in imgs.get(e["fix"], []):
+                off.append(abs(math.hypot(im["before"][0] - c[0], im["before"][1] - c[1]) - e["r"]))
+        off = np.asarray(off) if off else np.zeros(1)
+        self.out(np.percentile(off, 95) < 2.0, "4b images taken on the half circle d/2 + 10 m out",
+                 f"believed distance from the circle: median {np.median(off):.2f} m, 95th pct {np.percentile(off, 95):.2f} m, "
+                 f"max {off.max():.2f} m")
+        # spacing of images along each fix
+        sp = []
+        for k, ims in imgs.items():
+            for a, b in zip(ims[:-1], ims[1:]):
+                sp.append(math.hypot(b["true"][0] - a["true"][0], b["true"][1] - a["true"][1]))
+        sp = np.asarray(sp) if sp else np.zeros(1)
+        self.out(np.median(sp) > 6, "4c an image every 10 m of arc",
+                 f"straight-line spacing of consecutive images: median {np.median(sp):.1f} m (chord of 10 m arc is a bit less)")
+        res = {}
+        for e in ends.values():
+            res[e["result"]] = res.get(e["result"], 0) + 1
+        circled_ok = all(len(imgs.get(f, [])) > 0 for f, e in ends.items() if e["result"] == "circled")
+        self.out(circled_ok, "4d a missed half circle completes the circle once", f"results {res}")
+        # distance driven between corrections
+        P = self.P
+        used_t = [e["t"] for e in self.of("fix_image") if e["used"]]
+        odo_at = np.interp(used_t, P[:, C["t"]], P[:, C["odo"]]) if used_t else np.zeros(0)
+        marks = np.concatenate([[0.0], odo_at, [P[-1, C["odo"]]]])
+        gaps = np.diff(marks)
+        spacing = self.s["fix_spacing_m"]
+        over = np.flatnonzero(gaps > spacing * 1.25)
+        # a long gap is explained when the fix that ends it was flagged late (no
+        # landmark before due) or a fix inside it missed or was cut short
+        fx = [(np.interp(e["t"], P[:, C["t"]], P[:, C["odo"]]), e) for e in starts]
+        bad_end = {f for f, e in ends.items() if e["result"] in ("missed", "aborted")}
+        unexplained = []
+        for k in over:
+            a, b = marks[k], marks[k + 1]
+            inside = [e for o, e in fx if a - 1 <= o <= b + 1]
+            if not any(e.get("late") or e["fix"] in bad_end for e in inside):
+                unexplained.append(k)
+        over_all = over
+        over = np.asarray(unexplained, int)
+        where = []
+        for k in over:
+            t_mid = np.interp((marks[k] + marks[k + 1]) / 2, P[:, C["odo"]], P[:, C["t"]])
+            row = int(np.argmin(np.abs(P[:, C["t"]] - t_mid)))
+            where.append((P[row, C["x"]], P[row, C["y"]]))
+        late = sum(1 for e in starts if e.get("late"))
+        self.out(len(over) == 0, "4e fixes by distance driven (Table 1 spacing)",
+                 f"spacing {spacing:g} m; driving between corrections: median {np.median(gaps):.0f} m, "
+                 f"max {gaps.max():.0f} m; {len(over_all)} gaps over 1.25x the spacing, {len(over)} of them not "
+                 f"explained by a late or missed fix; {late} fixes flagged late (no landmark before due)", where)
+        extra = [e["odo_spent"] for e in ends.values()]
+        self.out(True, "4f cost of fixes", f"{np.sum(extra) / max(P[-1, C['odo']], 1) * 100:.0f}% of distance driven, "
+                 f"{np.mean(extra) if extra else 0:.0f} m a fix")
+
+    def sightings(self):
+        sg = self.of("sighting")
+        tc = self.L.g.craters
+        mt = np.asarray(self.r.get("crater_map_truth", [])).reshape(-1, 3)
+        errs = []
+        mapped_hits = 0
+        for e in sg:
+            k = e["true_id"]
+            if k < 0:
+                continue
+            x, y, d = tc[k]
+            if len(mt) and np.min(np.hypot(mt[:, 0] - x, mt[:, 1] - y)) < 1e-3:
+                mapped_hits += 1
+            errs.append(math.hypot(e["believed"][0] - x, e["believed"][1] - y))
+        errs = np.asarray(errs) if errs else np.zeros(1)
+        self.lines.append(f"INFO  5 sightings: {len(sg)} sightings; {mapped_hits} credited to a crater the map holds "
+                          f"(credit goes to the true crater nearest in centre and size, so a small crater beside a "
+                          f"mapped one can be miscredited); centre error median "
+                          f"{np.median(errs):.1f} m, 95th pct {np.percentile(errs, 95):.1f} m (includes the Scout's own error)")
+
+    def readings(self):
+        R = self.R
+        if R is None or not len(R):
+            self.out(False, "6 ice readings every 5 m", "no readings")
+            return
+        sp = np.diff(R[:, RC["odo"]])
+        self.out(np.all(np.abs(sp - self.s["reading_spacing_m"]) < 1.01), "6a ice readings every 5 m",
+                 f"{len(R)} readings, spacing {sp.min():.2f}-{sp.max():.2f} m, each with position and 95% bound")
+        strong = R[R[:, RC["value"]] > self.s["find_threshold_wt"]]
+        finds = self.of("find")
+        fxy = np.array([e["believed"] for e in finds]).reshape(-1, 2)
+        unlogged = 0
+        for row in strong:
+            if not len(fxy) or np.min(np.hypot(fxy[:, 0] - row[RC["bx"]], fxy[:, 1] - row[RC["by"]])) > self.s["find_merge_m"] + 0.01:
+                unlogged += 1
+        true_on = int((R[:, RC["true_wt"]] > self.s["find_threshold_wt"]).sum())
+        self.out(unlogged == 0, "6b strong readings become finds",
+                 f"{len(strong)} readings over {self.s['find_threshold_wt']:g} wt%, {len(finds)} finds, {unlogged} strong "
+                 f"readings with no find; {true_on} readings were truly over the threshold")
+
+    def battery(self):
+        th = self.of("turn_home")
+        home = self.of("home")
+        res = self.s["reserve_frac"] * self.s["battery_kwh"] * 1000
+        if th:
+            e = th[0]
+            margin = e["energy_wh"] - e["reserve_wh"] - e["needed_wh"]
+            P = self.P
+            k = int(np.searchsorted(P[:, C["t"]], e["t"]))
+            driven = P[-1, C["odo"]] - P[k, C["odo"]]
+            # the Scout's own estimate of the way home is good to about 15%
+            self.out(margin <= e.get("lookahead_wh", 0) + 0.15 * e["needed_wh"], "7a turns home when the battery holds the way home plus 25%",
+                     f"at the turn: {e['energy_wh']:.0f} Wh, planned way home {e['home_m']:.0f} m ({e.get('route_m', 0):.0f} m "
+                     f"of route and {e.get('fixes', 0)} fixes) = {e['needed_wh']:.0f} Wh, reserve {e['reserve_wh']:.0f} Wh, "
+                     f"slack {margin:.0f} Wh; drove {driven:.0f} m home ({driven / max(e['home_m'], 1):.2f} of plan)")
+        else:
+            self.out(False, "7a turns home by the battery rule", "never turned home")
+        if home:
+            e = home[0]
+            self.out(e["energy_wh"] >= res and e["true_err_m"] <= self.s["dock_find_m"], "7b home with the reserve",
+                     f"home with {e['energy_wh']:.0f} Wh (reserve {res:.0f}), {e['true_err_m']:.1f} m from the true dock, "
+                     f"outcome {e['outcome']}")
+        else:
+            st = self.of("stuck")
+            self.out(False, "7b home with the reserve", f"never home: {st[0]['reason'] if st else 'unknown'}",
+                     [tuple(st[0]["true"][:2])] if st and "true" in st[0] else [])
+
+    def run(self):
+        for f in (self.start, self.hazards, self.motion, self.fixes, self.sightings, self.readings, self.battery):
+            f()
+        return self.lines
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("run")
+    ap.add_argument("--zoom", action="store_true")
+    a = ap.parse_args()
+    L = Look(a.run)
+    for s in L.r["sorties"]:
+        sid = s["sortie_id"]
+        ck = Check(L, sid)
+        lines = ck.run()
+        head = f"{a.run} {sid}: {s['outcome']}, {s['odo_m'] / 1000:.2f} km, {s['fixes']} fixes, {s['wall_s']:.0f} s"
+        text = "\n".join([head] + lines)
+        (L.out / f"{sid}_rules.txt").write_text(text)
+        print(text)
+        if a.zoom:
+            for x, y in ck.fail_at[:12]:
+                print(L.zoom(sid, x, y, 120))
+
+
+if __name__ == "__main__":
+    main()

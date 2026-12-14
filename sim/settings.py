@@ -64,6 +64,25 @@ class Settings:
     find_threshold_wt: float = S(1.0, "brief p.9 '~1 wt% ice threshold'; draft item 14 open")
     survey_line_spacing_m: float = S(20.0, ASSUMED)
 
+    reading_sigma_wt: float = S(0.2, ASSUMED + "; 1-sigma noise of one spectrometer reading")
+    find_merge_m: float = S(20.0, ASSUMED + "; a strong reading this close to a known find is the same find")
+    survey_block_m: float = S(400.0, ASSUMED + "; side of the square survey blocks the dock assigns")
+    fix_detour_m: float = S(30.0, ASSUMED + "; a landmark's half circle may lie this far off the route")
+    odometry_slip_from_world: bool = S(True, ASSUMED + "; wheel slip makes odometry over-count by the world's "
+                                             "drift_frac on every metre (WorldRanges.drift_frac, draft 4.6)")
+
+    home_check_m: float = S(100.0, NUMERICS + "; the way home and its fixes are re-planned this often")
+    step_m: float = S(1.0, NUMERICS + "; one drive step, the run ground's cell")
+    carrot_m: float = S(30.0, NUMERICS + "; how far along the route the local planner aims")
+    edge_margin_m: float = S(30.0, NUMERICS + "; ground kept clear of the run ground's edge")
+    max_steps: int = S(200000, NUMERICS + "; a sortie stops here if nothing else ends it")
+
+    lidar_range_m: float = S(20.0, ASSUMED + "; brief p.5 and draft 4.1 give a lidar but no range")
+    lidar_hfov_deg: float = S(120.0, ASSUMED + "; horizontal field of view of the forward lidar")
+    hazard_pad_cells: int = S(1, ASSUMED + "; lidar hazards widened by this many cells for the drift between "
+                                          "seeing a hazard and passing it")
+    dock_find_m: float = S(20.0, ASSUMED + "; a Scout this close to the dock finds it (dock lights); further is lost")
+
     pitch_limit_deg: float = S(15.0, "Bluethmann 2024 (NTRS 20240013903) p.4: VIPER 'Slopes up to 15 deg'")
     roll_limit_deg: float = S(15.0, "Rezich et al. 2025, PSJ 6:169 sec. 3.4: VIPER chassis roll +/-15 deg")
     ground_rough_rms_m: float = S(0.035, "docs/terrain/position.md row 3")

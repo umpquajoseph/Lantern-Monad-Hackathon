@@ -255,15 +255,17 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     the stretch of route between. A route that passes through the circle has
     short legs; one that passes off to the side bends out to it.
 
-    A candidate's centre lies within r + max_off_m of the route. A fix is
+    A candidate's centre lies within r + spacing_m/2 of the route. A fix is
     placed only where one falls due (docs/spec.md step 4): while the
     distance since the last fix plus the route left exceeds spacing_m. That
     distance runs from the last exit, or for the first fix from d_since_fix
     plus rejoin_m (from here to the route's start). Among the candidates
-    whose entry comes before the fix falls due, the one nearest the line
-    (shortest two legs); pick="furthest" takes the one that advances
-    furthest net of its legs instead. If none comes before, the one reached
-    first, logged as late. `exclude`: map ids not to use.
+    whose entry comes before the fix falls due, those within r + max_off_m
+    of the line are preferred, and of them the one nearest the line
+    (shortest two legs); if none is that close, the nearest reached in time
+    beyond it. pick="furthest" takes the one that advances furthest net of
+    its legs instead. If none comes before, the one reached first, logged as
+    late. `exclude`: map ids not to use.
 
     Returns (route with the half circles in it, landmarks): each landmark is
     {map_id, x, y, d, r, s, s_exit, late}, s and s_exit the arc lengths of
@@ -281,9 +283,9 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     ok = np.array([m for m in ok if m not in exclude], np.int64)
     if not len(ok):
         return route, []
-    # candidates within reach of the line
+    # candidates within reach of the line: the legs out and back fit one spacing
     dist, k_near = cKDTree(pts).query(cm[ok, :2])
-    reach = cm[ok, 2] / 2 + offset_m + max_off_m
+    reach = cm[ok, 2] / 2 + offset_m + max(spacing_m / 2, max_off_m)
     cand = []
     for mid, dd, k in zip(ok[dist <= reach], dist[dist <= reach], k_near[dist <= reach]):
         x, y, d = cm[mid]
@@ -303,7 +305,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         s_b, leg_b = project(route, s_cum, exit_, k_lo, k_hi)
         if s_a < 1.0 or s_b <= s_a:
             continue                    # at the route's start, or not ahead
-        cand.append((s_a, s_b, leg_a, leg_b, int(mid), float(x), float(y), float(d), r, entry, exit_))
+        cand.append((s_a, s_b, leg_a, leg_b, int(mid), float(x), float(y), float(d), r, entry, exit_,
+                     bool(dd <= r + max_off_m)))
     cand.sort(key=lambda c: c[0])
     chosen = []
     cur = 0.0                           # route arc length the Scout is back on
@@ -316,7 +319,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         fit = [c for c, v in zip(ahead, cost) if v <= spacing_m]
         late = not fit
         if fit and pick == "nearest":
-            c = min(fit, key=lambda c: c[2] + c[3])
+            near = [c for c in fit if c[11]] or fit
+            c = min(near, key=lambda c: c[2] + c[3])
         elif fit:
             c = max(fit, key=lambda c: c[1] - c[2] - c[3])
         else:
@@ -344,7 +348,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         add(point_at(route, s_cum, b))
 
     s_from = 0.0
-    for (s_a, s_b, leg_a, leg_b, mid, x, y, d, r, entry, exit_), late in chosen:
+    for (s_a, s_b, leg_a, leg_b, mid, x, y, d, r, entry, exit_, _), late in chosen:
         stretch(s_from, s_a)
         arc = half_circle(np.array([x, y]), r, entry)
         add(arc[0])

@@ -379,15 +379,17 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     that much sooner. Each candidate is driven round the side that wastes less. A
     candidate further from the route than r + max_off_m is used only where
     its legs and half circle cross no ground the route covers elsewhere, so
-    survey lanes are never left for a trip across other lanes. If none
-    comes before the fix falls due, the first after it, preferring one
-    within r + max_off_m of the route, logged as late. The crater of
+    survey lanes are not left for a trip across other lanes while a lane
+    passes a landmark in time. If none comes before the fix falls due, the
+    first after it, preferring one within r + max_off_m of the route, then
+    one crossing no covered ground; logged as late. The crater of
     the fix before is never taken again next. `exclude`: map ids not to use.
 
     Returns (route with the half circles in it, landmarks): each landmark is
-    {map_id, x, y, d, r, s, s_exit, late, legs, sign}, s and s_exit the arc
-    lengths of its entry and exit on the returned route, legs the planned
-    leg lengths, sign 1 for counter-clockwise.
+    {map_id, x, y, d, r, s, s_exit, late, legs, sign, rejoin}, s and s_exit
+    the arc lengths of its entry and exit on the returned route, legs the
+    planned leg lengths, sign 1 for counter-clockwise, rejoin the arc length
+    on the given route where the leg back rejoins it.
     """
     if route is None or len(route) < 2 or not len(crater_map):
         return route, []
@@ -536,7 +538,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         for p in arc[1:]:
             add(p)
         lms.append({"map_id": c["mid"], "x": c["x"], "y": c["y"], "d": c["d"], "r": c["r"], "s": s_entry,
-                    "s_exit": L, "late": late, "legs": list(c["legs"]), "sign": int(sign)})
+                    "s_exit": L, "late": late, "legs": list(c["legs"]), "sign": int(sign),
+                    "rejoin": float(c["s_b"])})
         add(point_at(route, s_cum, c["s_b"]))
         s_from = c["s_b"]
     stretch(s_from, s_cum[-1])

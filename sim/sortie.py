@@ -504,6 +504,8 @@ class Sortie:
         base = np.asarray(route, float)
         base_cum = polyline_s(base)
         base_k = 0
+        base_s = 0.0                    # base arc length the rest of the route last started from
+        base_off = 0.0                  # base arc length where the route now followed starts
         route, lms = self.thread(base) if thread else (base, [])
         self.ev("route", kind=kind, xy=route)
         s_cum = polyline_s(route)
@@ -554,6 +556,7 @@ class Sortie:
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
                     b = self.believed()
                     sb, _ = project(base, base_cum, b, base_k)
+                    sb = base_s = base_off = max(sb, base_s)    # the rest never starts behind the last start
                     base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
                     rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
                     if len(rest) >= 2:
@@ -562,10 +565,13 @@ class Sortie:
                         s_cum = polyline_s(route)
                         s = 0.0
                     continue
-            # a fix starts where the route meets the landmark's circle, or at the
-            # route point nearest the landmark when the route stays outside it
+            # a fix starts where the route meets the landmark's circle, or on the
+            # stretch leading to it where the Scout, pushed off the route, is
+            # already at the circle (a landmark planned further on is not taken
+            # early when the Scout passes near it)
             if lms and (s >= lms[0]["s"] - 2.0
-                        or math.hypot(b[0] - lms[0]["x"], b[1] - lms[0]["y"]) <= lms[0]["r"] + 1.0):
+                        or (s >= lms[0]["s"] - lms[0]["r"] - self.s.carrot_m
+                            and math.hypot(b[0] - lms[0]["x"], b[1] - lms[0]["y"]) <= lms[0]["r"] + 1.0)):
                 lm = lms.pop(0)
                 s_before = s
                 odo0 = self.odo
@@ -580,8 +586,13 @@ class Sortie:
                 odo_progress += self.odo - odo0
                 if thread and self.since_fix >= self.odo - odo0 and s_cum[-1] - s > 1.0:
                     # no image corrected the belief: plan the rest of the route
-                    # through its landmarks again from the distance now driven
-                    sb, _ = project(base, base_cum, b, base_k)
+                    # through its landmarks again from the distance now driven,
+                    # from no earlier than where the half circle rejoins it
+                    floor = max(base_off + lm.get("rejoin", 0.0), base_s)
+                    k_lo = max(int(np.searchsorted(base_cum, floor)) - 1, 0)
+                    k_hi = int(np.searchsorted(base_cum, floor + 4 * lm["r"] + self.s.carrot_m)) + 1
+                    sb, _ = project(base, base_cum, b, k_lo, k_hi)
+                    sb = base_s = base_off = max(sb, floor)
                     base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
                     rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
                     if len(rest) >= 2:

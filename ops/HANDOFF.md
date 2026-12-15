@@ -1,41 +1,47 @@
 # Where things stand
 
-Lantern is being rebuilt on `lantern-rebuild` against `docs/spec.md`.
+Lantern is rebuilt on `lantern-rebuild` against `docs/spec.md`. The paper's
+workflow runs end to end on the camera navigation, and `sim/rules.py` runs
+after every sortie. No known faults remain.
 
-- **Leader** (`lantern-rebuild`): the sortie (steps 1-7), the campaign
-  from one dock (steps 8-9: crater merge, checks by a second Scout,
-  drilling), the run record, and the harness: `sim/look.py` pictures,
-  `sim/rules.py` rule check, Mission Control's run viewer `web/run.html`.
-- **camera** (`lantern-camera`, brief `docs/briefs/camera.md`): rendering,
-  rim detection, the particle filter and sightings, behind the interface
-  in `docs/handoffs.md`.
+- **Leader** (`lantern-rebuild`): merges worker branches, keeps this note.
+- **rims** (`lantern-rims`, `docs/briefs/rims.md`): camera fidelity, and
+  the paper batch.
+- **figures** (`lantern-figures`, `docs/briefs/figures.md`): batch sweeps,
+  `sim/figures.py`, and the sortie, planner and rule fixes.
 
-Until the camera fix lands, runs use `sim/nav_standin.py`, which is never
-used for a paper number. Two Scouts x two sorties on the stand-in: all
-home, every rule passes but two steps on 15.4 deg ground in 60 km.
+## Next
 
-Open findings for the paper's owner: fixes take 52-57% of distance
-driven; lanes 20 m apart (assumed) pass within reach of about 60% of
-deposits of 7-12 m radius.
+1. Joseph verifies a camera sortie in Mission Control (local:
+   `python web/serve.py`, then `run.html?run=<run id>&sortie=S1-01`).
+2. On his go, the paper batch (commands in the last `rims` handoff mail):
+   seeds 1-3 (slip 3.85, 1.28, 2.75%), the five Table 1 spacings, densities
+   106 / 336 / 1,540 per km², 1 and 3 Scouts, 2 sorties, refinement on;
+   refinement off at 108 m only. About 12 hours at 3 workers.
+3. `sim/figures.py` on both batches: Figure 1a, 1b, section 4.5 numbers.
 
-Next: wire the camera fix (`--nav camera`), one sortie through the
-harness, then two Scouts x two sorties; then the paper runs, on Joseph's go.
+## Findings for the paper
 
-## Blocked on a decision (15 Dec)
+- **Camera Scouts get lost, and it is not a bug.** A fix's half circle is
+  planned 10 m outside the rim around the believed position. When the
+  error points toward the landmark, the true path passes within about 9 m
+  of the rim, where a 1.6 m mast sees no near-rim discontinuity (A24 sec.
+  V-B; A24 tested 7-13 m, sec. V-C1). The fix then fits wrong points, and
+  the error grows. Higher wheel drift makes it more frequent (A24 sec.
+  V-C2: divergence risk at 3% and above). Every camera sortie so far was
+  lost on its first sortie, at 1.28% and 3.85% slip. "Lost" means over
+  20 m from the dock, an assumed value.
+- **The filter's 95% bound is overconfident** once it locks onto wrong
+  points: it held 5-51% of the time on lost sorties.
+- **Fix cost.** With routes through landmarks and Table 1's spacing held,
+  fixes take about 59% of a sortie at 80-108 m, and 57-59% at 348-358 m.
+- **Table 1 assumes 2% drift.** Draft 4.6 allows 1-4%. At 4% the same
+  formula gives about 180 m (10 m limit) and 55 m (5 m limit).
+- **Camera texture.** Raised 2.5x to match A24 Table 1's 0-10 m stereo
+  (Joseph approved 15 Dec). A fit to A24, not a lunar measurement.
 
-The camera filter (A24's update, as published) becomes overconfident once
-it locks onto wrong craters: in the two-Scout camera campaign
-(dev-camp-camera) two of three sorties ended lost, 90 m and 37 m off, with
-the 95% bound near 10 m. Cause found by the camera worker: A24's update
-discards each image's absolute match score. One fix was tried, Augmented
-MCL behind a switch (lantern-camera d94f16e, off by default): worse, no
-Scout home. Work stopped there.
+## Kept off
 
-Options for the paper's owner: (a) report A24 as published, losses
-included; (b) one more attempt: skip the update when an image's best score
-shows no good match, so dead reckoning widens the bound instead; (c) look
-at the terrain roughness that makes most false rim points.
-
-Also open: fix spacing barely changes fixes per sortie (105 at 79.3 m,
-108 at 44.3 m), because each fix's own driving uses most of the budget;
-Figure 1a's spacing sweep may show little.
+`fix_offset_adds_r95` (wider survey by the 95% bound, capped at A24's 20 m
+gate) brought the lost sortie home in one test. It is off: the paper's 10 m
+survey is the workflow, and losses with no bug are a finding.

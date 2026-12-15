@@ -31,7 +31,82 @@ export async function loadIndex(base = "campaigns/") {
   return (await (await fetchOk(base + "index.json")).json()).batches || [];
 }
 
+// A float32 .npy (the run record's pose rows).
+function parseNpy(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  const hlen = u8[6] === 1 ? dv.getUint16(8, true) : dv.getUint32(8, true);
+  const off = (u8[6] === 1 ? 10 : 12) + hlen;
+  const header = new TextDecoder().decode(u8.slice(off - hlen, off));
+  if (!header.includes("<f4")) throw new Error("expected float32 npy: " + header);
+  return new Float32Array(buf.slice(off));
+}
+
+// The run record's activities (sim/sortie.py) as ACTIVITY codes.
+const ACT_OF = { out: 1, survey: 1, fix: 3, home: 2, docked: 7, search: 6, drill: 5 };
+const OUTCOME_OF = { home: "ok", lost: "lost" };
+
+// A run record (data/runs/<id>, served at /runs/<id>/ by web/serve.py) in the
+// shape CampaignRun reads: the same poses, events, finds and crater map.
+async function fromRecord(runId) {
+  const dir = `/runs/${encodeURIComponent(runId)}/`;
+  const r = await (await fetchOk(dir + "record.json")).json();
+  const pc = Object.fromEntries(r.pose_columns.map((c, i) => [c, i]));
+  const columns = ["t", "true_x", "true_y", "true_heading", "est_x", "est_y", "bound95", "activity", "energy_kwh"];
+  const sorties = {}, parts = [];
+  let row = 0;
+  for (const s of r.sorties) {
+    const a = parseNpy(await (await fetchOk(`${dir}poses_${encodeURIComponent(s.sortie_id)}.npy`)).arrayBuffer());
+    const n = a.length / r.pose_columns.length, out = new Float32Array(n * columns.length);
+    for (let k = 0; k < n; k++) {
+      const p = a.subarray(k * r.pose_columns.length), o = k * columns.length;
+      out.set([p[pc.t], p[pc.x], p[pc.y], p[pc.heading], p[pc.bx], p[pc.by], p[pc.r95],
+        ACT_OF[r.activities[p[pc.activity]]] ?? 1, p[pc.energy_wh] / 1000], o);
+    }
+    sorties[s.sortie_id] = [row, n];
+    row += n;
+    parts.push(out);
+  }
+  const flat = new Float32Array(row * columns.length);
+  let o = 0;
+  for (const p of parts) { flat.set(p, o); o += p.length; }
+  // Events: the record's own, with the sortie and find under the names the views read.
+  // Craters the dock added: ids after the starting map's, in the order added.
+  let cid = (r.crater_map_start || []).length;
+  const added = [];
+  const events = r.events.map((e) => {
+    const x = { ...e, sortie_id: e.sortie, find_id: e.find };
+    if (e.type === "crater_added") {
+      x.crater_id = cid++;
+      added.push({ crater_id: x.crater_id, x: e.x, y: e.y, d: e.d, after_sortie: e.sortie });
+    }
+    if (e.type === "find") Object.assign(x, { est: e.believed, bound95: e.r95, reading_wt: e.value, x: e.true[0], y: e.true[1] });
+    if (e.type === "search_end" && e.result === "confirmed") x.confirm_est = e.believed;
+    if (e.type === "fix_end") Object.assign(x, { type: "check", fixed: e.result === "fixed" });
+    return x;
+  });
+  const [gx0, gx1, gy0, gy1] = r.ground_box;
+  const rec = {
+    run_id: r.run_id, nav: r.nav, seed: r.seed, ground_name: r.ground,
+    settings: { ...r.settings, n_scouts: r.n_scouts, sorties_per_scout: r.sorties_per_scout },
+    scouts: [...new Set(r.sorties.map((s) => s.scout))].sort(),
+    sorties: r.sorties.map((s) => ({ ...s, outcome: OUTCOME_OF[s.outcome] || s.outcome,
+      n: Number(s.sortie_id.split("-")[1]), distance_m: s.odo_m, checks: s.fixes })),
+    dock: { x: r.dock_true[0], y: r.dock_true[1] },
+    terrain: { site: r.site, bounds: [gx0, gy0, gx1, gy1] },
+    crater_map: { start: r.crater_map_start, added },
+    truth: { ice: r.ice || [], craters_missing: [] },
+    finds: (r.finds || []).map((f) => ({ ...f, find_id: f.find, est: [f.x, f.y], bound95: f.r95, reading_wt: f.value })),
+    events,
+    standin: r.nav === "standin" ? "Navigation is the stand-in (sim/nav_standin.py), not the camera pipeline." : null,
+  };
+  const run = new CampaignRun(null, rec, { columns, sorties }, flat);
+  run.dir = dir;
+  return run;
+}
+
 export class CampaignRun {
+  static fromRecord = fromRecord;
+
   static async load(batch, runId, base = "campaigns/") {
     const dir = `${base}${encodeURIComponent(batch)}/${encodeURIComponent(runId)}/`;
     const [rec, idx, buf] = await Promise.all([
@@ -194,6 +269,8 @@ export function standinOf(rec) {
 // The 3D and map assets for a run's terrain site: assets/terrain/<site>/ when
 // web/build_assets.py --site built them, else the Shoemaker drive area's.
 export async function assetsBase(rec) {
+  // A run record's ground: built by sim/webprep.py, served by web/serve.py at /grounds/<ground>/.
+  if (rec.ground_name && /^[A-Za-z0-9_-]+$/.test(rec.ground_name)) return `/grounds/${rec.ground_name}/`;
   // A camera run's own ground (record `ground`, built by web/build_assets.py
   // --run-ground): what its cameras and lidar saw. Else the site's grid.
   const rid = rec.ground && rec.ground.file && rec.run_id;

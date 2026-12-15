@@ -1,6 +1,7 @@
 // The 2D map: north up, the site's hillshade, the three tracks per rover, the
 // uncertainty circle, finds with status, and the real ice when the log has it.
 import { COLORS, CHECK_ACT } from "./world.js";
+import { extent } from "./data.js";
 
 const PLAN_CSS = "rgba(255, 242, 122, 0.95)";   // the camera view's plan colour (mission.js drawFpOverlay)
 
@@ -117,9 +118,8 @@ export class MapView {
     const run = this.run;
     if (this.mode === "site") {
       const all = run.agencies.flatMap((a) => [...run.tracks[a].truth, ...run.tracks[a].odom]);
-      const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-      const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 60;
-      return { cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2, span };
+      const [x0, x1, y0, y1] = extent(all);
+      return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, span: Math.max(x1 - x0, y1 - y0) + 60 };
     }
     const [x, y] = run.poseAt(this.mode, this.t);
     return { cx: x, cy: y, span: 90 };

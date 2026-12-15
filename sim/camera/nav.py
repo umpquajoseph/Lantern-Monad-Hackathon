@@ -56,12 +56,17 @@ class CameraNav:
         m = self.pf.mean()
         return float(m[0]), float(m[1]), self.pf.r95()
 
-    def fix_image(self, pose_true) -> dict:
+    def fix_image(self, pose_true, landmark: int | None = None) -> dict:
+        """One fix exposure. With landmark (a crater_map row), only that crater's front arc is scored:
+        A24 sec. III-E2 labels only the planned landmark craters and ignores others along the way.
+        The update still runs only if the landmark passes in_view's 20 m gate."""
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
         prior = self.pf.mean()
         view = self.in_view(prior, hdg)
+        if landmark is not None:
+            view = view[view == int(landmark)]
         used, matched, upd = False, [], None
         if rs.n and len(view):
             arcs = front_arcs(self.map[view], hdg)

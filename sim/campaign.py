@@ -210,7 +210,14 @@ def settings_with(pairs):
     for p in pairs:
         k, v = p.split("=", 1)
         cur = getattr(s, k)            # unknown names fail here
-        kw[k] = type(cur)(float(v)) if isinstance(cur, (int, float)) and not isinstance(cur, bool) else v
+        if isinstance(cur, bool):
+            if v.lower() not in ("true", "false"):
+                raise ValueError(f"{k} takes true or false, not {v!r}")
+            kw[k] = v.lower() == "true"
+        elif isinstance(cur, (int, float)):
+            kw[k] = type(cur)(float(v))
+        else:
+            kw[k] = v
     return dataclasses.replace(s, **kw)
 
 

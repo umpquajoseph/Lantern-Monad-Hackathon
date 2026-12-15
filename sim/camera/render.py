@@ -5,7 +5,7 @@ What is drawn, as ShadowNav's renders (C23 sec. 4A, A24 sec. IV-A):
   C1), plus the camera texture of docs/terrain/position.md row 12 (the
   display tile of sim/terrain_display.py build_for_ground, fractal relief
   below two grid cells), tiled over the world, its relief scaled by
-  CameraModel.texture_gain (1: as approved);
+  CameraModel.texture_gain (docs/terrain/position.md row 12);
 - reflectance: Hapke with Xu 2020's old-highland parameters (DisplayParams
   hapke_*; the same equations as sim/terrain_display.py hapke_radf, SHOE
   only, no CBOE, no macroscopic roughness);

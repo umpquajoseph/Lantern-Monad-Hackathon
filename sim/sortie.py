@@ -542,7 +542,7 @@ class Sortie:
         and from here to the route's start. Returns (route, landmarks)."""
         rejoin = float(np.hypot(*(np.asarray(route[0]) - self.believed())))
         route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
-                                      self.s.fix_crater_d_m, self.s.fix_survey_offset_m,
+                                      self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_landmark_off_m,
                                       exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin)
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)

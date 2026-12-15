@@ -1,0 +1,17 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+landmark 0 crater 4403 d 13.5 m: 6 images, rim points [989, 985, 970, 976, 1100, 892], share within 1 m of its true front arc 35%; summed log Q peak at offset (-0.5, -1.0) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -1.94 / -6.56 / -9.06
+landmark 1 crater 4688 d 11.8 m: 5 images, rim points [855, 831, 840, 838, 899], share within 1 m of its true front arc 30%; summed log Q peak at offset (-1.0, -0.5) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -1.57 / -5.29 / -7.39
+landmark 2 crater 1359 d 17.9 m: 6 images, rim points [867, 1010, 1023, 689, 1041, 1027], share within 1 m of its true front arc 57%; summed log Q peak at offset (-0.5, -0.5) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -2.02 / -6.23 / -8.86
+landmark 3 crater 4997 d 13.3 m: 6 images, rim points [476, 544, 389, 0, 592, 544], share within 1 m of its true front arc 38%; summed log Q peak at offset (-1.0, -0.5) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -1.66 / -4.93 / -6.88
+landmark 4 crater 3305 d 11.2 m: 5 images, rim points [580, 673, 722, 811, 799], share within 1 m of its true front arc 62%; summed log Q peak at offset (-1.0, -0.5) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -1.59 / -5.11 / -7.26
+landmark 5 crater 3559 d 14.5 m: 6 images, rim points [0, 0, 0, 0, 0, 363], share within 1 m of its true front arc 17%; summed log Q peak at offset (-7.5, -3.0) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -0.35 / -1.01 / -1.34
+landmark 6 crater 3975 d 11.2 m: 5 images, rim points [1037, 968, 980, 775, 881], share within 1 m of its true front arc 45%; summed log Q peak at offset (+0.0, -1.0) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -1.62 / -5.48 / -7.62
+landmark 7 crater 5215 d 11.9 m: 6 images, rim points [791, 810, 808, 816, 835, 731], share within 1 m of its true front arc 36%; summed log Q peak at offset (+0.0, -1.0) m = 0.00; at truth 0.00; mean on rings 2/5/8 m: -1.92 / -6.24 / -8.71
+
+dev-s89_134e-w00001-c336, 100 particles, sigma0 3.0 m, slip 2%, 8 landmarks x 8 directions
+start error | error after, median / 90th pct | share closer | r95 after, median | images used
+     2 m (2.1) |   0.6 /   1.2 m | 100% |   3.1 m | 312/360
+     5 m (5.0) |   1.1 /   3.3 m | 100% |   3.3 m | 312/360
+     8 m (8.0) |   2.5 /   6.0 m | 100% |   4.5 m | 312/360
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\rims\bench\camera\out\half_survey_clean_cloud.png

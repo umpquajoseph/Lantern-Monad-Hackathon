@@ -115,10 +115,13 @@ def site_backdrops(site):
             {"height": h, "x0": x0, "y0": y0, "cell": c})
 
 
-def main(site=None, ground=None):
+def main(site=None, ground=None, out=None):
+    """out: write here instead of the default folder under web/assets/terrain."""
     global OUT
-    if ground:
-        ground = Path(ground)
+    ground = Path(ground) if ground else None
+    if out is not None:
+        OUT = Path(out)
+    elif ground:
         OUT = OUT / "grounds" / ground.stem
     elif site:
         OUT = OUT / site

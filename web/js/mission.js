@@ -70,11 +70,18 @@ async function main() {
   const P = new URLSearchParams(location.search);
   ensureStyles();
   try { S.index = await loadIndex(); } catch { S.index = []; }
-  const pick = pickRun(S.index, P.get("batch"), P.get("run"));
+  // A run record under data/runs (?run=<id> with no batch, or the newest one when
+  // there is no old campaign index), else an old campaign batch.
+  let pick = P.get("batch") || !P.get("run") && S.index.length ? pickRun(S.index, P.get("batch"), P.get("run")) : null;
+  if (!pick) {
+    let id = P.get("run");
+    if (!id) try { id = (await (await fetch("/runs/index.json")).json())[0]?.id; } catch { /* no runs */ }
+    if (id) pick = { batch: null, run: id };
+  }
   if (!pick) { $("loading").textContent = "No runs yet."; return; }
   S.batch = pick.batch;
   try {
-    S.cr = await CampaignRun.load(pick.batch, pick.run);
+    S.cr = pick.batch ? await CampaignRun.load(pick.batch, pick.run) : await CampaignRun.fromRecord(pick.run);
   } catch (e) {
     $("loading").textContent = `Run ${pick.run} not found in ${pick.batch}.`;
     throw e;
@@ -82,7 +89,7 @@ async function main() {
   const rec = S.cr.rec;
   // The index says whether the run logged per-step data; an old index (no row) still asks.
   const row = (S.index.find((b) => b.batch_id === pick.batch)?.runs || []).find((r) => r.run_id === pick.run);
-  S.cr.hasSteps = !row || !!row.pipeline;
+  S.cr.hasSteps = !!pick.batch && (!row || !!row.pipeline);   // a run record has no per-step pipeline files
   S.row = row || {};
   $("loading").textContent = "Loading terrain";
   try {
@@ -732,7 +739,7 @@ function roverSeg() {
 }
 
 function urlState() {
-  const q = new URLSearchParams({ batch: S.batch, run: S.cr.rec.run_id, sortie: S.sortie.sortie_id });
+  const q = new URLSearchParams({ ...(S.batch ? { batch: S.batch } : {}), run: S.cr.rec.run_id, sortie: S.sortie.sortie_id });
   history.replaceState(null, "", `?${q}`);
 }
 
@@ -1452,7 +1459,8 @@ function renderStory(t, k) {
   const bits = [];
   if (S.cr.rec.standin) bits.push("stand-in record");
   if (run.pipelineStandin) bits.push("stand-in pipeline data");
-  if (!run.hasPipeline) bits.push("sampled navigation, comparison only: no rims, particles or lidar logged");
+  if (!run.hasPipeline) bits.push(S.batch ? "sampled navigation, comparison only: no rims, particles or lidar logged"
+    : "run record: tracks, fixes and finds; no rims, particles or lidar in this view");
   if (sensitivityOf(S.cr.rec.settings)) bits.push("sensitivity case: no ground roughness");
   const b = bits.length ? `<b>Labelled:</b> ${bits.join(" · ")}` : "";
   if ($("banner").dataset.html !== b) { $("banner").innerHTML = b; $("banner").dataset.html = b; $("banner").hidden = !b; $("banner").title = [standinOf(S.cr.rec), run.pipelineNote].filter(Boolean).join("\n\n"); }

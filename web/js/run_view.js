@@ -90,6 +90,8 @@ function selectSortie(id) {
   st.t = st.t1;
   for (const b of $("sorties").children) b.classList.toggle("on", b.dataset.id === id);
   const u = new URL(location); u.searchParams.set("run", st.run); u.searchParams.set("sortie", id); history.replaceState(null, "", u);
+  const a3 = document.getElementById("view3d");
+  if (a3) a3.href = `index.html?${new URLSearchParams({ run: st.run, sortie: id })}`;
   if (!st.follow || id === "all") fitAll();
   loadRules();
   drawTimeline();

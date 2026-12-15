@@ -8,7 +8,9 @@ Writes into the run's folder:
                     ground steeper than the pitch limit tinted red
   view/view.json    ground extent, true craters (for the hidden-truth
                     layer), the crater map at the start, ice deposits, dock
-The ground image is cached per ground beside the run ground file.
+The ground image is cached per ground beside the run ground file, and so is
+the ground's 3D terrain for the 3D view (web/build_assets.py, into
+<ground>_web/, served at /grounds/<ground>/ by web/serve.py).
 """
 from __future__ import annotations
 
@@ -38,8 +40,23 @@ def ground_png(name: str, g: Ground, pitch_limit_deg: float) -> Path:
     return out
 
 
+def terrain_3d(name: str, site: str) -> Path:
+    """The run ground's 3D terrain (web/build_assets.py), built once per ground."""
+    out = RUN_GROUND_DIR / f"{name}_web"
+    if (out / "meta.json").exists():
+        return out
+    web = str(Path(__file__).resolve().parents[1] / "web")
+    if web not in sys.path:
+        sys.path.insert(0, web)
+    import build_assets
+    from sim.ground import ground_path
+    build_assets.main(site, ground_path(name), out=out)
+    return out
+
+
 def prep(run_id: str) -> Path:
     r = load(run_id)
+    terrain_3d(r["ground"], r["site"])
     g = Ground.load(r["ground"])
     d = Path(r["dir"]) / "view"
     d.mkdir(exist_ok=True)

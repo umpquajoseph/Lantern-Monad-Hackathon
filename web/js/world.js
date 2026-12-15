@@ -9,7 +9,7 @@ import { Line2 } from "three/addons/lines/Line2.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { regolith, lampIntensity, fillIntensity, fillAmbient, TONE_GLSL } from "./regolith.js";
-import { fetchF32 } from "./data.js";
+import { fetchF32, extent } from "./data.js";
 import { frostPatch } from "./frost.js";
 
 // Camera on the Scout's 1.6 m mast (brief p.6), lamp 0.2 m below it (Atha et
@@ -887,9 +887,8 @@ uniform vec4 uP1;`)
     if (mode === "site") {
       if (!reset) return;
       const all = run.agencies.flatMap((a) => run.tracks[a].truth);
-      const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
-      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+      const [x0, x1, y0, y1] = extent(all);
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
       const tgt = this.groundL(cx, cy);
       c.target.copy(tgt);
       this.camera.position.set(tgt.x, tgt.y - span * 0.75, tgt.z + span * 0.6);

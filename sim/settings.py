@@ -298,21 +298,25 @@ class CameraModel:
     refine_rows_frac: float = S(0.01, ASSUMED + "; A24 sec. III-C 'a parameterized number of rows', as a share "
                                                 "of image height")
     refine_min_valid: float = S(0.05, ASSUMED + "; rows with fewer ranged pixels are skipped by the far-range search")
-    disc_disparity_px: float = S(1.0, ASSUMED + "; A24 sec. III-D disparity jump threshold, not given;"
-                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    disc_disparity_px: float = S(1.5, ASSUMED + "; A24 sec. III-D disparity jump threshold, not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A (0.433, at the grid's "
+                                    "close_px and contour_min_m edge)")
     disc_range_m: float = S(1.0, ASSUMED + "; A24 sec. III-D range jump threshold, not given;"
-                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A (0.433, at the grid's "
+                                    "close_px and contour_min_m edge)")
     disc_first_only: bool = S(True, "A24 sec. III-D p. 5 'Crater Leading Edge Detection': each column is "
                                     "'searched from bottom to top' and 'the pixel at the start of the "
                                     "discontinuity is marked'; sec. III-E2 p. 6: 'our detection algorithm only "
                                     "attempts to detect the front half'; Fig. 8 p. 11: every detection mask is one "
                                     "line, the leading edge, with no marks on the back wall or in the far stereo "
                                     "above it. So a column's search ends at its first mark")
-    close_px: int = S(7, ASSUMED + "; A24 sec. III-D dilate then erode, kernel not given;"
-                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    close_px: int = S(13, ASSUMED + "; A24 sec. III-D dilate then erode, kernel not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A (0.433, at the grid's "
+                                    "close_px and contour_min_m edge)")
     contour_min_px: int = S(10, ASSUMED + "; A24 sec. III-D contour filter by pixel count, not given")
-    contour_min_m: float = S(3.0, ASSUMED + "; A24 sec. III-D contour filter by length (its Eq. 1), not given;"
-                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    contour_min_m: float = S(0.5, ASSUMED + "; A24 sec. III-D contour filter by length (its Eq. 1), not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A (0.433, at the grid's "
+                                    "close_px and contour_min_m edge)")
     fp_reject: bool = S(False, "C23 sec. 3A 'Positive Obstacle False Positive Rejection': an edge point is kept "
                                "only if the ground directly beyond it slopes up, or stereo there is too sparse "
                                "to compute the slope. Off: A24, the revised method followed here, lists contour "

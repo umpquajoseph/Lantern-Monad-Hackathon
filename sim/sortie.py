@@ -633,7 +633,7 @@ class Sortie:
         self.heading = math.atan2(*(c - b)[::-1])
         before = self.nav.estimate()
         tn = time.perf_counter()
-        res = self.nav.fix_image((float(self.true[0]), float(self.true[1]), self.heading))
+        res = self.nav.fix_image((float(self.true[0]), float(self.true[1]), self.heading), self.last_landmark)
         self.timing["nav"] += time.perf_counter() - tn
         after = self.nav.estimate()
         delta = np.array(after[:2]) - np.array(before[:2])

@@ -1,0 +1,6 @@
+world slip 0.0385 -> 0.0200
+S2-01: home, 14.25 km, 114 fixes, 532 s; recorded lost, 14.56 km, 121 fixes
+S2-01 home, 14.2 km: error inside r95 at 51% of poses; final error 3.5 m, r95 8.2 m
+  fix images 615: in->out 13, out->in 5, mean error change -0.003 m, median r95 after/before 0.97
+  per km: error 11.8, 33.4, 36.8, 42.5, 25.7, 26.8, 8.3, 1.7, 4.2, 4.0, 4.1, 9.1, 5.4, 5.8 m
+  per km: r95   10.3, 11.7, 12.2, 10.5, 10.0, 7.0, 12.9, 10.4, 7.7, 9.3, 7.7, 13.7, 13.1, 6.6 m

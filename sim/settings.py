@@ -308,8 +308,19 @@ class CameraModel:
                            "to accurately compute the slope' (C23 sec. 3A)")
     fp_min_slope: float = S(0.0, "C23 sec. 3A: kept on a positive slope, removed on a 'negative or flat' one "
                                  "(rise over run beyond the edge)")
+    texture_gain: float = S(2.5, "docs/terrain/position.md row 12: the camera texture's relief in the render, "
+                                 "times its spectrum-extension amplitude. A fit to A24 Table 1 p. 10 (1.5 m camera, "
+                                 "lamp 0.2 m below, medium light: 6.71% holes, 1.58% gross errors at 0-10 m), not a "
+                                 "lunar measurement; A24 sec. IV-A gives its texture no amplitude. 2.5 gives 11.4% "
+                                 "and 1.6%, the best of 1-5 on both (bench/camera/stereo_check.py --texture-gain)")
     n_particles: int = S(100, "C23 sec. 6B: Ns = 100")
     neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
+    filter_recovery: str = S("none", "'none': A24 Alg. 2 as published. 'augmented_mcl': Thrun, Burgard and Fox "
+                                     "(2005), Probabilistic Robotics, Table 8.3, fresh particles when images stop "
+                                     "matching (sim/camera/pf.py)")
+    amcl_alpha_slow: float = S(0.02, ASSUMED + "; Table 8.3 long-term average rate, 0 <= alpha_slow << alpha_fast; "
+                                     "about 50 images, eight fix surveys")
+    amcl_alpha_fast: float = S(0.5, ASSUMED + "; Table 8.3 short-term average rate; about two images")
     q_eps: float = S(1e-6, "A24 Alg. 1: 'negligibly small, positive value'")
     gate_m: float = S(20.0, "A24 sec. III-E2: the filter runs only with a mapped rim within 20 m of the belief")
     range_rms_m: tuple = S(((5.0, 0.56), (15.0, 2.24), (25.0, 1.73), (35.0, 2.20)),

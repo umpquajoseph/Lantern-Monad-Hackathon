@@ -1,0 +1,10 @@
+crater D 7.6 m, camera 10 m from the rim; image 1280x960, numDisparities 176, 0-10 m pixels 925135 (75% of the image)
+  holes at 0-10 m: 24.2%  = strip 13.6% + saturated 4.9% + no match 5.7%
+  as run (sim/camera/stereo.py)      holes  24.2%  (outside the strip  12.2%)  gross >0.5 m  1.9%
+  uniqueness off                     holes  21.0%  (outside the strip   8.6%)  gross >0.5 m  3.5%
+  speckle filter off                 holes  22.5%  (outside the strip  10.3%)  gross >0.5 m  3.2%
+  left-right check off               holes  24.2%  (outside the strip  12.2%)  gross >0.5 m  1.9%
+  all three off                      holes  19.2%  (outside the strip   6.5%)  gross >0.5 m  4.7%
+  padded left by numDisparities      holes  18.7%  (outside the strip  12.3%)  gross >0.5 m  1.5%
+  no CLAHE                           holes  27.5%  (outside the strip  16.1%)  gross >0.5 m  6.5%
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\rims\bench\camera\out\near_holes.jpg

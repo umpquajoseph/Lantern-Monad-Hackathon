@@ -34,7 +34,8 @@ class CameraNav:
         self.K = Intrinsics.make(self.s, self.cm)
         self.R = renderer or Renderer(ground, build_for_ground(ground.path), self.s, self.cm)
         self.st = Stereo(self.K, self.s, self.cm)
-        self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng)
+        self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng,
+                                 self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
         self.map = np.zeros((0, 3))
         self._tree = None
         self.last: dict = {}
@@ -55,12 +56,17 @@ class CameraNav:
         m = self.pf.mean()
         return float(m[0]), float(m[1]), self.pf.r95()
 
-    def fix_image(self, pose_true) -> dict:
+    def fix_image(self, pose_true, landmark: int | None = None) -> dict:
+        """One fix exposure. With landmark (a crater_map row), only that crater's front arc is scored:
+        A24 sec. III-E2 labels only the planned landmark craters and ignores others along the way.
+        The update still runs only if the landmark passes in_view's 20 m gate."""
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
         prior = self.pf.mean()
         view = self.in_view(prior, hdg)
+        if landmark is not None:
+            view = view[view == int(landmark)]
         used, matched, upd = False, [], None
         if rs.n and len(view):
             arcs = front_arcs(self.map[view], hdg)

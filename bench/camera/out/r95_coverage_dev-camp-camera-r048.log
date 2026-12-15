@@ -1,0 +1,12 @@
+S1-01 home, 14.5 km: error inside r95 at 100% of poses; final error 8.4 m, r95 8.3 m
+  fix images 576: in->out 1, out->in 0, mean error change -0.039 m, median r95 after/before 0.96
+  per km: error 3.0, 11.0, 2.4, 2.1, 4.1, 1.9, 1.0, 1.7, 1.5, 2.7, 3.4, 1.1, 2.7, 3.0 m
+  per km: r95   7.5, 24.3, 14.7, 10.7, 6.0, 10.1, 8.7, 8.8, 9.9, 7.6, 9.1, 5.2, 10.6, 9.0 m
+S2-01 lost, 14.5 km: error inside r95 at 6% of poses; final error 55.4 m, r95 10.9 m
+  fix images 572: in->out 2, out->in 1, mean error change +0.085 m, median r95 after/before 0.98
+  per km: error 14.8, 42.9, 53.5, 57.4, 54.2, 55.9, 58.9, 58.3, 68.9, 50.8, 52.3, 71.4, 65.4, 55.8 m
+  per km: r95   13.9, 16.9, 9.1, 11.7, 12.3, 16.0, 13.7, 12.3, 14.0, 18.9, 18.9, 17.6, 11.7, 14.3 m
+S1-02 home, 14.8 km: error inside r95 at 37% of poses; final error 7.8 m, r95 11.9 m
+  fix images 653: in->out 6, out->in 6, mean error change -0.079 m, median r95 after/before 0.97
+  per km: error 15.1, 12.6, 23.0, 38.6, 44.1, 52.3, 50.6, 36.1, 31.1, 24.2, 8.7, 7.3, 5.9, 3.1 m
+  per km: r95   12.9, 12.9, 14.6, 11.4, 12.7, 10.3, 22.0, 12.6, 13.0, 12.1, 13.1, 10.8, 8.6, 7.8 m

@@ -69,8 +69,10 @@ def ground_at_density(base, density):
     return name
 
 
-def free_ram_gb():
-    """Free physical memory, GB (Windows GlobalMemoryStatusEx); None elsewhere."""
+def free_commit_gb():
+    """Commit headroom, GB: memory the system can still commit, RAM and page file
+    (Windows GlobalMemoryStatusEx ullAvailPageFile, as Win32_OperatingSystem
+    FreeVirtualMemory); None elsewhere."""
     import ctypes
 
     class MemStatus(ctypes.Structure):
@@ -83,7 +85,7 @@ def free_ram_gb():
         m = MemStatus()
         m.dwLength = ctypes.sizeof(MemStatus)
         ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-        return m.ullAvailPhys / 2 ** 30
+        return m.ullAvailPageFile / 2 ** 30
     except AttributeError:
         return None
 
@@ -95,12 +97,12 @@ def run_one(job, log_dir, min_free_gb=0.0):
     rid = job["id"]
     if (RUNS_DIR / rid / "record.json").exists():
         return rid, 0.0, "exists"
-    # launch only with min_free_gb of physical memory free; one launch checks at a time
+    # launch only with min_free_gb of commit headroom; one launch checks at a time
     with _launch:
         waited = False
-        while (free := free_ram_gb()) is not None and free < min_free_gb:
+        while (free := free_commit_gb()) is not None and free < min_free_gb:
             if not waited:
-                print(f"  {rid}: waiting for {min_free_gb:g} GB free (now {free:.1f})", flush=True)
+                print(f"  {rid}: waiting for {min_free_gb:g} GB commit headroom (now {free:.1f})", flush=True)
                 waited = True
             time.sleep(30)
     cmd = [sys.executable, "-u", "-m", "sim.campaign", "--id", rid, "--nav", job["nav"], "--ground", job["ground"],
@@ -156,7 +158,7 @@ def main():
     ap.add_argument("--sorties", type=int, default=2, help="sorties per Scout")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--min-free-gb", type=float, default=4.0,
-                    help="launch a campaign only when this much physical memory is free")
+                    help="launch a campaign only when the system can commit this much more memory")
     a = ap.parse_args()
     jobs = []
     densities = a.density or [None]

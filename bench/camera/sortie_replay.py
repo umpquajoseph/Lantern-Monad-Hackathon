@@ -11,12 +11,14 @@ Options change one thing each, for diagnosis:
   --slip X        the world's odometry slip (WorldRanges.drift_frac draw)
   --pf-drift X    the drift the particle filter spreads by (Settings.drift_frac)
   --texture-gain X  CameraModel.texture_gain, the camera texture's relief in the render
+  --set NAME=VALUE  a Settings field (booleans take true/false), e.g. --set fix_offset_adds_r95=true
 
   python bench/camera/sortie_replay.py dev-camp-camera-a24 S2-01 --id replay-S2-01
 """
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 
 import numpy as np
@@ -37,6 +39,7 @@ def main():
     ap.add_argument("--slip", type=float)
     ap.add_argument("--pf-drift", type=float)
     ap.add_argument("--texture-gain", type=float)
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
     ap.add_argument("--id", required=True)
     a = ap.parse_args()
     rec = json.loads((DATA / "runs" / a.run / "record.json").read_text())
@@ -73,7 +76,14 @@ def main():
         nav_mod.CameraModel = functools.partial(CameraModel, texture_gain=a.texture_gain)
         print(f"texture_gain -> {a.texture_gain}", flush=True)
 
-    C = Campaign(a.ground or rec["ground"], rec["seed"], Settings(), rec["nav"], a.id, rec["n_scouts"],
+    st = Settings()
+    for p in a.set:
+        k, v = p.split("=", 1)
+        cur = getattr(st, k)
+        v = v.lower() in ("1", "true", "on") if isinstance(cur, bool) else type(cur)(float(v))
+        st = dataclasses.replace(st, **{k: v})
+        print(f"{k} -> {v}", flush=True)
+    C = Campaign(a.ground or rec["ground"], rec["seed"], st, rec["nav"], a.id, rec["n_scouts"],
                  rec["sorties_per_scout"], rec["refine"], 0)
     for s in before:
         C.scouts[s["scout"]]["n"] += 1

@@ -510,7 +510,7 @@ def draw_world_values(seed: int, ranges, rng) -> dict:
         "crater_n_ge10_per_km2": float(math.exp(rng.uniform(math.log(lo), math.log(hi)))),
         "orbital_map_min_d_m": float(ranges.orbital_map_min_d_m),
         "missing_share_large": float(rng.uniform(*ranges.missing_share_large)),
-        "n_deposits": int(rng.integers(ranges.n_deposits[0], ranges.n_deposits[1] + 1)),
+        "deposits_per_km2": int(rng.integers(ranges.deposits_per_km2[0], ranges.deposits_per_km2[1] + 1)),
         "drift_frac": float(rng.uniform(*ranges.drift_frac)),
         "dock_reg_sigma_m": float(rng.uniform(*ranges.dock_reg_sigma_m)),
     }
@@ -529,8 +529,8 @@ def campaign_world(site: str, seed: int, ranges=None) -> CampaignWorld:
     over ranges.crater_d_m), which of them the Scouts' starting map holds
     (every crater under orbital_map_min_d_m is missing, plus a random share
     missing_share_large of the rest; each mapped crater carries the orbital
-    error of sim/orbital_map.py), and the hidden ice (uniform over the
-    survey region: PSR floor under the slope limit within ice_reach_m
+    error of sim/orbital_map.py), and the hidden ice (deposits_per_km2 of
+    the region, uniform over the survey region: PSR floor under the slope limit within ice_reach_m
     driving of the dock). The world's region is that ground.
     """
     from sim.orbital_map import orbital_map
@@ -563,6 +563,7 @@ def campaign_world(site: str, seed: int, ranges=None) -> CampaignWorld:
     dist = t["dist_dock"]
     good = t["psr"] & (t["slope"] < SiteBuild().slope_limit_deg) & (np.nan_to_num(dist, nan=np.inf) <= ranges.ice_reach_m)
     cells = np.flatnonzero(good)
+    draws["n_deposits"] = int(round(draws["deposits_per_km2"] * len(cells) * cell * cell / 1e6))
     ice = []
     if len(cells):
         pick = rng.choice(cells, draws["n_deposits"], replace=len(cells) < draws["n_deposits"])

@@ -72,7 +72,7 @@ class StandinNav:
                         "n_points": 0})
         return out
 
-    def fix_image(self, pose_true):
+    def fix_image(self, pose_true, landmark=None):
         t0 = time.perf_counter()
         seen = self._in_view(pose_true)
         mapped = [int(k) for k in np.flatnonzero(np.isin(self.map_truth, seen))]

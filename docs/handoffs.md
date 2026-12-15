@@ -57,9 +57,11 @@ nav.move(dx, dy)
     # is exact, so this is distance_measured * (cos h, sin h)). The belief
     # moves by it and spreads by settings.drift_frac per metre.
 
-nav.fix_image(pose_true) -> dict
+nav.fix_image(pose_true, landmark) -> dict
     # One fix exposure. Renders the lamp-lit view at the TRUE pose, detects
-    # rims, updates the belief against crater_map, and logs sightings.
+    # rims, updates the belief against the front arc of crater_map row
+    # `landmark` only (the fix's planned landmark, A24 sec. III-E2), and
+    # logs sightings. landmark None scores every mapped crater in view.
     # Returns:
     #   rims:       int, rim points detected
     #   used:       bool, the belief was corrected by this image

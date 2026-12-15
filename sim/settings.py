@@ -62,7 +62,9 @@ class Settings:
     footprint_radius_m: float = S(2.5, "VIPER PIP (NTRS 20210015009) Table 2-2 L2-SPL-5: 5 m resolution, read "
                                        "as the footprint diameter")
     find_threshold_wt: float = S(1.0, "brief p.9 '~1 wt% ice threshold'; draft item 14 open")
-    survey_line_spacing_m: float = S(20.0, ASSUMED)
+    survey_line_spacing_m: float = S(5.0, "one footprint diameter (2 x footprint_radius_m), so the spectrometer's "
+                                          "swaths on adjacent lines (draft 4.4 'adjacent survey lines') touch: "
+                                          "VIPER PIP L2-SPL-24, water mapped at <= 5 m horizontal resolution")
 
     reading_sigma_wt: float = S(0.2, ASSUMED + "; 1-sigma noise of one spectrometer reading")
     find_merge_m: float = S(20.0, ASSUMED + "; a strong reading this close to a known find is the same find")

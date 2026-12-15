@@ -48,6 +48,7 @@ class Lidar:
         core = (ground.tilt > settings.pitch_limit_deg) | interior
         haz = binary_dilation(core, iterations=settings.hazard_pad_cells) if settings.hazard_pad_cells else core
         self.hazard_core = core
+        self.recent_scans = []             # this spot's scans: (true xy, ti, tj, code), for the step check
         self.hazard_true = haz
         c = ground.cell
         n = int(math.ceil(self.range_m / c))
@@ -79,6 +80,8 @@ class Lidar:
         ok = (ti >= 0) & (tj >= 0) & (ti < g.shape[0]) & (tj < g.shape[1])
         ti, tj = ti[ok], tj[ok]
         haz = self.hazard_true[ti, tj].astype(np.uint8) + self.hazard_core[ti, tj]
+        here = tuple(np.round(true_xy, 6))
+        self.recent_scans = [sc for sc in self.recent_scans if sc[0] == here] + [(here, ti, tj, haz)]
         return ti, tj, haz
 
     def shift(self, true_xy, believed_xy, corr_xy):
@@ -118,17 +121,23 @@ class Lidar:
         if a1 > a0 and b1 > b0:
             self.driven_odo[a0:a1, b0:b1] = odo
 
-    def core_ahead(self, true_xy, believed_xy, corr_xy, move_xy):
-        """The ground one commanded move (move_xy) from the Scout was seen as a
-        core hazard within the last memory_m of driving. The lidar measures a
-        hazard relative to the Scout, so the cell is found by that offset."""
-        g = self.g
-        di, dj = self.shift(true_xy, believed_xy, corr_xy)
-        i, j = g.ij(true_xy[0] + move_xy[0], true_xy[1] + move_xy[1])
-        a, b = int(i) + di, int(j) + dj
-        if not (0 <= a < g.shape[0] and 0 <= b < g.shape[1]):
-            return False
-        return bool(self.seen[a, b] == 3 and self.odo - self.seen_odo[a, b] <= self.memory_m)
+    def ahead(self, true_xy, move_xy):
+        """What this spot's scans saw of the ground one commanded move
+        (move_xy) from the Scout: "core" (a core hazard), "clear" (padding or
+        clear) or "unseen" (not in a scan from here). The lidar measures
+        relative to the Scout, so no frame enters."""
+        i, j = self.g.ij(true_xy[0] + move_xy[0], true_xy[1] + move_xy[1])
+        here = tuple(np.round(true_xy, 6))
+        code = None
+        for pos, ti, tj, haz in self.recent_scans:
+            if pos != here:
+                continue
+            k = np.flatnonzero((ti == i) & (tj == j))
+            if len(k):
+                code = max(code or 0, int(haz[k[0]]))
+        if code is None:
+            return "unseen"
+        return "core" if code == 2 else "clear"
 
     def window(self, win, corr_xy):
         """The record in the believed frame over window (i0, j0, i1, j1), as

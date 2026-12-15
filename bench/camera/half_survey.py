@@ -26,7 +26,7 @@ import json
 
 import numpy as np
 
-from common import OUT, survey_poses
+from common import OUT, cm_overrides, survey_poses
 from sim.camera import CameraNav
 from sim.camera.geometry import rover_to_world_xy
 from sim.camera.pf import arc_distance, front_arcs
@@ -76,11 +76,13 @@ def main():
     ap.add_argument("--clean", action="store_true",
                     help="diagnosis: keep only rim points within 1 m of the landmark's true front arc")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--cm", nargs="*", default=[], metavar="KEY=VALUE",
+                    help="CameraModel overrides, e.g. srgb=False fp_reject=True")
     ap.add_argument("--picture", type=int, default=0, help="landmark index whose e=5 m case is drawn")
     a = ap.parse_args()
     g = Ground.load(a.ground)
     s = Settings()
-    cm = CameraModel() if a.particles is None else CameraModel(n_particles=a.particles)
+    cm = cm_overrides(CameraModel() if a.particles is None else CameraModel(n_particles=a.particles), a.cm)
     rng = np.random.default_rng(7)
     nav = CameraNav(g, s, np.random.default_rng(1), cm)
     lms = pick_landmarks(g, a.n, rng)
@@ -102,7 +104,8 @@ def main():
                 if rs.n:
                     w = rover_to_world_xy(rs.rover[:, :2], pose[:2], pose[2])
                     near = on_front(w, c, pose[2])
-                    fr = dict(fr, near_share=float(near.mean()))
+                    d, _ = arc_distance(w, front_arcs(c[None, :], pose[2]))
+                    fr = dict(fr, near_share=float(near.mean()), mean_d=float(d.mean()))
                     if a.clean:
                         fr["rims"] = RimSet(rs.uv[near], rs.rover[near], rs.comp[near], rs.n_comp, rs.raw_mask)
                 _c[key] = fr
@@ -123,6 +126,7 @@ def main():
                                      peak_value=float(tot.max()), ring_mean=ring))
         share = [f.get("near_share", 0.0) for f in frs]
         out["landscape"][-1]["near_share"] = share
+        out["landscape"][-1]["mean_d"] = [f.get("mean_d") for f in frs]
         print(f"landmark {li} crater {k} d {c[2]:.1f} m: {len(poses)} images, rim points {[int(r.n) for r in rims]}, "
               f"share within 1 m of its true front arc {np.mean(share):.0%}; "
               f"summed log Q peak at offset ({o[ix]:+.1f}, {o[iy]:+.1f}) m = {tot.max():.2f}; at truth {tot[i0, i0]:.2f}; "
@@ -151,6 +155,10 @@ def main():
                                w1=nav.pf.weights(), before=before, after=after, o=o, tot=tot, rims=frs)
         nav._perceive = real_perceive.__get__(nav)
     print(f"\n{a.ground}, {cm.n_particles} particles, sigma0 {SIGMA0} m, slip {SLIP:.0%}, {len(lms)} landmarks x {DIRS} directions")
+    md = [x for L in out["landscape"] for x in L["mean_d"] if x is not None]
+    print(f"mean distance of rim points to the landmark's front arc at the true pose, per image: median {np.median(md):.2f} m, "
+          f"quartiles {np.percentile(md, 25):.2f}-{np.percentile(md, 75):.2f} m, {len(md)} images with rims "
+          f"(A24 sec. V-B p. 9-10: Q >= 0.4, 'within 2 m')")
     print("start error | error after, median / 90th pct | share closer | r95 after, median | images used")
     for e in ERRORS:
         k = [x for x in out["cases"] if x["e"] == e]

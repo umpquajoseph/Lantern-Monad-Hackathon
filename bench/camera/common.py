@@ -176,3 +176,14 @@ def empty_view_poses(n, seed=0, reach=None, half_fov_deg=40.0):
         if np.all(b > np.radians(half_fov_deg) + np.arcsin(np.clip(g.craters[ks, 2] / 2 / np.maximum(np.hypot(*v.T), 1e-6), 0, 1))):
             out.append((x, y, h))
     return out
+
+
+def cm_overrides(cm: CameraModel, items) -> CameraModel:
+    """CameraModel with KEY=VALUE overrides from the command line (values parsed as Python literals)."""
+    import ast
+    import dataclasses
+    kw = {}
+    for it in items or []:
+        k, v = it.split("=", 1)
+        kw[k] = ast.literal_eval(v)
+    return dataclasses.replace(cm, **kw) if kw else cm

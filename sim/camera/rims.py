@@ -4,7 +4,9 @@
    bottom up, skipping holes. Where both the disparity drop and the range rise
    to the next valid pixel exceed thresholds (CameraModel.disc_disparity_px,
    disc_range_m), the pixel at the start of the jump (the near side, the rim)
-   is marked.
+   is marked. With CameraModel.disc_first_only the search of a column ends at
+   its first mark: the leading edge, nearest the rover (A24 sec. III-D,
+   III-E2, Fig. 8).
    False-positive rejection (C23 sec. 3A): a mark is dropped when the ground
    directly beyond it (from the far side of its jump, the next
    CameraModel.fp_window_m of horizontal distance, in its column and
@@ -34,7 +36,7 @@ from sim.settings import CameraModel, Settings
 
 
 @nb.njit(parallel=True, cache=True)
-def _scan(disp, rng, td, tr, mask):
+def _scan(disp, rng, td, tr, first_only, mask):
     h, w = disp.shape
     for j in nb.prange(w):
         pi = -1
@@ -47,6 +49,8 @@ def _scan(disp, rng, td, tr, mask):
             r = rng[i, j]
             if pi >= 0 and (pd - d) >= td and (r - pr) >= tr:
                 mask[pi, j] = 1
+                if first_only:
+                    break
             pi, pd, pr = i, d, r
 
 
@@ -119,7 +123,7 @@ class RimSet:
 
 def detect(disp: np.ndarray, rng_m: np.ndarray, K: Intrinsics, rg: Rig, s: Settings, cm: CameraModel) -> RimSet:
     mask = np.zeros(disp.shape, np.uint8)
-    _scan(disp, rng_m, np.float32(cm.disc_disparity_px), np.float32(cm.disc_range_m), mask)
+    _scan(disp, rng_m, np.float32(cm.disc_disparity_px), np.float32(cm.disc_range_m), bool(cm.disc_first_only), mask)
     if cm.fp_reject:
         _reject(mask, disp, float(K.f * s.stereo_baseline_m), float(K.f), float(K.cx), float(K.cy),
                 np.ascontiguousarray(rg.R, dtype=np.float64), np.asarray(rg.cam_l - rg.ground_xyz, np.float64),

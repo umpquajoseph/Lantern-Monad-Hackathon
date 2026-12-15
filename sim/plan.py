@@ -241,7 +241,7 @@ def half_circle(c, r, entry, step_m=2.0):
 
 
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
-                     pick="nearest"):
+                     pick="nearest", detour=1.0):
     """Plan a route through its fix landmarks (docs/spec.md step 4: the
     landmark is chosen when the route is planned, and the route passes it).
 
@@ -259,7 +259,9 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     placed only where one falls due (docs/spec.md step 4): while the
     distance since the last fix plus the route left exceeds spacing_m. That
     distance runs from the last exit, or for the first fix from d_since_fix
-    plus rejoin_m (from here to the route's start). Among the candidates
+    plus rejoin_m (from here to the route's start). Distance still to drive
+    is planned route length times `detour`, the sortie's measured driving
+    per metre of route (lidar detours). Among the candidates
     whose entry comes before the fix falls due, those within r + max_off_m
     of the line are preferred, and of them the one nearest the line
     (shortest two legs); if none is that close, the nearest reached in time
@@ -310,12 +312,12 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     cand.sort(key=lambda c: c[0])
     chosen = []
     cur = 0.0                           # route arc length the Scout is back on
-    carry = d_since_fix + rejoin_m      # driven since the last fix when it is back on the route
+    carry = d_since_fix + detour * rejoin_m     # driven since the last fix when it is back on the route
     while True:
         ahead = [c for c in cand if c[0] > cur]
-        if not ahead or carry + (s_cum[-1] - cur) <= spacing_m:
+        if not ahead or carry + detour * (s_cum[-1] - cur) <= spacing_m:
             break                       # none left, or the route ends before a fix falls due
-        cost = [carry + (c[0] - cur) + c[2] for c in ahead]
+        cost = [carry + detour * ((c[0] - cur) + c[2]) for c in ahead]
         fit = [c for c, v in zip(ahead, cost) if v <= spacing_m]
         late = not fit
         if fit and pick == "nearest":
@@ -327,7 +329,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             c = ahead[int(np.argmin(cost))]
         chosen.append((c, late))
         cur = c[1]
-        carry = c[3]
+        carry = detour * c[3]
     # build the route: the line up to each leg out, the half circle, the leg back
     out = [route[0]]
     L = 0.0

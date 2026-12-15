@@ -252,6 +252,17 @@ def main():
     d = C.W.rec.write()
     from sim.webprep import prep
     prep(run_id)
+    # sim/rules.py on every sortie: a FAIL line for each rule broken
+    from sim.rules import Check, Look
+    L = Look(run_id)
+    for so in L.r["sorties"]:
+        sid = so["sortie_id"]
+        lines = Check(L, sid).run()
+        (L.out / f"{sid}_rules.txt").write_text("\n".join(lines))
+        fails = [ln for ln in lines if ln.startswith("FAIL")]
+        print(f"  {sid} rules: {len(lines) - len(fails)} pass, {len(fails)} fail")
+        for ln in fails:
+            print(f"  {sid} {ln}")
     print(f"record: {d}  ({time.perf_counter() - t0:.0f} s); view it at http://localhost:8071/run.html?run={run_id}")
 
 

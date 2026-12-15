@@ -24,6 +24,7 @@ dock when it comes home. At the dock:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import heapq
 import math
 import time
@@ -202,6 +203,17 @@ class Campaign:
         return out
 
 
+def settings_with(pairs):
+    """Settings with NAME=VALUE overrides, each cast to the field's own type."""
+    s = Settings()
+    kw = {}
+    for p in pairs:
+        k, v = p.split("=", 1)
+        cur = getattr(s, k)            # unknown names fail here
+        kw[k] = type(cur)(float(v)) if isinstance(cur, (int, float)) and not isinstance(cur, bool) else v
+    return dataclasses.replace(s, **kw)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--ground", default="dev-s89_134e-w00001")
@@ -212,10 +224,12 @@ def main():
     ap.add_argument("--no-refine", action="store_true")
     ap.add_argument("--rng", type=int, default=0)
     ap.add_argument("--id")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
+                    help="override a Settings field for this run, e.g. --set fix_spacing_m=44.3")
     a = ap.parse_args()
     run_id = a.id or f"camp-{a.nav}-w{a.seed:05d}-n{a.scouts}x{a.sorties}-r{a.rng}"
     t0 = time.perf_counter()
-    C = Campaign(a.ground, a.seed, Settings(), a.nav, run_id, a.scouts, a.sorties, not a.no_refine, a.rng)
+    C = Campaign(a.ground, a.seed, settings_with(a.set), a.nav, run_id, a.scouts, a.sorties, not a.no_refine, a.rng)
     print(f"world ready in {time.perf_counter() - t0:.0f} s")
     C.run()
     d = C.W.rec.write()

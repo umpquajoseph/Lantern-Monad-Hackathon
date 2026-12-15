@@ -168,8 +168,13 @@ class Sortie:
         i0, j0, i1, j1 = win
         H, W = self.g.shape
         i0, j0, i1, j1 = max(i0, 0), max(j0, 0), min(i1, H), min(j1, W)
-        b = self.know.blocked[i0:i1, j0:j1] | self.lidar.blocked_window((i0, j0, i1, j1), self.corr)
+        haz, clr = self.lidar.window((i0, j0, i1, j1), self.corr)
+        b = (self.know.blocked[i0:i1, j0:j1] & ~clr) | haz
         return b, (i0, j0, i1, j1)
+
+    def blocked_at(self, i, j):
+        """Cell (i, j) is known no-go: as blocked_window."""
+        return bool(self.blocked_window((i, j, i + 1, j + 1))[0][0, 0])
 
     def detour(self):
         """Distance driven outside fixes per metre of route progressed outside
@@ -234,7 +239,7 @@ class Sortie:
         ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
         err = self.believed() - self.true
         self.lidar.record(ti, tj, haz, err, self.corr, self.odo)
-        self.lidar.drove(self.believed(), self.corr, self.odo)
+        self.lidar.drove(self.true, err, self.corr, self.odo)
         self.timing["lidar"] += time.perf_counter() - tl
         while self.odo >= self.next_reading:
             self.next_reading += self.s.reading_spacing_m
@@ -400,9 +405,7 @@ class Sortie:
             for t in np.linspace(0, 1, n + 1)[1:]:
                 x, y = p + t * (q - p)
                 i, j = geom.cell_of(x, y)
-                if self.know.blocked[i, j]:
-                    return False
-                if self.lidar.blocked_window((i, j, i + 1, j + 1), self.corr)[0, 0]:
+                if self.blocked_at(i, j):
                     return False
                 left -= L / n
                 if left <= 0:
@@ -441,7 +444,10 @@ class Sortie:
         if route is None or len(route) < 2:
             return
         self.route_used = set()
-        route, lms = self.thread(route)
+        base = np.asarray(route, float)
+        base_cum = polyline_s(base)
+        base_k = 0
+        route, lms = self.thread(base)
         self.ev("route", kind=kind, xy=route)
         s_cum = polyline_s(route)
         s = 0.0
@@ -480,13 +486,24 @@ class Sortie:
                 # a fix's own driving (docs/spec.md step 4: out to the circle, the half
                 # circle, the full circle once) is not a stall along the route
                 odo_progress += self.odo - odo0
+                if self.since_fix >= self.odo - odo0 and s_cum[-1] - s > 1.0:
+                    # no image corrected the belief: plan the rest of the route
+                    # through its landmarks again from the distance now driven
+                    sb, _ = project(base, base_cum, b, base_k)
+                    base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
+                    rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
+                    if len(rest) >= 2:
+                        route, lms = self.thread(rest)
+                        self.ev("route", kind=kind, xy=route)
+                        s_cum = polyline_s(route)
+                        s = 0.0
                 continue
             # aim a carrot along the route; skip carrots on known hazards
             aim = s + carrot
             target = point_at(route, s_cum, aim)
             for _ in range(20):
                 i, j = self.W.geom.cell_of(*target)
-                if not (self.know.blocked[i, j] or self.lidar.blocked_window((i, j, i + 1, j + 1), self.corr)[0, 0]):
+                if not self.blocked_at(i, j):
                     break
                 aim += 5.0
                 target = point_at(route, s_cum, aim)
@@ -558,7 +575,8 @@ class Sortie:
         try:
             entry = c + r * np.array([math.cos(th0), math.sin(th0)])
             # within a few metres of the circle the arc itself steers onto it
-            if np.hypot(*(entry - b)) > 3.0 and self.goto(entry, tol=1.0) == "nopath":
+            self.fix_odo_end = self.odo + self.s.fix_drive_factor * 2 * math.pi * r
+            if np.hypot(*(entry - b)) > 3.0 and self.goto(entry, tol=1.0, max_m=self.fix_odo_end - self.odo) != "arrived":
                 return
             n_img, n_used = self.arc(c, r, th0, sign * math.pi)
             images += n_img
@@ -586,14 +604,17 @@ class Sortie:
         next_img = 0.0
         images = used = 0
         for k in range(n_steps + 1):
+            left = self.fix_odo_end - self.odo
+            if left <= 0:
+                break           # the fix's driving limit (Settings.fix_drive_factor)
             a = L * k / n_steps
             th = th_start + math.copysign(a / r, sweep)
             p = c + r * np.array([math.cos(th), math.sin(th)])
             i, j = self.W.geom.cell_of(*p)
-            if self.know.blocked[i, j] or self.lidar.blocked_window((i, j, i + 1, j + 1), self.corr)[0, 0]:
+            if self.blocked_at(i, j):
                 continue        # this arc point is known no-go; carry on to the next
             if float(np.hypot(*(p - self.believed()))) > 1.5 * self.s.step_m or self.cuts_corner(p):
-                if self.goto(p, tol=0.5, face=None, max_m=6 * r) != "arrived":
+                if self.goto(p, tol=0.5, face=None, max_m=min(6 * r, left)) != "arrived":
                     continue
             else:
                 while float(np.hypot(*(p - self.believed()))) > 1e-3:

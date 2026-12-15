@@ -1,0 +1,5 @@
+roughness 0.000 m, 92 images: rim points per image true_mapped 102, true_unmapped 24, occlusion 9, hole 42, range 31; false share 39%; geometry-only detector: 816 true, 618 false per image
+roughness 0.021 m, 92 images: rim points per image true_mapped 314, true_unmapped 58, occlusion 90, hole 506, range 657; false share 77%; geometry-only detector: 813 true, 636 false per image
+roughness 0.035 m, 92 images: rim points per image true_mapped 539, true_unmapped 82, occlusion 158, hole 307, range 532; false share 62%; geometry-only detector: 816 true, 706 false per image
+roughness 0.048 m, 92 images: rim points per image true_mapped 550, true_unmapped 86, occlusion 178, hole 282, range 406; false share 58%; geometry-only detector: 807 true, 800 false per image
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\rims\bench\camera\out\false_rims_sheet.jpg

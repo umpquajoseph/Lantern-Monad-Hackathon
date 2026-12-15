@@ -1,90 +1,90 @@
 {
  "run": "dev-camp-camera-a24",
- "every": 200,
+ "every": 20,
  "summary": {
   "0.000": {
-   "images": 10,
+   "images": 92,
    "per_image": {
-    "true_mapped": 54.8,
-    "true_unmapped": 0.0,
-    "occlusion": 0.0,
-    "hole": 0.0,
-    "range": 0.0
+    "true_mapped": 102.30434782608695,
+    "true_unmapped": 24.130434782608695,
+    "occlusion": 8.641304347826088,
+    "hole": 42.32608695652174,
+    "range": 30.652173913043477
    },
-   "false_share": 0.0,
+   "false_share": 0.392299252912596,
    "false_per_image_median": 0.0,
    "median_range_m": {
-    "true_mapped": 7.366678714752197,
-    "true_unmapped": null,
-    "occlusion": null,
-    "hole": null,
-    "range": null
+    "true_mapped": 9.160567283630371,
+    "true_unmapped": 11.905985832214355,
+    "occlusion": 28.283004760742188,
+    "hole": 20.14366912841797,
+    "range": 18.834651947021484
    },
-   "truth_depth_false_per_image": 515.9,
-   "truth_depth_true_per_image": 1023.7
+   "truth_depth_false_per_image": 618.4782608695652,
+   "truth_depth_true_per_image": 815.7282608695652
   },
   "0.021": {
-   "images": 10,
+   "images": 92,
    "per_image": {
-    "true_mapped": 546.0,
-    "true_unmapped": 21.7,
-    "occlusion": 116.3,
-    "hole": 491.1,
-    "range": 529.4
+    "true_mapped": 313.6195652173913,
+    "true_unmapped": 58.48913043478261,
+    "occlusion": 89.98913043478261,
+    "hole": 506.42391304347825,
+    "range": 656.8695652173913
    },
-   "false_share": 0.6669404517453799,
-   "false_per_image_median": 1158.0,
+   "false_share": 0.7710651615664456,
+   "false_per_image_median": 1130.0,
    "median_range_m": {
-    "true_mapped": 14.22065544128418,
-    "true_unmapped": 12.55190372467041,
-    "occlusion": 25.403488159179688,
-    "hole": 17.10550308227539,
-    "range": 21.249324798583984
+    "true_mapped": 14.491701126098633,
+    "true_unmapped": 18.30901527404785,
+    "occlusion": 32.28767013549805,
+    "hole": 17.137067794799805,
+    "range": 20.30331802368164
    },
-   "truth_depth_false_per_image": 570.3,
-   "truth_depth_true_per_image": 1002.4
+   "truth_depth_false_per_image": 636.2608695652174,
+   "truth_depth_true_per_image": 812.7608695652174
   },
   "0.035": {
-   "images": 10,
+   "images": 92,
    "per_image": {
-    "true_mapped": 764.9,
-    "true_unmapped": 18.5,
-    "occlusion": 109.5,
-    "hole": 410.3,
-    "range": 567.7
+    "true_mapped": 538.7282608695652,
+    "true_unmapped": 81.55434782608695,
+    "occlusion": 157.8695652173913,
+    "hole": 306.5869565217391,
+    "range": 532.2391304347826
    },
-   "false_share": 0.5812710460206317,
-   "false_per_image_median": 958.0,
+   "false_share": 0.6163939715787634,
+   "false_per_image_median": 850.0,
    "median_range_m": {
-    "true_mapped": 17.219722747802734,
-    "true_unmapped": 12.231929779052734,
-    "occlusion": 26.047374725341797,
-    "hole": 18.97271728515625,
-    "range": 22.066970825195312
+    "true_mapped": 14.528829574584961,
+    "true_unmapped": 20.316072463989258,
+    "occlusion": 34.546905517578125,
+    "hole": 19.76499366760254,
+    "range": 21.00115966796875
    },
-   "truth_depth_false_per_image": 583.2,
-   "truth_depth_true_per_image": 983.9
+   "truth_depth_false_per_image": 705.9347826086956,
+   "truth_depth_true_per_image": 816.2065217391304
   },
   "0.048": {
-   "images": 10,
+   "images": 92,
    "per_image": {
-    "true_mapped": 817.2,
-    "true_unmapped": 23.6,
-    "occlusion": 47.0,
-    "hole": 326.1,
-    "range": 481.1
+    "true_mapped": 550.2717391304348,
+    "true_unmapped": 85.77173913043478,
+    "occlusion": 177.77173913043478,
+    "hole": 281.7717391304348,
+    "range": 406.5
    },
-   "false_share": 0.503952802359882,
-   "false_per_image_median": 709.5,
+   "false_share": 0.5765601481996063,
+   "false_per_image_median": 826.5,
    "median_range_m": {
-    "true_mapped": 15.68644905090332,
-    "true_unmapped": 40.92005157470703,
-    "occlusion": 25.801666259765625,
-    "hole": 21.87527084350586,
-    "range": 22.375673294067383
+    "true_mapped": 14.33912467956543,
+    "true_unmapped": 20.925254821777344,
+    "occlusion": 31.69305419921875,
+    "hole": 20.925357818603516,
+    "range": 23.339221954345703
    },
-   "truth_depth_false_per_image": 609.7,
-   "truth_depth_true_per_image": 969.9
+   "truth_depth_false_per_image": 800.3913043478261,
+   "truth_depth_true_per_image": 806.5108695652174
   }
  }
 }

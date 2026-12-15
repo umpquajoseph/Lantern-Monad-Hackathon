@@ -1,0 +1,8 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+true range | pieces | shared error RMS (m) | spread within a piece, median (m)
+ 0-10 m    |    4   |   0.96               |   0.36
+10-20 m    |   59   |   0.75               |   1.07
+20-30 m    |   54   |   1.28               |   2.22
+30-40 m    |   29   |   1.50               |   3.44
+40-80 m    |  106   |   9.58               |   6.84

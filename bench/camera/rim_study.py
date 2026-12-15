@@ -16,6 +16,7 @@ Metrics, at the TRUE pose:
   python bench/camera/rim_study.py --calibrate   # threshold grid on set A
   python bench/camera/rim_study.py               # report on set B with CameraModel as set
   python bench/camera/rim_study.py --width 2560  # same, another processing width
+  python bench/camera/rim_study.py --fp-reject   # same, with C23 sec. 3A slope rejection on
 
 Calibration: A24 gives no detection thresholds. The grid picks the
 combination with the highest F1 of rim points (1 m gate) pooled over set A.
@@ -119,12 +120,12 @@ def calibrate():
         dict(set_a=A, results=[dict(f1=f, precision=p, recall=r, combo=c) for f, p, r, c in res]), indent=1))
 
 
-def report(width=None, tag=""):
+def report(width=None, tag="", cm=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     _, B = craters_sets()
-    fr = Frame(dev_ground(), width=width)
+    fr = Frame(dev_ground(), width=width, cm=cm)
     t = time.time()
     rows = run_set(fr, B)
     el = time.time() - t
@@ -164,8 +165,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--calibrate", action="store_true")
     ap.add_argument("--width", type=int)
+    ap.add_argument("--fp-reject", action="store_true", help="with C23 sec. 3A slope rejection on")
     a = ap.parse_args()
     if a.calibrate:
         calibrate()
     else:
-        report(a.width, f"_w{a.width}" if a.width else "")
+        cm = dataclasses.replace(CameraModel(), fp_reject=True) if a.fp_reject else None
+        report(a.width, (f"_w{a.width}" if a.width else "") + ("_fp" if a.fp_reject else ""), cm)

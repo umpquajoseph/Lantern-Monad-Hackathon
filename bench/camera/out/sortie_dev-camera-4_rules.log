@@ -1,0 +1,17 @@
+dev-camera-4 S1-01: home, 14.71 km, 110 fixes, 344 s
+PASS  1 leave the dock: starts 0.00 m from the true dock, believes itself 0.05 m from the mapped dock (registration error 1.33 m)
+PASS  2 stays off steep ground and out of craters: 0 steps on footprint tilt over 15 deg, 0 steps inside a true crater rim, in 0 places
+PASS  3a true motion matches odometry less slip: 0 steps moved further than odometry counted; max step 0.96 m
+PASS  3b belief moves only by odometry and fixes: 0 belief jumps away from a fix image
+PASS  3c dead reckoning: slip 0.038 of distance (world draw), heading exact
+PASS  4a landmarks 7.5 to 20 m across: 110 fixes, 0 outside the range
+PASS  4b images taken on the half circle d/2 + 10 m out: believed distance from the circle: median 0.00 m, 95th pct 0.15 m, max 0.47 m
+PASS  4c an image every 10 m of arc: straight-line spacing of consecutive images: median 9.7 m (chord of 10 m arc is a bit less)
+PASS  4d a missed half circle completes the circle once: results {'fixed': 103, 'aborted': 7}
+FAIL  4e fixes by distance driven (Table 1 spacing): spacing 79.3 m; driving between corrections: median 11 m, max 227 m; 33 gaps over 1.25x the spacing, 1 of them not explained by a late or missed fix; 64 fixes flagged late (no landmark before due)
+PASS  4f cost of fixes: 55% of distance driven, 74 m a fix
+INFO  5 sightings: 8 sightings; 1 credited to a crater the map holds (credit goes to the true crater nearest in centre and size, so a small crater beside a mapped one can be miscredited); centre error median 17.8 m, 95th pct 38.6 m (includes the Scout's own error)
+PASS  6a ice readings every 5 m: 2942 readings, spacing 4.00-5.97 m, each with position and 95% bound
+PASS  6b strong readings become finds: 0 readings over 1 wt%, 0 finds, 0 strong readings with no find or known find; 0 readings were truly over the threshold
+PASS  7a turns home when the battery holds the way home plus 25%: at the turn: 3093 Wh, planned way home 2994 m (1415 m of route and 22 fixes) = 1165 Wh, reserve 1975 Wh, slack -47 Wh; drove 2346 m home (0.78 of plan)
+PASS  7b home, the reserve not used up: home with 2180 Wh = 27.6% (reserve 1975 Wh = 25%; 0% of it used), 6.8 m from the true dock, outcome home

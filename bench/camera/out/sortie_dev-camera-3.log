@@ -1,0 +1,5 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+world ready in 8.9 s: 2797 mapped craters, 36 survey blocks, slip 0.038
+{'sortie_id': 'S1-01', 'scout': 'S1', 't_start': 0.0, 't_end': 98062.4, 'outcome': 'home', 'odo_m': 14709.4, 'energy_end_wh': 2179.7, 'fixes': 110, 'frames': 579, 'wall_s': 379.7, 'timing_s': {'nav': 349.96, 'plan': 6.59, 'lidar': 4.16, 'step': 190.03}, 'slip': 0.0, 'blocks': [{'id': 0, 'lane0': 0, 'lanes': 54, 'lane_end': 38}], 'finds': [], 'sightings': 46}
+record: C:\Monad-Hackathon-Project\data\runs\dev-camera-3

@@ -9,7 +9,7 @@ landmark D=11.9 m, image 6/6 rim points 2804 contours 9
 unmapped D=9.1 m at 10 m rim points 645 contours 5
 unmapped D=9.1 m at 15 m rim points 339 contours 2
 unmapped D=9.1 m at 20 m rim points 754 contours 2
-no crater in view rim points 679 contours 4
-no crater in view rim points 794 contours 2
-no crater in view rim points 720 contours 2
+no crater in view rim points 0 contours 0
+no crater in view rim points 917 contours 4
+no crater in view rim points 640 contours 4
 wrote C:\Monad-Hackathon-Project\.claude\worktrees\camera\bench\camera\out\frames_sheet.jpg (1440, 1440, 3)

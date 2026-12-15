@@ -306,7 +306,14 @@ class CameraModel:
     neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
     q_eps: float = S(1e-6, "A24 Alg. 1: 'negligibly small, positive value'")
     gate_m: float = S(20.0, "A24 sec. III-E2: the filter runs only with a mapped rim within 20 m of the belief")
+    range_rms_m: tuple = S(((5.0, 0.56), (15.0, 2.24), (25.0, 1.73), (35.0, 2.20)),
+                           "bench/camera/stereo_check.py: this camera's stereo range RMS against the true range, "
+                           "0-10/10-20/20-30/30-40 m bands at their centres; beyond, it grows with range squared "
+                           "(range error = R^2 x disparity error / fB)")
+    range_shared_rms_m: tuple = S(((5.0, 0.96), (15.0, 0.75), (25.0, 1.28), (35.0, 1.59), (60.0, 9.58)),
+                                  "bench/camera/shared_range_error.py: RMS of the range error a whole rim piece "
+                                  "shares, 0-10/10-20/20-30/30-40/40-80 m bands at their centres (0-10 m from 4 "
+                                  "pieces only); beyond, it grows with range squared")
     sight_match_m: float = S(2.0, ASSUMED + "; a rim within this (or the belief's r95, if larger) of a mapped "
                                             "rim is that crater, not a sighting")
     sight_min_px: int = S(20, ASSUMED + "; rim points a sighting needs")
-    sight_d_m: tuple = S((2.0, 60.0), ASSUMED + "; circle fits outside this diameter range are not reported")

@@ -23,7 +23,7 @@ from sim.camera.pf import ParticleFilter, arc_distance, front_arcs
 from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
-from sim.settings import CameraModel, Settings
+from sim.settings import CameraModel, Settings, WorldRanges
 from sim.terrain_display import build_for_ground
 
 class CameraNav:
@@ -38,6 +38,9 @@ class CameraNav:
         self.map = np.zeros((0, 3))
         self._tree = None
         self.last: dict = {}
+        # sizes a sighting may report: the craters a world holds (WorldRanges.crater_d_m, A24 sec. V-B), all of
+        # which the orbital map can miss (below its orbital_map_min_d_m cut, or above it with missing_share_large)
+        self._sight_d = WorldRanges().crater_d_m
 
     # ------------------------------------------------------------------ interface
     def start(self, est_xy, sigma_m, crater_map):
@@ -132,7 +135,8 @@ class CameraNav:
                            - near[None, :, 2] / 2).min(1)
                 if np.median(d) <= tol:
                     continue
-            sg = sighting(p, cam_xy, r95 / 2.45, self.cm.sight_d_m, self.cm.sgbm_block)
+            sg = sighting(p, cam_xy, r95 / 2.45, self._sight_d, self.cm.sgbm_block, self.s.sighting_tol_m,
+                          self.cm.range_rms_m, self.cm.range_shared_rms_m)
             if sg is not None:
                 out.append(sg)
         return out

@@ -1,0 +1,9 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+set B craters [6127, 1377, 4824, 6934] diameters [8.2, 9.3, 10.8, 19.3], width 1280, 336 frames, 98 s
+dist to rim | % rim det (A24, no gate) | % rim det (1 m gate) | Q-score | precision
+   5-10        4.3      1.1    0.04    0.19
+  10-15       16.6      9.0    0.07    0.27
+  15-20       35.4     22.4    0.11    0.29
+  20-25       33.7     19.0    0.09    0.19
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\camera\bench\camera\out\rim_study_fp.png

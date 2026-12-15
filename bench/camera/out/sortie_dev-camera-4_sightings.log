@@ -1,0 +1,6 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+C:/Monad-Hackathon-Project/data/runs/dev-camera-4: 8 sightings, 1 with the centre inside a true crater's rim, 7 not
+  true: range from camera median 21.9 m (p10 21.9, p90 21.9)
+  false: range from camera median 22.7 m (p10 18.9, p90 25.5)
+  true: centre error median 2.40 m, diameter error median +0.35 m

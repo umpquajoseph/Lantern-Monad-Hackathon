@@ -1,6 +1,6 @@
 C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
   warnings.warn(
-set B craters [6127, 1377, 4824, 6934] diameters [8.2, 9.3, 10.8, 19.3], width 1280, 336 frames, 87 s
+set B craters [6127, 1377, 4824, 6934] diameters [8.2, 9.3, 10.8, 19.3], width 1280, 336 frames, 74 s
 dist to rim | % rim det (A24, no gate) | % rim det (1 m gate) | Q-score | precision
    5-10       49.6     30.0    0.37    0.55
   10-15       81.9     66.5    0.26    0.49

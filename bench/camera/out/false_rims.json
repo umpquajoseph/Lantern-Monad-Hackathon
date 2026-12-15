@@ -1,0 +1,90 @@
+{
+ "run": "dev-camp-camera-a24",
+ "every": 200,
+ "summary": {
+  "0.000": {
+   "images": 10,
+   "per_image": {
+    "true_mapped": 54.8,
+    "true_unmapped": 0.0,
+    "occlusion": 0.0,
+    "hole": 0.0,
+    "range": 0.0
+   },
+   "false_share": 0.0,
+   "false_per_image_median": 0.0,
+   "median_range_m": {
+    "true_mapped": 7.366678714752197,
+    "true_unmapped": null,
+    "occlusion": null,
+    "hole": null,
+    "range": null
+   },
+   "truth_depth_false_per_image": 515.9,
+   "truth_depth_true_per_image": 1023.7
+  },
+  "0.021": {
+   "images": 10,
+   "per_image": {
+    "true_mapped": 546.0,
+    "true_unmapped": 21.7,
+    "occlusion": 116.3,
+    "hole": 491.1,
+    "range": 529.4
+   },
+   "false_share": 0.6669404517453799,
+   "false_per_image_median": 1158.0,
+   "median_range_m": {
+    "true_mapped": 14.22065544128418,
+    "true_unmapped": 12.55190372467041,
+    "occlusion": 25.403488159179688,
+    "hole": 17.10550308227539,
+    "range": 21.249324798583984
+   },
+   "truth_depth_false_per_image": 570.3,
+   "truth_depth_true_per_image": 1002.4
+  },
+  "0.035": {
+   "images": 10,
+   "per_image": {
+    "true_mapped": 764.9,
+    "true_unmapped": 18.5,
+    "occlusion": 109.5,
+    "hole": 410.3,
+    "range": 567.7
+   },
+   "false_share": 0.5812710460206317,
+   "false_per_image_median": 958.0,
+   "median_range_m": {
+    "true_mapped": 17.219722747802734,
+    "true_unmapped": 12.231929779052734,
+    "occlusion": 26.047374725341797,
+    "hole": 18.97271728515625,
+    "range": 22.066970825195312
+   },
+   "truth_depth_false_per_image": 583.2,
+   "truth_depth_true_per_image": 983.9
+  },
+  "0.048": {
+   "images": 10,
+   "per_image": {
+    "true_mapped": 817.2,
+    "true_unmapped": 23.6,
+    "occlusion": 47.0,
+    "hole": 326.1,
+    "range": 481.1
+   },
+   "false_share": 0.503952802359882,
+   "false_per_image_median": 709.5,
+   "median_range_m": {
+    "true_mapped": 15.68644905090332,
+    "true_unmapped": 40.92005157470703,
+    "occlusion": 25.801666259765625,
+    "hole": 21.87527084350586,
+    "range": 22.375673294067383
+   },
+   "truth_depth_false_per_image": 609.7,
+   "truth_depth_true_per_image": 969.9
+  }
+ }
+}

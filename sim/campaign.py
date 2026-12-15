@@ -263,6 +263,16 @@ def main():
         print(f"  {sid} rules: {len(lines) - len(fails)} pass, {len(fails)} fail")
         for ln in fails:
             print(f"  {sid} {ln}")
+    # sim/pathcheck.py on every sortie: a FLAG line for each wasteful pattern, and a picture
+    from sim.pathcheck import check as path_check
+    from sim.look import Look as PathLook
+    PL = PathLook(run_id)
+    for so in PL.r["sorties"]:
+        flags, lines, png = path_check(PL, so["sortie_id"])
+        print(f"  {so['sortie_id']} path: {'FLAG ' + ', '.join(flags) if flags else 'no flags'}  ({png})")
+        for ln in lines:
+            if ln.startswith("FLAG"):
+                print(f"  {so['sortie_id']} {ln}")
     print(f"record: {d}  ({time.perf_counter() - t0:.0f} s); view it at http://localhost:8071/run.html?run={run_id}")
 
 

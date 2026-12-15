@@ -302,6 +302,11 @@ class CameraModel:
                            "to accurately compute the slope' (C23 sec. 3A)")
     fp_min_slope: float = S(0.0, "C23 sec. 3A: kept on a positive slope, removed on a 'negative or flat' one "
                                  "(rise over run beyond the edge)")
+    texture_gain: float = S(2.5, "docs/terrain/position.md row 12: the camera texture's relief in the render, "
+                                 "times its spectrum-extension amplitude. A fit to A24 Table 1 p. 10 (1.5 m camera, "
+                                 "lamp 0.2 m below, medium light: 6.71% holes, 1.58% gross errors at 0-10 m), not a "
+                                 "lunar measurement; A24 sec. IV-A gives its texture no amplitude. 2.5 gives 11.4% "
+                                 "and 1.6%, the best of 1-5 on both (bench/camera/stereo_check.py --texture-gain)")
     n_particles: int = S(100, "C23 sec. 6B: Ns = 100")
     neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
     filter_recovery: str = S("none", "'none': A24 Alg. 2 as published. 'augmented_mcl': Thrun, Burgard and Fox "

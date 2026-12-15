@@ -10,6 +10,7 @@ Options change one thing each, for diagnosis:
   --ground NAME   another run ground of the same world (e.g. another roughness)
   --slip X        the world's odometry slip (WorldRanges.drift_frac draw)
   --pf-drift X    the drift the particle filter spreads by (Settings.drift_frac)
+  --texture-gain X  CameraModel.texture_gain, the camera texture's relief in the render
 
   python bench/camera/sortie_replay.py dev-camp-camera-a24 S2-01 --id replay-S2-01
 """
@@ -35,6 +36,7 @@ def main():
     ap.add_argument("--ground")
     ap.add_argument("--slip", type=float)
     ap.add_argument("--pf-drift", type=float)
+    ap.add_argument("--texture-gain", type=float)
     ap.add_argument("--id", required=True)
     a = ap.parse_args()
     rec = json.loads((DATA / "runs" / a.run / "record.json").read_text())
@@ -64,6 +66,12 @@ def main():
 
         nav_mod.ParticleFilter = FilterDrift
         print(f"filter drift {Settings().drift_frac:.4f} -> {a.pf_drift:.4f}", flush=True)
+
+    if a.texture_gain is not None:
+        import functools
+        from sim.settings import CameraModel
+        nav_mod.CameraModel = functools.partial(CameraModel, texture_gain=a.texture_gain)
+        print(f"texture_gain -> {a.texture_gain}", flush=True)
 
     C = Campaign(a.ground or rec["ground"], rec["seed"], Settings(), rec["nav"], a.id, rec["n_scouts"],
                  rec["sorties_per_scout"], rec["refine"], 0)

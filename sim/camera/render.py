@@ -4,7 +4,8 @@ What is drawn, as ShadowNav's renders (C23 sec. 4A, A24 sec. IV-A):
 - the ground: the run ground's 1 m height grid, interpolated (Catmull-Rom,
   C1), plus the camera texture of docs/terrain/position.md row 12 (the
   display tile of sim/terrain_display.py build_for_ground, fractal relief
-  below two grid cells), tiled over the world;
+  below two grid cells), tiled over the world, its relief scaled by
+  CameraModel.texture_gain (docs/terrain/position.md row 12);
 - reflectance: Hapke with Xu 2020's old-highland parameters (DisplayParams
   hapke_*; the same equations as sim/terrain_display.py hapke_radf, SHOE
   only, no CBOE, no macroscopic roughness);
@@ -326,7 +327,7 @@ class Renderer:
         P = np.concatenate([
             rg.R.ravel(), rg.cam_l - org, rg.cam_r - org, rg.lamp - org,
             [K.f, K.cx, K.cy, self.gain, cm.max_range_m, -M, -M, lc, wx0, wy0, g.cell,
-             per, np.mod(gx0, per), np.mod(gy0, per), self.dp.strength,
+             per, np.mod(gx0, per), np.mod(gy0, per), self.dp.strength * cm.texture_gain,
              self.dp.hapke_w, self.dp.hapke_b, self.dp.hapke_bs0, self.dp.hapke_hs, 0.6]]).astype(np.float32)
         I = np.array([K.w, K.h, ss, n, nw, nw, self.tile_n, self.nlev], np.int32)
         img = cp.empty((2, K.h, K.w), cp.float32)

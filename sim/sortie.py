@@ -210,9 +210,18 @@ class Sortie:
         return max(sum(self.fix_odo[:len(self.fix_guess)]) / max(sum(self.fix_guess), 1.0), 1.0)
 
     # ------------------------------------------------------------ one step
+    def look(self):
+        """One lidar scan from the true pose, written into the record."""
+        tl = time.perf_counter()
+        ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
+        self.lidar.record(ti, tj, haz, self.true, self.believed(), self.corr, self.odo)
+        self.timing["lidar"] += time.perf_counter() - tl
+
     def step(self, target, face=None):
         """Move up to one step toward `target` (believed frame). The body
-        faces `face` if given (crabbing during a fix), else the motion."""
+        faces `face` if given (crabbing during a fix), else the motion. On a
+        new heading the lidar looks first; a step onto ground it has seen as
+        a core hazard (docs/spec.md step 2) is refused: returns 0."""
         t0 = time.perf_counter()
         b = self.believed()
         v = np.asarray(target, np.float64) - b
@@ -221,7 +230,12 @@ class Sortie:
             return 0.0
         d = min(self.s.step_m, dist)
         u = v / dist
-        self.heading = math.atan2(*(np.asarray(face) - b)[::-1]) if face is not None else math.atan2(u[1], u[0])
+        heading = math.atan2(*(np.asarray(face) - b)[::-1]) if face is not None else math.atan2(u[1], u[0])
+        if heading != self.heading:
+            self.heading = heading
+            self.look()
+        if self.lidar.core_ahead(self.true, b, self.corr, u * d):
+            return 0.0
         # truth: heading exact, distance short of what odometry counts by the slip
         self.true += u * d * (1.0 - self.slip)
         tn = time.perf_counter()
@@ -235,12 +249,8 @@ class Sortie:
         self.steps += 1
         if self.steps > self.s.max_steps:
             raise Stuck("max_steps")
-        tl = time.perf_counter()
-        ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
-        err = self.believed() - self.true
-        self.lidar.record(ti, tj, haz, err, self.corr, self.odo)
-        self.lidar.drove(self.true, err, self.corr, self.odo)
-        self.timing["lidar"] += time.perf_counter() - tl
+        self.look()
+        self.lidar.drove(self.true, self.believed(), self.corr, self.odo)
         while self.odo >= self.next_reading:
             self.next_reading += self.s.reading_spacing_m
             self.read_ice()
@@ -419,6 +429,7 @@ class Sortie:
         path = None
         k = 1
         driven = 0.0
+        refused = 0
         while float(np.hypot(*(target - self.believed()))) > tol:
             if path is None or k >= len(path) or not self.path_clear(path, k, 15.0):
                 if path is not None and k < len(path):
@@ -432,7 +443,15 @@ class Sortie:
             if k >= len(path):
                 # the path ends at the free cell nearest a target on no-go ground
                 return "nopath" if float(np.hypot(*(target - self.believed()))) > tol else "arrived"
-            driven += self.step(path[k], face=face)
+            d = self.step(path[k], face=face)
+            if d == 0.0:
+                refused += 1
+                if refused >= 3:
+                    return "nopath"
+                path = None             # the lidar saw a hazard on the next step: plan again
+                continue
+            refused = 0
+            driven += d
             if max_m is not None and driven > max_m:
                 return "budget"
         return "arrived"
@@ -653,7 +672,8 @@ class Sortie:
                     continue
             else:
                 while float(np.hypot(*(p - self.believed()))) > 1e-3:
-                    self.step(p, face=c)
+                    if self.step(p, face=c) == 0.0:
+                        break           # the lidar saw a hazard on the step
             if a + 1e-6 >= next_img:
                 images += 1
                 used += self.fix_image(c)

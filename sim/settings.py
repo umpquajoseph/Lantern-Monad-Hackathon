@@ -302,6 +302,10 @@ class CameraModel:
                            "to accurately compute the slope' (C23 sec. 3A)")
     fp_min_slope: float = S(0.0, "C23 sec. 3A: kept on a positive slope, removed on a 'negative or flat' one "
                                  "(rise over run beyond the edge)")
+    texture_gain: float = S(1.0, "multiplies the camera texture's relief (docs/terrain/position.md row 12) in the "
+                                 "render only; 1 is the approved texture. A switch for comparison with A24 Table 1, "
+                                 "whose renders carry a fractal texture of unstated amplitude (A24 sec. IV-A); "
+                                 "bench/camera/near_holes.py")
     n_particles: int = S(100, "C23 sec. 6B: Ns = 100")
     neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
     filter_recovery: str = S("none", "'none': A24 Alg. 2 as published. 'augmented_mcl': Thrun, Burgard and Fox "

@@ -169,6 +169,17 @@ export class Run {
   rover(a, k) { return this.steps[k].rovers[a]; }
 }
 
+// [xmin, xmax, ymin, ymax] of points [[x, y], ...], by a loop: a spread of a
+// long track overflows the call stack.
+export function extent(pts) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pts) {
+    if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
+    if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+  }
+  return [x0, x1, y0, y1];
+}
+
 export function fmtClock(t) {
   t = Math.max(0, Math.round(t));
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;

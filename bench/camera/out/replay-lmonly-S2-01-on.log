@@ -1,0 +1,4 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+fix_offset_adds_r95 -> True
+S2-01: stuck, 15.30 km, 21 fixes, 306 s; recorded lost, 14.56 km, 121 fixes

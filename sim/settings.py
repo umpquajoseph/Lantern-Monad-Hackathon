@@ -62,6 +62,9 @@ class Settings:
                                   "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
+    fix_due_grace: float = S(0.2, ASSUMED + "; a fix planned at a landmark is kept when lidar detours bring "
+                                     "it due early, if the landmark is reached within this share of the "
+                                     "spacing past due; otherwise the Scout fixes at the nearest landmark")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
                                         "image spacing of draft 4.1 is used")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")

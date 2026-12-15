@@ -484,19 +484,16 @@ class Sortie:
         return "arrived"
 
     # ------------------------------------------------------------ routes
-    def follow(self, route, kind, carrot=None, replanned=False, thread=True, keep_used=False):
+    def follow(self, route, kind, carrot=None, replanned=False, thread=True):
         """Follow a believed-frame route to its end, fixing on schedule.
         thread=False drives the route as given, with no landmarks in it; a
         fix that falls due on it is made at the nearest landmark, and the
-        route resumes where the Scout left it. keep_used: landmarks already
-        used on this route's earlier part (a survey block resumed) stay out.
-        A survey route the Scout cannot follow raises Stuck instead of being
-        replanned to its end, so survey_lanes resumes at the next lane."""
+        route resumes where the Scout left it. A survey route the Scout
+        cannot follow raises Stuck instead of being replanned to its end, so
+        survey_lanes resumes at the next lane."""
         carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
-        if not keep_used:
-            self.route_used = set()
         base = np.asarray(route, float)
         base_cum = polyline_s(base)
         base_k = 0
@@ -506,6 +503,7 @@ class Sortie:
         s = 0.0
         idle = 0
         odo_progress = self.odo
+        corner_of, corner_s = None, None
         while True:
             steps0 = self.steps
             if idle >= 3 and s_cum[-1] - s < 15.0:
@@ -532,9 +530,13 @@ class Sortie:
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
                     continue    # s is unchanged: the route resumes where it was left
             # a fix planned in time can fall due before its landmark when lidar
-            # diversions lengthen the drive: docs/spec.md step 4 fixes when due, so
-            # fix at the nearest landmark now and plan the rest of the route again
-            if (thread and lms and not lms[0]["late"] and self.since_fix >= self.s.fix_spacing_m
+            # diversions lengthen the drive. The planned landmark is kept while it
+            # is reached within Settings.fix_due_grace of the spacing past due;
+            # beyond that, docs/spec.md step 4 fixes when due, so fix at the
+            # nearest landmark now and plan the rest of the route again
+            if (thread and lms and not lms[0]["late"]
+                    and self.since_fix + max(lms[0]["s"] - s, 0.0) > (1 + self.s.fix_due_grace) * self.s.fix_spacing_m
+                    and self.since_fix >= self.s.fix_spacing_m
                     and math.hypot(b[0] - lms[0]["x"], b[1] - lms[0]["y"]) > lms[0]["r"] + 1.0):
                 lm = self.nearest_landmark()
                 if lm is not None:
@@ -582,7 +584,14 @@ class Sortie:
                         s = 0.0
                 continue
             # aim a carrot along the route; skip carrots on known hazards
+            # the carrot stops at the next sharp turn of the route (a lane's end), so
+            # the Scout drives the route's corners rather than cutting across them
+            if route is not corner_of:
+                corner_of, corner_s = route, sharp_turns(route, s_cum)
             aim = s + carrot
+            k_c = int(np.searchsorted(corner_s, s + 0.5, side="right"))
+            if k_c < len(corner_s):
+                aim = min(aim, float(corner_s[k_c]))
             target = point_at(route, s_cum, aim)
             for _ in range(20):
                 i, j = self.W.geom.cell_of(*target)
@@ -632,7 +641,8 @@ class Sortie:
         route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
                                       self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_landmark_off_m,
                                       exclude={self.last_landmark}, rejoin_m=rejoin,
-                                      detour=self.detour())
+                                      detour=self.detour(), cover_m=self.s.footprint_radius_m,
+                                      blocked=self.know.blocked, geom=self.W.geom)
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)
         return route, lms
@@ -671,15 +681,18 @@ class Sortie:
         odo0 = self.odo
         self.last_landmark = lm["map_id"]
         self.fix_guess.append(self.fix_cost_guess(route, lm))
-        self.route_used.add(lm["map_id"])
         self.ev("fix_start", fix=self.fix_id, map_id=lm["map_id"], centre=c, d=lm["d"], r=r, odo=self.odo,
                 since_fix=self.since_fix, late=lm["late"], legs_m=lm.get("legs", [0.0, 0.0]))
         b = self.believed()
         th0 = math.atan2(*(b - c)[::-1])
-        # go round the way that ends nearer the route ahead
-        ahead = point_at(route, s_cum, s_now + 2 * r + self.s.carrot_m)
-        ends = [c + r * np.array([math.cos(th0 + sg * math.pi), math.sin(th0 + sg * math.pi)]) for sg in (1, -1)]
-        sign = 1 if np.hypot(*(ends[0] - ahead)) <= np.hypot(*(ends[1] - ahead)) else -1
+        if "sign" in lm:
+            sign = lm["sign"]           # the side the route was planned round
+        else:
+            # a landmark taken off the route: go round the side nearer the route ahead
+            ahead = point_at(route, s_cum, s_now + 2 * r + self.s.carrot_m)
+            mids = [c + r * np.array([math.cos(th0 + sg * math.pi / 2), math.sin(th0 + sg * math.pi / 2)])
+                    for sg in (1, -1)]
+            sign = 1 if np.hypot(*(mids[0] - ahead)) <= np.hypot(*(mids[1] - ahead)) else -1
         images = used = 0
         result = "aborted"
         try:
@@ -868,7 +881,11 @@ class Sortie:
                     if got is None:
                         break
                     blk, lane0 = got
-                    lanes = self.know.lanes(blk, self.s.survey_line_spacing_m)[lane0:]
+                    # a block's lane plan is made when it is first taken, from where the
+                    # Scout is then, and kept for the sorties that resume it
+                    if "lane_plan" not in blk:
+                        blk["lane_plan"] = self.know.lanes(blk, self.s.survey_line_spacing_m, self.believed())
+                    lanes = blk["lane_plan"][lane0:]
                     self.blocks_used.append({"id": blk["id"], "lane0": lane0, "lanes": len(lanes) + lane0, "lane_end": lane0})
                     if not lanes:
                         self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
@@ -930,13 +947,19 @@ class Sortie:
             self.blocks_used[-1]["lane_end"] = lane0 + k0
             pts = [self.believed()] + [np.array(p) for a, z in lanes[k0:] for p in (a, z)]
             try:
-                self.follow(self.lane_route(pts), "survey", keep_used=k0 > 0)
+                self.follow(self.lane_route(pts), "survey")
                 return
             except Stuck as e:
                 b = self.believed()
                 k = k0 + int(np.argmin([seg_dist(b, a, z) for a, z in lanes[k0:]]))
                 self.ev("goal_dropped", goal=f"block {blk_id} lane {lane0 + k}", reason=str(e))
                 k0 = k + 1
+            except TurnHome:
+                # the block resumes at the lane the Scout is on
+                b = self.believed()
+                k = k0 + int(np.argmin([seg_dist(b, a, z) for a, z in lanes[k0:]]))
+                self.blocks_used[-1]["lane_end"] = lane0 + k
+                raise
 
     def lane_route(self, pts):
         """A route through lane end points, each leg planned on the orbital map."""
@@ -948,6 +971,17 @@ class Sortie:
             out.extend(leg[1:])
         return np.array(out)
 
+
+
+def sharp_turns(route, s_cum, angle=math.pi / 4):
+    """Arc lengths of the route's vertices where it turns by more than `angle`."""
+    v = np.diff(np.asarray(route, np.float64), axis=0)
+    n = np.hypot(*v.T)
+    ok = n > 1e-9
+    h = np.arctan2(v[:, 1], v[:, 0])
+    k = np.flatnonzero(ok[:-1] & ok[1:])
+    turn = np.abs((h[k + 1] - h[k] + math.pi) % (2 * math.pi) - math.pi)
+    return s_cum[k[turn > angle] + 1]
 
 
 def seg_dist(p, a, z):

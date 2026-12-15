@@ -26,6 +26,15 @@ crater-interior mask `interior`. `Ground.path` is the npz, for
 Development ground, shared by everyone: `dev-s89_134e-w00001`
 (site s89_134e, world seed 1, dock at (22117.5, -21057.5)).
 
+Crater-density grounds: `<ground>-c<density>`, the same box and seed built
+at a set density of craters >= 10 m per km² (`sim/site_ground.py
+--density`, made on first use by `sim/batch.py --density`). The ground's
+meta holds `crater_n_ge10_per_km2_set`, and `World` rebuilds the world at
+that density; the run record's `world_draws.crater_n_ge10_per_km2` is the
+density. The other draws of the seed (drift, dock error, deposit count)
+are unchanged; deposit positions are not, as they are drawn after the
+craters.
+
 ## Navigation: what the sortie calls
 
 The sortie (`sim/sortie.py`) holds the truth and drives the Scout. All

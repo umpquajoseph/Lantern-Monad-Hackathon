@@ -31,7 +31,7 @@ from sim.ice import Ice
 from sim.lidar import Lidar
 from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, schedule_landmarks
 from sim.record import ACTIVITIES, Recorder
-from sim.settings import Footprint, Settings
+from sim.settings import Footprint, Settings, WorldRanges
 from sim.terrain import campaign_world
 
 OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in ACTIVITIES)
@@ -58,7 +58,10 @@ class World:
         self.nav_kind = nav_kind
         self.ground = Ground.load(ground_name)
         g = self.ground
-        self.w = campaign_world(g.meta["site"], int(g.meta["seed"]))
+        # a ground built at a set crater density (sim/site_ground.py --density) is that world
+        dens = g.meta.get("crater_n_ge10_per_km2_set")
+        ranges = None if dens is None else replace(WorldRanges(), crater_n_ge10_per_km2=(dens, dens))
+        self.w = campaign_world(g.meta["site"], int(g.meta["seed"]), ranges)
         if int(g.meta["seed"]) != seed:
             raise ValueError(f"ground {ground_name} was built for world seed {g.meta['seed']}, not {seed}")
         self.geom = GridGeom(g.x0, g.y0, g.cell, g.shape)

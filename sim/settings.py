@@ -81,6 +81,8 @@ class Settings:
     lidar_hfov_deg: float = S(120.0, ASSUMED + "; horizontal field of view of the forward lidar")
     hazard_pad_cells: int = S(1, ASSUMED + "; lidar hazards widened by this many cells for the drift between "
                                           "seeing a hazard and passing it")
+    stall_m: float = 150.0              # assumed: driving with no progress along a route before it is replanned
+    pocket_escape_m: float = 6.0        # assumed: furthest the planner may step out of a sealed pocket of no-go cells
     dock_find_m: float = S(20.0, ASSUMED + "; a Scout this close to the dock finds it (dock lights); further is lost")
 
     pitch_limit_deg: float = S(15.0, "Bluethmann 2024 (NTRS 20240013903) p.4: VIPER 'Slopes up to 15 deg'")

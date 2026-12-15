@@ -23,6 +23,7 @@ import time
 from dataclasses import asdict, replace
 
 import numpy as np
+from scipy import ndimage
 
 from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
@@ -343,6 +344,20 @@ class Sortie:
                 self.plan_fail = "start enclosed" if sa is None else "target enclosed"
                 continue
             p = astar(blk, sa, sz)
+            if p is None:
+                # the start may sit in a sealed pocket of no-go cells (a fix arc
+                # can end against a crater's margin): step out to the nearest
+                # cell, within Settings.pocket_escape_m, joined to the target
+                lab, _ = ndimage.label(~blk)     # 4-connected: the planner never cuts a corner
+                if lab[sz] and lab[sz] != lab[sa]:
+                    ii, jj = np.nonzero(lab == lab[sz])
+                    d2 = (ii - sa[0]) ** 2 + (jj - sa[1]) ** 2
+                    k = int(np.argmin(d2))
+                    if d2[k] * geom.cell ** 2 <= self.s.pocket_escape_m ** 2:
+                        p2 = astar(blk, (int(ii[k]), int(jj[k])), sz)
+                        if p2 is not None:
+                            p = np.vstack([np.array([sa]), p2])
+                            self.ev("pocket_escape", believed=b, through_m=math.sqrt(d2[k]) * geom.cell)
             self.plan_fail = "no path in window" if p is None else None
             if p is not None:
                 p = shorten(blk, p)
@@ -412,6 +427,7 @@ class Sortie:
         lms = self.schedule(route, s_cum, 0.0)
         s = 0.0
         idle = 0
+        odo_progress = self.odo
         while True:
             steps0 = self.steps
             if idle >= 3 and s_cum[-1] - s < 15.0:
@@ -424,6 +440,8 @@ class Sortie:
                              int(np.searchsorted(s_cum, s + 3 * carrot)) + 1)
             s = max(s, s_prev)
             self.progress += s - s_prev
+            if s > s_prev + 0.5:
+                odo_progress = self.odo
             self.route_s = s
             if s_cum[-1] - s < 1.0 and float(np.hypot(*(route[-1] - b))) < 1.5:
                 return
@@ -457,17 +475,22 @@ class Sortie:
             if capped and float(np.hypot(*(target - b))) <= 3.0:
                 lms[0]["s"] = min(lms[0]["s"], s)        # at the landmark's point: fix now
                 continue
-            if self.goto(target, tol=min(2.0, carrot / 2), max_m=10.0) == "nopath":
+            stalled = self.odo - odo_progress > self.s.stall_m
+            if self.goto(target, tol=min(2.0, carrot / 2), max_m=10.0) == "nopath" or stalled:
+                if capped and not stalled:
+                    lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
+                    continue
                 if s_cum[-1] - s < 15.0:
                     return              # the route ends on ground known to be no-go: close enough
                 # carrot unreachable: try further along the route
-                for extra in (20, 40, 80, 160):
+                for extra in (() if stalled else (20, 40, 80, 160)):
                     if self.goto(point_at(route, s_cum, aim + extra), tol=min(2.0, carrot / 2), max_m=extra + 40) != "nopath":
                         break
                 else:
                     # replan from the orbital map to the route's end, once
                     why = getattr(self, "plan_fail", None)
                     fresh = None if replanned else self.know.route(b, route[-1])
+                    why = "no progress along the route" if stalled else why
                     self.ev("replan", kind=kind, s=s, why=why, believed=b, ok=fresh is not None)
                     if fresh is None:
                         raise Stuck(f"no path along {kind} route at s={s:.0f} ({why})")
@@ -600,7 +623,7 @@ class Sortie:
         R = math.hypot(f["r95"], r95_me)
         ring = 2.0 * self.s.footprint_radius_m
         th_max = 2 * math.pi * R / ring
-        th = [0.0]
+        th = [math.pi]              # from half a ring out: the reading on arrival covers the centre
         while th[-1] < th_max:      # points about 1 m apart along the spiral r = ring * th / 2 pi
             r = ring * th[-1] / (2 * math.pi)
             th.append(th[-1] + 1.0 / max(r, 0.5))
@@ -708,24 +731,15 @@ class Sortie:
                         self.blocks_used[-1]["lane_end"] = lane0
                         continue
                     self.activity = SURVEY
-                    pts = [self.believed()]
-                    for a_, z_ in lanes:
-                        pts += [np.array(a_), np.array(z_)]
-                    survey = self.lane_route(pts)
-                    s_cum = polyline_s(survey)
-                    self.lane_ends = [project(survey, s_cum, np.array(z_))[0] for _, z_ in lanes]
-                    try:
-                        self.follow(survey, "survey")
-                        self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
-                    except Stuck as e:
-                        # skip the lane it could not drive; a later sortie resumes after it
-                        done = sum(1 for se in self.lane_ends if se <= self.route_s + 1.0)
-                        self.blocks_used[-1]["lane_end"] = lane0 + done + 1
-                        self.ev("goal_dropped", goal=f"block {blk['id']} lane {lane0 + done}", reason=str(e))
-                    except TurnHome:
-                        done = sum(1 for se in self.lane_ends if se <= self.route_s + 1.0)
-                        self.blocks_used[-1]["lane_end"] = lane0 + done
-                        raise
+                    # each lane is its own route: from here to the lane start, then along it
+                    for k, (a_, z_) in enumerate(lanes):
+                        self.blocks_used[-1]["lane_end"] = lane0 + k
+                        lane = self.lane_route([self.believed(), np.array(a_), np.array(z_)])
+                        try:
+                            self.follow(lane, "survey")
+                        except Stuck as e:
+                            self.ev("goal_dropped", goal=f"block {blk['id']} lane {lane0 + k}", reason=str(e))
+                    self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
                 raise TurnHome()
             except TurnHome:
                 pass

@@ -1,0 +1,7 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+CameraModel.filter_recovery = augmented_mcl
+world ready in 6 s
+  S1-01: lost, 14.66 km, 115 fixes, 0 finds, 8 sightings, tasks 0, 328 s
+  S2-01: stuck, 13.43 km, 109 fixes, 0 finds, 9 sightings, tasks 0, 377 s
+record: C:\Monad-Hackathon-Project\data\runs\dev-camp-camera-amcl  (714 s); view it at http://localhost:8071/run.html?run=dev-camp-camera-amcl

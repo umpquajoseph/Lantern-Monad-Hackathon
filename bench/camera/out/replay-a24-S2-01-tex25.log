@@ -1,0 +1,5 @@
+S2-01: lost, 14.85 km, 122 fixes, 455 s; recorded lost, 14.56 km, 121 fixes
+S2-01 lost, 14.9 km: error inside r95 at 51% of poses; final error 46.5 m, r95 11.0 m
+  fix images 617: in->out 16, out->in 2, mean error change +0.039 m, median r95 after/before 0.97
+  per km: error 20.7, 45.2, 55.8, 41.8, 40.8, 22.0, 7.5, 2.2, 2.4, 6.8, 3.6, 3.6, 5.1, 27.3 m
+  per km: r95   19.4, 11.0, 17.2, 14.9, 13.3, 10.6, 9.0, 9.4, 10.1, 8.7, 10.4, 8.7, 8.6, 9.5 m

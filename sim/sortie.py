@@ -31,7 +31,7 @@ from sim.ice import Ice
 from sim.lidar import Lidar
 from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
-from sim.settings import Footprint, Settings, WorldRanges
+from sim.settings import CameraModel, Footprint, Settings, WorldRanges
 from sim.terrain import campaign_world
 
 OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in ACTIVITIES)
@@ -551,7 +551,8 @@ class Sortie:
     # ------------------------------------------------------------ fixes
     def fix(self, lm, route, s_cum, s_now):
         """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark
-        (plus the 95% bound if Settings.fix_offset_adds_r95),
+        (plus the 95% bound if Settings.fix_offset_adds_r95, up to
+        CameraModel.gate_m - Settings.fix_gate_margin_m),
         an image every 10 m, body turned to the landmark; if no image corrects
         the belief, the rest of the circle once."""
         prev = self.activity
@@ -560,8 +561,9 @@ class Sortie:
         self.fix_no += 1
         c = np.array([lm["x"], lm["y"]])
         r = lm["r"]
-        if self.s.fix_offset_adds_r95:
-            r += self.nav.estimate()[2]     # the 95% bound now (Settings.fix_offset_adds_r95)
+        if self.s.fix_offset_adds_r95:     # offset plus the 95% bound now, kept inside A24's 20 m gate
+            r = lm["d"] / 2 + min(self.s.fix_survey_offset_m + self.nav.estimate()[2],
+                                  CameraModel().gate_m - self.s.fix_gate_margin_m)
         odo0 = self.odo
         self.last_landmark = lm["map_id"]
         self.fix_guess.append(self.fix_cost_guess(route, lm))

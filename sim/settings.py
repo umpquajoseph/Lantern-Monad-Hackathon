@@ -57,6 +57,9 @@ class Settings:
     fix_offset_adds_r95: bool = S(False, ASSUMED + "; the paper's offset is fix_survey_offset_m (draft 4.1). "
                                     "True widens the half circle by the Scout's 95% position bound at the start "
                                     "of the fix")
+    fix_gate_margin_m: float = S(2.0, ASSUMED + "; with fix_offset_adds_r95, the widened offset stays this far "
+                                  "inside CameraModel.gate_m (A24 sec. III-E2: the filter runs only with a mapped "
+                                  "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "

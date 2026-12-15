@@ -29,7 +29,7 @@ from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
 from sim.ice import Ice
 from sim.lidar import Lidar
-from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, schedule_landmarks
+from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import Footprint, Settings, WorldRanges
 from sim.terrain import campaign_world
@@ -181,24 +181,21 @@ class Sortie:
 
     def home_plan(self):
         """The way home as the Scout would drive it now: the route to the
-        believed dock on its map, plus each fix scheduled on that route (half
-        circle, and the way out to it and back). Returns (metres, fixes, route m)."""
+        believed dock on its map, planned through the landmarks of its fixes.
+        Driving outside the half circles is scaled by detour(), the half
+        circles by fix_cost_factor(). Returns (metres, fixes, route m)."""
         b = self.believed()
         route = self.know.route(b, self.W.dock_map)
         if route is None:
             return np.inf, 0, np.inf
-        L = float(polyline_s(route)[-1]) * self.detour()
-        lms = schedule_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
-                                 self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_detour_m)
-        extra = 0.0
-        for lm in lms:
-            extra += self.fix_cost_guess(route, lm)
-        return L + extra * self.fix_cost_factor(), len(lms), L
+        route, lms = self.thread(route, log=False)
+        arcs = sum(self.fix_cost_guess(route, lm) for lm in lms)
+        L = (float(polyline_s(route)[-1]) - arcs) * self.detour()
+        return L + arcs * self.fix_cost_factor(), len(lms), L
 
     def fix_cost_guess(self, route, lm):
-        """A fix's distance by geometry: the half circle and the way out to it and back."""
-        off = project(route, polyline_s(route), np.array([lm["x"], lm["y"]]))[1]
-        return math.pi * lm["r"] + 2.0 * max(off - lm["r"], 0.0)
+        """A fix's distance by geometry: its half circle, which the route runs through."""
+        return math.pi * lm["r"]
 
     def fix_cost_factor(self):
         """Measured distance of this sortie's fixes over their geometric guess
@@ -236,7 +233,8 @@ class Sortie:
         tl = time.perf_counter()
         ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
         err = self.believed() - self.true
-        self.lidar.record(ti, tj, haz, err, self.corr)
+        self.lidar.record(ti, tj, haz, err, self.corr, self.odo)
+        self.lidar.drove(self.believed(), self.corr, self.odo)
         self.timing["lidar"] += time.perf_counter() - tl
         while self.odo >= self.next_reading:
             self.next_reading += self.s.reading_spacing_m
@@ -442,10 +440,10 @@ class Sortie:
         carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
-        self.ev("route", kind=kind, xy=route)
         self.route_used = set()
+        route, lms = self.thread(route)
+        self.ev("route", kind=kind, xy=route)
         s_cum = polyline_s(route)
-        lms = self.schedule(route, s_cum, 0.0)
         s = 0.0
         idle = 0
         odo_progress = self.odo
@@ -482,7 +480,6 @@ class Sortie:
                 # a fix's own driving (docs/spec.md step 4: out to the circle, the half
                 # circle, the full circle once) is not a stall along the route
                 odo_progress += self.odo - odo0
-                lms = self.schedule(route, s_cum, s)
                 continue
             # aim a carrot along the route; skip carrots on known hazards
             aim = s + carrot
@@ -521,21 +518,17 @@ class Sortie:
                     return self.follow(fresh, kind, carrot, replanned=True)
             idle = idle + 1 if self.steps == steps0 else 0
 
-    def schedule(self, route, s_cum, s_from):
-        """Landmarks for the rest of the route from arc length s_from."""
-        k = int(np.searchsorted(s_cum, s_from))
-        rest = np.vstack([point_at(route, s_cum, s_from), route[k:]]) if k < len(route) else route[-1:]
-        if len(rest) < 2:
-            return []
-        rejoin = float(np.hypot(*(rest[0] - self.believed())))
-        lms = schedule_landmarks(rest, self.crater_map, self.since_fix, self.s.fix_spacing_m,
-                                 self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_detour_m,
-                                 exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin)
-        for lm in lms:
-            lm["s"] += s_from
-            lm["reach"] += s_from
-        self.ev("landmarks", list=lms, s_from=s_from, since_fix=self.since_fix)
-        return lms
+    def thread(self, route, log=True):
+        """The route planned through its fix landmarks (sim/plan.py
+        thread_landmarks), counting the distance driven since the last fix
+        and from here to the route's start. Returns (route, landmarks)."""
+        rejoin = float(np.hypot(*(np.asarray(route[0]) - self.believed())))
+        route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
+                                      self.s.fix_crater_d_m, self.s.fix_survey_offset_m,
+                                      exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin)
+        if log:
+            self.ev("landmarks", list=lms, since_fix=self.since_fix)
+        return route, lms
 
     # ------------------------------------------------------------ fixes
     def fix(self, lm, route, s_cum, s_now):

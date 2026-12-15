@@ -23,7 +23,8 @@ it is, so its position error changes what its camera and lidar see.
 4. **Position fixes.** Fixes are due by distance driven, at the spacings in
    the paper's Table 1. When one is due, the Scout drives a half circle
    10 m outside a landmark crater 7.5 to 20 m across, chosen when the route
-   is planned. It takes an image every 10 m along the half circle without
+   is planned. The route is planned through the landmark: the Scout meets
+   its circle on the route and leaves the half circle on the route ahead. It takes an image every 10 m along the half circle without
    stopping. Lantern renders each lamp-lit view, detects the crater rims in
    it, and updates ShadowNav's particle filter against the landmark. The
    filter corrects only on these images. If no rim is seen, the Scout

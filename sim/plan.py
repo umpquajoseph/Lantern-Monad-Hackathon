@@ -14,10 +14,10 @@ knows, never on the truth.
   Settings.survey_line_spacing_m apart.
 - Routes: A* on the 1 m grid, shortened to straight segments (docs/spec.md:
   straight segments at top speed).
-- Fix landmarks (`schedule_landmarks`): for each fix, the mapped crater 7.5
-  to 20 m across whose half circle lies near the route at the latest point
-  before the fix falls due (docs/spec.md step 4, chosen when the route is
-  planned).
+- Fix landmarks (`thread_landmarks`): for each fix, a mapped crater 7.5 to
+  20 m across reached before the fix falls due; the route is planned through
+  it, its half circle replacing a stretch of route (docs/spec.md step 4,
+  chosen when the route is planned).
 """
 from __future__ import annotations
 
@@ -25,6 +25,8 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+
+from scipy.spatial import cKDTree
 
 from sim.grid_plan import astar, distance_field, nearest_free, shorten
 
@@ -228,64 +230,123 @@ def densify(xy, step):
     return np.array([point_at(xy, s, v) for v in np.linspace(0, s[-1], n + 1)])
 
 
-def schedule_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, detour_m, exclude=(),
-                       rejoin_m=0.0):
-    """Landmarks for the fixes along a route (docs/spec.md step 4).
+def half_circle(c, r, entry, step_m=2.0):
+    """Points on the half circle of centre c and radius r from `entry`
+    counter-clockwise to the opposite point, about step_m apart (ends kept).
+    Counter-clockwise is the way Sortie.fix drives it."""
+    th0 = math.atan2(entry[1] - c[1], entry[0] - c[0])
+    n = max(int(math.ceil(math.pi * r / step_m)), 2)
+    th = th0 + np.linspace(0.0, math.pi, n + 1)
+    return np.column_stack([c[0] + r * np.cos(th), c[1] + r * np.sin(th)])
 
-    route: (n, 2) believed xy. d_since_fix: distance driven since the last
-    fix when the route starts; rejoin_m: distance from here to the route's
-    start. For each fix, the candidate (a mapped crater with d in d_range
-    whose half circle, radius d/2 + offset_m, comes within detour_m of the
-    route) whose circle is reached latest at or before the fix falls due,
-    counting the driving along the route and out to the circle. If none is
-    reached before it, the first one after (logged as late). Returns a list
-    of dicts {map_id, x, y, d, r, s, reach, late}; s is the route point the
-    Scout leaves the route at.
-    `exclude`: map ids not to use (landmarks already used on this route).
+
+def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, exclude=(), rejoin_m=0.0):
+    """Plan a route through its fix landmarks (docs/spec.md step 4: the
+    landmark is chosen when the route is planned, and the route passes it).
+
+    route: (n, 2) believed xy, planned on the orbital map. A candidate is a
+    mapped crater with d in d_range. Its circle, radius r = d/2 + offset_m,
+    is driven as the half circle between two opposite points on the
+    diameter along the route's direction there: the entry behind, the exit
+    ahead. The route leaves its line where the entry projects onto it, runs
+    to the entry, drives the half circle, and goes from the exit to where the
+    exit projects onto the line; the half circle and these two legs replace
+    the stretch of route between. A route that passes through the circle has
+    short legs; one that passes off to the side bends out to it.
+
+    For each fix, the distance driven since the last fix up to the entry
+    must be at most spacing_m: it runs from the last exit, or for the first
+    fix from d_since_fix plus rejoin_m (from here to the route's start).
+    Among the candidates that meet it, the one that advances furthest along
+    the route net of its two legs. If none meets it, the one reached first,
+    logged as late. `exclude`: map ids not to use.
+
+    Returns (route with the half circles in it, landmarks): each landmark is
+    {map_id, x, y, d, r, s, s_exit, late}, s and s_exit the arc lengths of
+    its entry and exit on the returned route.
     """
     if route is None or len(route) < 2 or not len(crater_map):
-        return []
+        return route, []
+    route = np.asarray(route, np.float64)
     s_cum = polyline_s(route)
-    pts = densify(route, 5.0)
+    pts = densify(route, 1.0)
     s_pts = polyline_s(pts)
     lo, hi = d_range
+    cm = np.asarray(crater_map, np.float64)
+    ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+    ok = np.array([m for m in ok if m not in exclude], np.int64)
+    if not len(ok):
+        return route, []
+    # candidates within reach: the legs out and back must fit one spacing
+    dist, k_near = cKDTree(pts).query(cm[ok, :2])
+    reach = cm[ok, 2] / 2 + offset_m + spacing_m / 2
     cand = []
-    for mid, (x, y, d) in enumerate(crater_map):
-        if not (lo <= d <= hi) or mid in exclude:
-            continue
+    for mid, dd, k in zip(ok[dist <= reach], dist[dist <= reach], k_near[dist <= reach]):
+        x, y, d = cm[mid]
+        c = np.array([x, y])
         r = d / 2.0 + offset_m
-        dist = np.hypot(pts[:, 0] - x, pts[:, 1] - y)
-        k = int(np.argmin(dist))
-        if dist[k] > r + detour_m:
+        s_c = float(s_pts[k])
+        u = point_at(route, s_cum, s_c + 5.0) - point_at(route, s_cum, s_c - 5.0)
+        nu = float(np.hypot(*u))
+        if nu < 1e-6:
             continue
-        if s_pts[k] < 1.0:
-            continue            # beside the start: not ahead
-        out_m = max(float(dist[k]) - r, 0.0)       # from the route out to the circle
-        cand.append((float(s_pts[k]), out_m, mid, float(x), float(y), float(d), r))
-    cand.sort()
-    out = []
-    # a candidate's circle is reached after (route to its point) + (out to the circle)
-    due = spacing_m - d_since_fix - rejoin_m
-    s_last = -1e9
-    back = 0.0          # after a fix: back from the circle to the route
+        u /= nu
+        entry, exit_ = c - r * u, c + r * u
+        # project the ends onto the route near the landmark
+        k_lo = max(int(np.searchsorted(s_cum, s_c - 2 * r - dd, side="right")) - 1, 0)
+        k_hi = int(np.searchsorted(s_cum, s_c + 2 * r + dd)) + 1
+        s_a, leg_a = project(route, s_cum, entry, k_lo, k_hi)
+        s_b, leg_b = project(route, s_cum, exit_, k_lo, k_hi)
+        if s_a < 1.0 or s_b <= s_a:
+            continue                    # at the route's start, or not ahead
+        cand.append((s_a, s_b, leg_a, leg_b, int(mid), float(x), float(y), float(d), r, entry, exit_))
+    cand.sort(key=lambda c: c[0])
+    chosen = []
+    cur = 0.0                           # route arc length the Scout is back on
+    carry = d_since_fix + rejoin_m      # driven since the last fix when it is back on the route
     while True:
-        before = [c for c in cand if s_last < c[0] and c[0] + c[1] <= due]
-        late = False
-        if before:
-            c = before[-1]
-        else:
-            after = [c for c in cand if c[0] > s_last and c[0] + c[1] > due]
-            if not after:
-                break
-            c = after[0]
-            late = True
-        s, out_m, mid, x, y, d, r = c
-        out.append({"map_id": int(mid), "x": x, "y": y, "d": d, "r": r, "s": s, "reach": s + out_m, "late": late})
-        s_last = s
-        # the next is due spacing_m after this fix's last image, which ends about
-        # a circle diameter on, then back to the route
-        back = out_m + 2 * r
-        due = s + spacing_m - back
-        if due > s_cum[-1] + spacing_m:
+        ahead = [c for c in cand if c[0] > cur]
+        if not ahead:
             break
-    return out
+        cost = [carry + (c[0] - cur) + c[2] for c in ahead]
+        fit = [c for c, v in zip(ahead, cost) if v <= spacing_m]
+        late = not fit
+        if fit:
+            c = max(fit, key=lambda c: c[1] - c[2] - c[3])
+        else:
+            c = ahead[int(np.argmin(cost))]
+        chosen.append((c, late))
+        cur = c[1]
+        carry = c[3]
+    # build the route: the line up to each leg out, the half circle, the leg back
+    out = [route[0]]
+    L = 0.0
+    lms = []
+
+    def add(p):
+        nonlocal L
+        p = np.asarray(p, np.float64)
+        step = float(np.hypot(*(p - out[-1])))
+        if step > 1e-6:
+            L += step
+            out.append(p)
+
+    def stretch(a, b):
+        """Route vertices strictly between arc lengths a and b, then the point at b."""
+        for k in np.flatnonzero((s_cum > a) & (s_cum < b)):
+            add(route[k])
+        add(point_at(route, s_cum, b))
+
+    s_from = 0.0
+    for (s_a, s_b, leg_a, leg_b, mid, x, y, d, r, entry, exit_), late in chosen:
+        stretch(s_from, s_a)
+        arc = half_circle(np.array([x, y]), r, entry)
+        add(arc[0])
+        s_entry = L
+        for p in arc[1:]:
+            add(p)
+        lms.append({"map_id": mid, "x": x, "y": y, "d": d, "r": r, "s": s_entry, "s_exit": L, "late": late})
+        add(point_at(route, s_cum, s_b))
+        s_from = s_b
+    stretch(s_from, s_cum[-1])
+    return np.array(out), lms

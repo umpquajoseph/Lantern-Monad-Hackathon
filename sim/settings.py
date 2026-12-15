@@ -69,7 +69,6 @@ class Settings:
     reading_sigma_wt: float = S(0.2, ASSUMED + "; 1-sigma noise of one spectrometer reading")
     find_merge_m: float = S(20.0, ASSUMED + "; a strong reading this close to a known find is the same find")
     survey_block_m: float = S(400.0, ASSUMED + "; side of the square survey blocks the dock assigns")
-    fix_detour_m: float = S(30.0, ASSUMED + "; a landmark's half circle may lie this far off the route")
     odometry_slip_from_world: bool = S(True, ASSUMED + "; wheel slip makes odometry over-count by the world's "
                                              "drift_frac on every metre (WorldRanges.drift_frac, draft 4.6)")
 

@@ -802,6 +802,8 @@ def main():
     summ = so.run(lambda: (queue.pop(0), 0) if queue else None)
     W.rec.extra["finds"] = so.new_finds
     d = W.rec.write()
+    from sim.webprep import prep
+    prep(run_id)
     print({k: (round(v, 1) if isinstance(v, float) else v) for k, v in summ.items()})
     print(f"record: {d}")
 

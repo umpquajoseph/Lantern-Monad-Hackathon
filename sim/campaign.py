@@ -218,7 +218,10 @@ def main():
     C = Campaign(a.ground, a.seed, Settings(), a.nav, run_id, a.scouts, a.sorties, not a.no_refine, a.rng)
     print(f"world ready in {time.perf_counter() - t0:.0f} s")
     C.run()
-    print(f"record: {C.W.rec.write()}  ({time.perf_counter() - t0:.0f} s)")
+    d = C.W.rec.write()
+    from sim.webprep import prep
+    prep(run_id)
+    print(f"record: {d}  ({time.perf_counter() - t0:.0f} s); view it at http://localhost:8071/run.html?run={run_id}")
 
 
 if __name__ == "__main__":

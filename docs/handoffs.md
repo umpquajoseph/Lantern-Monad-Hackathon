@@ -87,5 +87,16 @@ Written by `sim/record.py`, under `DATA/runs/<run_id>/`:
 - `frames/<sortie_id>/<k>.jpg`: each fix image's thumb, numbered by the
   `frame` field of its `fix_image` event.
 
-`sim/look.py` turns a run into pictures and `sim/rules.py` checks it
-against the spec. Mission Control reads the same record.
+- `readings_<sortie_id>.npy`: float32 rows, columns in `reading_columns`.
+- `view/ground.jpg`, `view/view.json`: written by `sim/webprep.py` for
+  Mission Control (ground image and extent, true craters, crater map at
+  the start, ice, dock). `sim.sortie` and `sim.campaign` write them.
+
+`sim/campaign.py` adds dock events (`dock`, `crater_added`,
+`find_assigned`) with `sortie` set to the sortie just home, and the
+sortie summaries carry `blocks` (lane range surveyed per block).
+
+Three readers, one record: `sim/look.py` (pictures), `sim/rules.py` (the
+rule check, written to `look/<sortie>_rules.txt`) and Mission Control's
+run viewer (`web/run.html`, served by `python web/serve.py 8071`, which
+maps `/runs/` to `DATA/runs`).

@@ -1,19 +1,22 @@
 # Where things stand
 
-Lantern is being rebuilt on `lantern-rebuild` against `docs/spec.md`, one
-sortie at a time until the paper runs.
+Lantern is being rebuilt on `lantern-rebuild` against `docs/spec.md`.
 
-- **Leader** (`lantern-rebuild`): the sortie (drive, dead reckoning,
-  lidar check, ice readings, battery, turn home), the run record, the
-  harness that makes every run visible (`sim/look.py` pictures,
-  `sim/rules.py` rule check), and Mission Control's run reader.
+- **Leader** (`lantern-rebuild`): the sortie (steps 1-7), the campaign
+  from one dock (steps 8-9: crater merge, checks by a second Scout,
+  drilling), the run record, and the harness: `sim/look.py` pictures,
+  `sim/rules.py` rule check, Mission Control's run viewer `web/run.html`.
 - **camera** (`lantern-camera`, brief `docs/briefs/camera.md`): rendering,
   rim detection, the particle filter and sightings, behind the interface
   in `docs/handoffs.md`.
 
-Until the camera fix lands, the sortie runs on `sim/nav_standin.py`,
-which is never used for a paper number.
+Until the camera fix lands, runs use `sim/nav_standin.py`, which is never
+used for a paper number. Two Scouts x two sorties on the stand-in: all
+home, every rule passes but two steps on 15.4 deg ground in 60 km.
 
-Next after both: one sortie on the camera fix, read through the harness;
-then two Scouts over two sorties for the dock merge and the second
-Scout's check; then the paper runs, on Joseph's go.
+Open findings for the paper's owner: fixes take 52-57% of distance
+driven; lanes 20 m apart (assumed) pass within reach of about 60% of
+deposits of 7-12 m radius.
+
+Next: wire the camera fix (`--nav camera`), one sortie through the
+harness, then two Scouts x two sorties; then the paper runs, on Joseph's go.

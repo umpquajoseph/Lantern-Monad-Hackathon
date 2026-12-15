@@ -210,9 +210,18 @@ class Sortie:
         return max(sum(self.fix_odo[:len(self.fix_guess)]) / max(sum(self.fix_guess), 1.0), 1.0)
 
     # ------------------------------------------------------------ one step
+    def look(self):
+        """One lidar scan from the true pose, written into the record."""
+        tl = time.perf_counter()
+        ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
+        self.lidar.record(ti, tj, haz, self.true, self.believed(), self.corr, self.odo)
+        self.timing["lidar"] += time.perf_counter() - tl
+
     def step(self, target, face=None):
         """Move up to one step toward `target` (believed frame). The body
-        faces `face` if given (crabbing during a fix), else the motion."""
+        faces `face` if given (crabbing during a fix), else the motion. On a
+        new heading the lidar looks first; a step onto ground it has seen as
+        a core hazard (docs/spec.md step 2) is refused: returns 0."""
         t0 = time.perf_counter()
         b = self.believed()
         v = np.asarray(target, np.float64) - b
@@ -221,7 +230,12 @@ class Sortie:
             return 0.0
         d = min(self.s.step_m, dist)
         u = v / dist
-        self.heading = math.atan2(*(np.asarray(face) - b)[::-1]) if face is not None else math.atan2(u[1], u[0])
+        heading = math.atan2(*(np.asarray(face) - b)[::-1]) if face is not None else math.atan2(u[1], u[0])
+        if heading != self.heading:
+            self.heading = heading
+            self.look()
+        if self.lidar.core_ahead(self.true, b, self.corr, u * d):
+            return 0.0
         # truth: heading exact, distance short of what odometry counts by the slip
         self.true += u * d * (1.0 - self.slip)
         tn = time.perf_counter()
@@ -235,12 +249,8 @@ class Sortie:
         self.steps += 1
         if self.steps > self.s.max_steps:
             raise Stuck("max_steps")
-        tl = time.perf_counter()
-        ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
-        err = self.believed() - self.true
-        self.lidar.record(ti, tj, haz, err, self.corr, self.odo)
-        self.lidar.drove(self.true, err, self.corr, self.odo)
-        self.timing["lidar"] += time.perf_counter() - tl
+        self.look()
+        self.lidar.drove(self.true, self.believed(), self.corr, self.odo)
         while self.odo >= self.next_reading:
             self.next_reading += self.s.reading_spacing_m
             self.read_ice()
@@ -419,6 +429,7 @@ class Sortie:
         path = None
         k = 1
         driven = 0.0
+        refused = 0
         while float(np.hypot(*(target - self.believed()))) > tol:
             if path is None or k >= len(path) or not self.path_clear(path, k, 15.0):
                 if path is not None and k < len(path):
@@ -432,7 +443,15 @@ class Sortie:
             if k >= len(path):
                 # the path ends at the free cell nearest a target on no-go ground
                 return "nopath" if float(np.hypot(*(target - self.believed()))) > tol else "arrived"
-            driven += self.step(path[k], face=face)
+            d = self.step(path[k], face=face)
+            if d == 0.0:
+                refused += 1
+                if refused >= 3:
+                    return "nopath"
+                path = None             # the lidar saw a hazard on the next step: plan again
+                continue
+            refused = 0
+            driven += d
             if max_m is not None and driven > max_m:
                 return "budget"
         return "arrived"
@@ -440,7 +459,9 @@ class Sortie:
     # ------------------------------------------------------------ routes
     def follow(self, route, kind, carrot=None, replanned=False, thread=True):
         """Follow a believed-frame route to its end, fixing on schedule.
-        thread=False drives the route as given, with no landmarks in it."""
+        thread=False drives the route as given, with no landmarks in it; a
+        fix that falls due on it is made at the nearest landmark, and the
+        route resumes where the Scout left it."""
         carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
@@ -471,6 +492,14 @@ class Sortie:
             self.route_s = s
             if s_cum[-1] - s < 1.0 and float(np.hypot(*(route[-1] - b))) < 1.5:
                 return
+            if not thread and self.since_fix >= self.s.fix_spacing_m:
+                lm = self.nearest_landmark()
+                if lm is not None:
+                    odo0 = self.odo
+                    self.fix(lm, route, s_cum, s)
+                    self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * lm["r"])
+                    odo_progress += self.odo - odo0     # the fix and the way back are not a stall
+                    continue    # s is unchanged: the route resumes where it was left
             # a fix starts where the route meets the landmark's circle, or at the
             # route point nearest the landmark when the route stays outside it
             if lms and (s >= lms[0]["s"] - 2.0
@@ -508,6 +537,12 @@ class Sortie:
                     break
                 aim += 5.0
                 target = point_at(route, s_cum, aim)
+            # on a tight curve (the inside of a search spiral) the carrot can lie
+            # within the arrival tolerance: move it on until driving to it moves the Scout
+            tol = min(2.0, carrot / 2)
+            while float(np.hypot(*(target - b))) <= tol and aim < s_cum[-1]:
+                aim += 1.0
+                target = point_at(route, s_cum, aim)
             capped = bool(lms) and lms[0]["s"] <= aim
             if capped:
                 target = point_at(route, s_cum, lms[0]["s"])
@@ -515,7 +550,7 @@ class Sortie:
                 lms[0]["s"] = min(lms[0]["s"], s)        # at the landmark's point: fix now
                 continue
             stalled = self.odo - odo_progress > self.s.stall_m
-            if self.goto(target, tol=min(2.0, carrot / 2), max_m=10.0) == "nopath" or stalled:
+            if self.goto(target, tol=tol, max_m=10.0) == "nopath" or stalled:
                 if capped and not stalled:
                     lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
                     continue
@@ -549,6 +584,21 @@ class Sortie:
         return route, lms
 
     # ------------------------------------------------------------ fixes
+    def nearest_landmark(self):
+        """The mapped crater in the landmark size range whose circle (d/2 +
+        fix_survey_offset_m) is nearest the believed position, other than the
+        last landmark; None if there is none."""
+        cm = np.asarray(self.crater_map, np.float64)
+        lo, hi = self.s.fix_crater_d_m
+        ok = [k for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi)) if int(k) != self.last_landmark]
+        if not ok:
+            return None
+        b = self.believed()
+        r = cm[ok, 2] / 2 + self.s.fix_survey_offset_m
+        k = ok[int(np.argmin(np.abs(np.hypot(cm[ok, 0] - b[0], cm[ok, 1] - b[1]) - r)))]
+        x, y, d = (float(v) for v in cm[k, :3])
+        return {"map_id": int(k), "x": x, "y": y, "d": d, "r": d / 2 + self.s.fix_survey_offset_m, "late": True}
+
     def fix(self, lm, route, s_cum, s_now):
         """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark
         (plus the 95% bound if Settings.fix_offset_adds_r95, up to
@@ -624,7 +674,8 @@ class Sortie:
                     continue
             else:
                 while float(np.hypot(*(p - self.believed()))) > 1e-3:
-                    self.step(p, face=c)
+                    if self.step(p, face=c) == 0.0:
+                        break           # the lidar saw a hazard on the step
             if a + 1e-6 >= next_img:
                 images += 1
                 used += self.fix_image(c)

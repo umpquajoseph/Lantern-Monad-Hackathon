@@ -19,13 +19,15 @@ hazard is held only while the drift since it was seen stays inside its
 padding: hazard_pad_cells of ground cell over Settings.drift_frac metres of
 driving (1 m / 0.02 = 50 m). Older hazards are dropped and seen again when
 the Scout comes back in range, as rover hazard maps drop data away from the
-rover (GESTALT, Goldberg 2002 Table 1, grid-dist-timeout). Where the
+rover (GESTALT, Goldberg 2002 Table 1, grid-dist-timeout). The record keeps
+a hazard's core (the slope and crater test itself) apart from its padding. Where the
 record holds a recent view, it decides: the crater map blocks only ground
 the lidar has not seen in that time (docs/spec.md step 2: routes are planned
 on the map, the lidar keeps the Scout off slopes and out of craters). Every cell
-under the Scout's body (Footprint.side_m square) as it drives is clear for
-as long: the Scout was there, so a later scan whose padding shifts onto it
-by a cell of drift does not shut the way it came.
+under the Scout's body (Footprint.side_m square) as it drives is clear of
+padding for as long: the Scout was there, so a later scan whose padding
+shifts onto it by a cell of drift does not shut the way it came. A core
+hazard stays blocked whatever the Scout drove over.
 """
 from __future__ import annotations
 
@@ -43,9 +45,9 @@ class Lidar:
         self.range_m = settings.lidar_range_m
         self.half_fov = math.radians(settings.lidar_hfov_deg) / 2
         interior = binary_dilation(ground.interior, iterations=1)
-        haz = (ground.tilt > settings.pitch_limit_deg) | interior
-        if settings.hazard_pad_cells:
-            haz = binary_dilation(haz, iterations=settings.hazard_pad_cells)
+        core = (ground.tilt > settings.pitch_limit_deg) | interior
+        haz = binary_dilation(core, iterations=settings.hazard_pad_cells) if settings.hazard_pad_cells else core
+        self.hazard_core = core
         self.hazard_true = haz
         c = ground.cell
         n = int(math.ceil(self.range_m / c))
@@ -55,7 +57,8 @@ class Lidar:
         self.off_i = di[keep]
         self.off_j = dj[keep]
         self.off_ang = np.arctan2(di[keep], dj[keep])
-        # hazards seen, in the dead-reckoning frame on the ground's grid: 0 unseen, 1 clear, 2 hazard
+        # hazards seen, in the dead-reckoning frame on the ground's grid: 0 unseen, 1 clear,
+        # 2 padding, 3 core hazard
         self.seen = np.zeros(ground.shape, np.uint8)
         self.seen_odo = np.zeros(ground.shape, np.float32)     # odometer when each cell was last seen
         self.driven_odo = np.full(ground.shape, -np.inf, np.float32)   # odometer when the Scout's centre was there
@@ -65,7 +68,8 @@ class Lidar:
     def scan(self, true_xy, heading, belief_minus_dr):
         """One scan from the true pose. belief_minus_dr: (bx - x_dr, by - y_dr),
         the sum of fix corrections, so dr = believed - belief_minus_dr.
-        Returns the number of hazard cells seen and their true xy."""
+        Returns the cells seen (ti, tj) and each one's code: 0 clear, 1
+        padding, 2 core hazard."""
         g = self.g
         a = (self.off_ang - heading + math.pi) % (2 * math.pi) - math.pi
         m = np.abs(a) <= self.half_fov
@@ -74,43 +78,63 @@ class Lidar:
         tj = j0 + self.off_j[m]
         ok = (ti >= 0) & (tj >= 0) & (ti < g.shape[0]) & (tj < g.shape[1])
         ti, tj = ti[ok], tj[ok]
-        haz = self.hazard_true[ti, tj]
+        haz = self.hazard_true[ti, tj].astype(np.uint8) + self.hazard_core[ti, tj]
         return ti, tj, haz
 
-    def record(self, ti, tj, haz, err_xy, corr_xy, odo):
-        """Write a scan into the dead-reckoning record. err_xy: believed - true
-        position of the Scout now; corr_xy: sum of fix corrections; odo: the
-        Scout's odometer."""
+    def shift(self, true_xy, believed_xy, corr_xy):
+        """Cell offset from the ground's grid to the record: the Scout's
+        believed cell less its true cell, less the fix corrections. A hazard
+        keeps its whole-cell offset from the Scout's own cell, so the record
+        and the Scout's believed cell agree."""
+        ti, tj = self.g.ij(*true_xy)
+        bi, bj = self.g.ij(*believed_xy)
+        return (int(bi - ti) - int(round(corr_xy[1] / self.g.cell)),
+                int(bj - tj) - int(round(corr_xy[0] / self.g.cell)))
+
+    def record(self, ti, tj, haz, true_xy, believed_xy, corr_xy, odo):
+        """Write a scan into the dead-reckoning record. corr_xy: sum of fix
+        corrections; odo: the Scout's odometer."""
         g = self.g
-        sh_j = int(round((err_xy[0] - corr_xy[0]) / g.cell))
-        sh_i = int(round((err_xy[1] - corr_xy[1]) / g.cell))
+        sh_i, sh_j = self.shift(true_xy, believed_xy, corr_xy)
         ri = ti + sh_i
         rj = tj + sh_j
         ok = (ri >= 0) & (rj >= 0) & (ri < g.shape[0]) & (rj < g.shape[1])
-        self.seen[ri[ok], rj[ok]] = np.where(haz[ok], 2, 1)
+        self.seen[ri[ok], rj[ok]] = haz[ok] + 1
         self.seen_odo[ri[ok], rj[ok]] = odo
         self.odo = odo
 
-    def drove(self, true_xy, err_xy, corr_xy, odo):
+    def drove(self, true_xy, believed_xy, corr_xy, odo):
         """The Scout's centre is at true_xy: the cells under its body, placed in
-        the record as record() places a scan (err_xy, corr_xy as there)."""
+        the record as record() places a scan."""
         g = self.g
         h = Footprint().side_m / 2
         i0, j0 = g.ij(true_xy[0] - h, true_xy[1] - h)
         i1, j1 = g.ij(true_xy[0] + h, true_xy[1] + h)
-        di = int(round((err_xy[1] - corr_xy[1]) / g.cell))
-        dj = int(round((err_xy[0] - corr_xy[0]) / g.cell))
-        a0, a1 = sorted((i0 + di, i1 + di))
-        b0, b1 = sorted((j0 + dj, j1 + dj))
+        di, dj = self.shift(true_xy, believed_xy, corr_xy)
+        a0, a1 = sorted((int(i0) + di, int(i1) + di))
+        b0, b1 = sorted((int(j0) + dj, int(j1) + dj))
         a0, b0 = max(a0, 0), max(b0, 0)
         a1, b1 = min(a1 + 1, g.shape[0]), min(b1 + 1, g.shape[1])
         if a1 > a0 and b1 > b0:
             self.driven_odo[a0:a1, b0:b1] = odo
 
+    def core_ahead(self, true_xy, believed_xy, corr_xy, move_xy):
+        """The ground one commanded move (move_xy) from the Scout was seen as a
+        core hazard within the last memory_m of driving. The lidar measures a
+        hazard relative to the Scout, so the cell is found by that offset."""
+        g = self.g
+        di, dj = self.shift(true_xy, believed_xy, corr_xy)
+        i, j = g.ij(true_xy[0] + move_xy[0], true_xy[1] + move_xy[1])
+        a, b = int(i) + di, int(j) + dj
+        if not (0 <= a < g.shape[0] and 0 <= b < g.shape[1]):
+            return False
+        return bool(self.seen[a, b] == 3 and self.odo - self.seen_odo[a, b] <= self.memory_m)
+
     def window(self, win, corr_xy):
         """The record in the believed frame over window (i0, j0, i1, j1), as
         (hazard, clear): cells seen within the last memory_m of driving as a
-        hazard or as clear. A cell the Scout drove over in that time is clear."""
+        hazard or as clear. A cell the Scout drove over in that time is clear
+        unless it was seen as a core hazard."""
         g = self.g
         sh_j = int(round(corr_xy[0] / g.cell))
         sh_i = int(round(corr_xy[1] / g.cell))
@@ -126,6 +150,7 @@ class Lidar:
             recent = self.odo - self.seen_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             driven = self.odo - self.driven_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             out = (slice(ca0 - a0, ca1 - a0), slice(cb0 - b0, cb1 - b0))
-            haz[out] = (seen == 2) & recent & ~driven
-            clr[out] = ((seen == 1) & recent) | driven
+            core = (seen == 3) & recent
+            haz[out] = core | ((seen == 2) & recent & ~driven)
+            clr[out] = ((seen == 1) & recent) | (driven & ~core)
         return haz, clr

@@ -1,21 +1,25 @@
 """Run a seeded batch of campaigns side by side and summarise them.
 
-    python -m sim.batch --name sweep1 --nav camera --scouts 1 3 5 \\
+    python -m sim.batch --name sweep1 --nav camera --seeds 1 2 3 --scouts 1 3 5 \\
         --density 106 336 1540 --refine on off --reps 3 --sorties 4 --workers 3
 
-Each combination of crater density x Scouts x fix spacing x map refinement
-x repetition is one campaign (`python -m sim.campaign`), run as its own
-process with its own random draws (--rng = repetition). --workers
+Each combination of world seed x crater density x Scouts x fix spacing x
+map refinement x repetition is one campaign (`python -m sim.campaign`),
+run as its own process with its own random draws (--rng = repetition).
+A world seed draws the world's values (WorldRanges: odometry slip, map
+completeness, ice, dock registration) and its craters. --workers
 campaigns run at once. Run ids are
-<name>-c<density>-n<scouts>-f<spacing>-<on|off>-r<rep>. A campaign whose
-record already exists is skipped, so a stopped batch resumes.
+<name>-w<seed>-c<density>-n<scouts>-f<spacing>-<on|off>-r<rep>. A campaign
+whose record already exists is skipped, so a stopped batch resumes.
 
 Fix spacings default to the five of the draft's Table 1 (TABLE1_SPACINGS);
 each run's drill_limit_m is the limit of the column its spacing comes from.
-A crater density is a run ground of its own: --ground built again at that
-density over the same box (sim/site_ground.py --density), named
-<ground>-c<density>, built once and reused. Without --density the runs use
---ground as it is, at its seed's drawn density.
+A run ground belongs to one world seed. Each seed and crater density is a
+run ground of its own: --ground built again for that seed at that density
+over the same box (sim/site_ground.py --density), named
+<ground>-c<density> with --ground's w<seed> tag set to the seed, built
+once and reused. Without --density a seed's ground has its seed's drawn
+density.
 
 Writes DATA/runs/batches/<name>.json: every run's parameters and, per
 run, the share of sorties home with the reserve, fixes per sortie, the
@@ -52,19 +56,26 @@ TABLE1_SPACINGS = {
 }
 
 
-def ground_at_density(base, density):
-    """The run ground `base` built again at a set crater density (craters
-    >= 10 m per km2), over the same box; built on first use."""
-    if density is None:
-        return base
+def ground_for(base, seed, density):
+    """The run ground `base` built again for world seed `seed` at a set crater
+    density (craters >= 10 m per km2, None: the seed's drawn density), over
+    the same box; built on first use."""
     from sim.ground import ground_path
-    name = f"{base}-c{density:g}"
+    with np.load(ground_path(base)) as f:
+        meta = json.loads(str(f["meta"]))
+    b_seed = int(meta["seed"])
+    if seed == b_seed:
+        name = base
+    elif f"w{b_seed:05d}" in base:
+        name = base.replace(f"w{b_seed:05d}", f"w{seed:05d}")
+    else:
+        name = f"{base}-w{seed:05d}"
+    if density is not None:
+        name = f"{name}-c{density:g}"
     if ground_path(name).exists():
         return name
     from sim.site_ground import build_ground
-    with np.load(ground_path(base)) as f:
-        meta = json.loads(str(f["meta"]))
-    build_ground(meta["site"], int(meta["seed"]), *meta["box"], name=name, density=density,
+    build_ground(meta["site"], seed, *meta["box"], name=name, density=density,
                  rough_rms_m=meta["roughness_rms_m"])
     return name
 
@@ -131,7 +142,8 @@ def summarise(rid):
     odo_m = sum(s["odo_m"] for s in so)
     errs = np.concatenate([np.hypot(P[:, C["x"]] - P[:, C["bx"]], P[:, C["y"]] - P[:, C["by"]])
                            for P in r["poses"].values()]) if r["poses"] else np.zeros(1)
-    return {"sorties": len(so), "home": ok, "home_with_reserve": with_reserve,
+    return {"slip": r["world_draws"]["drift_frac"], "sorties": len(so), "home": ok,
+            "home_with_reserve": with_reserve,
             "outcomes": [s["outcome"] for s in so],
             "fixes_per_sortie": float(np.mean([s["fixes"] for s in so])) if so else 0.0,
             "odo_per_sortie_m": odo_m / len(so) if so else 0.0,
@@ -146,7 +158,7 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--nav", default="camera", choices=["standin", "camera"])
     ap.add_argument("--ground", default="dev-s89_134e-w00001")
-    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--seeds", type=int, nargs="+", default=[1], help="world seeds (WorldRanges draws)")
     ap.add_argument("--scouts", type=int, nargs="+", default=[1])
     ap.add_argument("--spacing", type=float, nargs="+", default=list(TABLE1_SPACINGS),
                     help="fix spacings, m; default the five of draft Table 1")
@@ -162,11 +174,11 @@ def main():
     a = ap.parse_args()
     jobs = []
     densities = a.density or [None]
-    grounds = {c: ground_at_density(a.ground, c) for c in densities}
-    for c, n, f, rf, rep in itertools.product(densities, a.scouts, a.spacing, a.refine, range(a.reps)):
+    grounds = {(w, c): ground_for(a.ground, w, c) for w in a.seeds for c in densities}
+    for w, c, n, f, rf, rep in itertools.product(a.seeds, densities, a.scouts, a.spacing, a.refine, range(a.reps)):
         tag = "" if c is None else f"-c{c:g}"
-        jobs.append({"id": f"{a.name}{tag}-n{n}-f{f:g}-{rf}-r{rep}", "nav": a.nav, "ground": grounds[c],
-                     "seed": a.seed, "density": c, "scouts": n, "spacing": f, "limit": TABLE1_SPACINGS.get(f),
+        jobs.append({"id": f"{a.name}-w{w}{tag}-n{n}-f{f:g}-{rf}-r{rep}", "nav": a.nav, "ground": grounds[w, c],
+                     "seed": w, "density": c, "scouts": n, "spacing": f, "limit": TABLE1_SPACINGS.get(f),
                      "refine": rf == "on", "rep": rep, "sorties": a.sorties})
     out_dir = RUNS_DIR / "batches"
     log_dir = out_dir / f"{a.name}_logs"
@@ -191,7 +203,8 @@ def main():
     path.write_text(json.dumps({"args": vars(a), "batch_wall_s": time.perf_counter() - t0, "runs": rows}, indent=1))
     for row in rows:
         if "sorties" in row:
-            print(f"{row['id']}: {row['home_with_reserve']}/{row['sorties']} home with reserve, "
+            print(f"{row['id']}: world seed {row['seed']}, slip {100 * row['slip']:.2f}%, "
+                  f"{row['home_with_reserve']}/{row['sorties']} home with reserve, "
                   f"{row['fixes_per_sortie']:.0f} fixes/sortie, {100 * row['fix_share']:.0f}% of driving in fixes, error p95 {row['err_p95_m']:.1f} m, "
                   f"{row['craters_added']} craters added")
     print(f"batch: {path}  ({time.perf_counter() - t0:.0f} s)")

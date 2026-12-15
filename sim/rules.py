@@ -142,29 +142,34 @@ class Check:
         marks = np.concatenate([[0.0], odo_at, [P[-1, C["odo"]]]])
         gaps = np.diff(marks)
         spacing = self.s["fix_spacing_m"]
-        over = np.flatnonzero(gaps > spacing * 1.25)
-        # a long gap is explained when the fix that ends it was flagged late (no
-        # landmark before due) or a fix inside it missed or was cut short
-        fx = [(np.interp(e["t"], P[:, C["t"]], P[:, C["odo"]]), e) for e in starts]
+        # docs/spec.md step 4: each fix starts by the time it falls due, with a 25% margin.
+        # A later start (or a sortie end with a fix overdue) is explained when it was
+        # flagged late (no landmark before due) or a fix since the last used correction
+        # missed or was cut short. The driving between used corrections is reported.
+        due = spacing * 1.25
         bad_end = {f for f, e in ends.items() if e["result"] in ("missed", "aborted")}
-        unexplained = []
-        for k in over:
-            a, b = marks[k], marks[k + 1]
-            inside = [e for o, e in fx if a - 1 <= o <= b + 1]
-            if not any(e.get("late") or e["fix"] in bad_end for e in inside):
-                unexplained.append(k)
-        over_all = over
-        over = np.asarray(unexplained, int)
-        where = []
-        for k in over:
-            t_mid = np.interp((marks[k] + marks[k + 1]) / 2, P[:, C["odo"]], P[:, C["t"]])
-            row = int(np.argmin(np.abs(P[:, C["t"]] - t_mid)))
-            where.append((P[row, C["x"]], P[row, C["y"]]))
+        end_t = {f: e["t"] for f, e in ends.items()}
+
+        def excused(t_lo, t_hi, e=None):
+            return bool(e is not None and e.get("late")) or any(
+                f in bad_end and t_lo <= end_t[f] <= t_hi for f in end_t)
+
+        def last_used(t):
+            prior = [u for u in used_t if u < t]
+            return prior[-1] if prior else -np.inf
+
+        over = [e for e in starts if e["since_fix"] > due and not excused(last_used(e["t"]), e["t"], e)]
+        where = [tuple(P[int(np.argmin(np.abs(P[:, C["t"]] - e["t"]))), [C["x"], C["y"]]]) for e in over]
+        end_over = P[-1, C["since_fix"]] > due and not excused(last_used(P[-1, C["t"]]), P[-1, C["t"]])
+        if end_over:
+            where.append((P[-1, C["x"]], P[-1, C["y"]]))
+        n_bad = len(over) + int(end_over)
+        n_past = sum(1 for e in starts if e["since_fix"] > due) + int(P[-1, C["since_fix"]] > due)
         late = sum(1 for e in starts if e.get("late"))
-        self.out(len(over) == 0, "4e fixes by distance driven (Table 1 spacing)",
-                 f"spacing {spacing:g} m; driving between corrections: median {np.median(gaps):.0f} m, "
-                 f"max {gaps.max():.0f} m; {len(over_all)} gaps over 1.25x the spacing, {len(over)} of them not "
-                 f"explained by a late or missed fix; {late} fixes flagged late (no landmark before due)", where)
+        self.out(n_bad == 0, "4e fixes by distance driven (Table 1 spacing)",
+                 f"spacing {spacing:g} m; {n_past} fixes started past 1.25x the spacing, {n_bad} of them not "
+                 f"explained by a late or missed fix; {late} fixes flagged late (no landmark before due); "
+                 f"driving between used corrections: median {np.median(gaps):.0f} m, max {gaps.max():.0f} m", where)
         extra = [e["odo_spent"] for e in ends.values()]
         self.out(True, "4f cost of fixes", f"{np.sum(extra) / max(P[-1, C['odo']], 1) * 100:.0f}% of distance driven, "
                  f"{np.mean(extra) if extra else 0:.0f} m a fix")

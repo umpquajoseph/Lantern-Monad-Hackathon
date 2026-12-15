@@ -106,6 +106,7 @@ def run_stats(rid):
             "fix_m": sum(e["odo_spent"] for e in ev if e["type"] == "fix_end"),
             "late": sum(1 for e in starts if e.get("late")),
             "since_fix_at_start": [e["since_fix"] for e in starts],
+            "max_gap_m": so.get("max_gap_m", float("nan")),
             "used_images": used, "false_images": false,
             "drill_err": [e["true_err_m"] for e in ev if e["type"] == "drill"],
             "find_err": [math.hypot(e["believed"][0] - e["true"][0], e["believed"][1] - e["true"][1])
@@ -258,6 +259,10 @@ def numbers(runs, rows_a, rows_b, standin):
     w(f"  95th-percentile position error at finds: {p95(fe):.1f} m ({len(fe)} finds)")
     w(f"  95th-percentile position error at drill sites: {p95(de):.1f} m ({len(de)} drills)")
     w(f"  fixes per sortie: {np.mean([s['fixes'] for s in so]):.1f}")
+    gap = np.array([s["max_gap_m"] for s in so], float)
+    w(f"  longest driving between used corrections, per sortie: median {np.nanmedian(gap):.0f} m, "
+      f"max {np.nanmax(gap):.0f} m" if np.isfinite(gap).any() else
+      "  longest driving between used corrections: not in these records")
     nf = sum(r["finds"] for r in runs)
     w(f"  share of finds confirmed: {sum(r['confirmed'] for r in runs) / nf:.2f} "
       f"({sum(r['confirmed'] for r in runs)} confirmed, {sum(r['rejected'] for r in runs)} rejected, of {nf})"
@@ -270,7 +275,7 @@ def numbers(runs, rows_a, rows_b, standin):
     w("")
     w("Fix overhead per spacing (all densities, Scouts and refinement)")
     w("  spacing  limit  sorties  km/sortie  fixes/sortie  m driven per fix  share in fixes  late fixes  "
-      "since-fix at fix start, median / max")
+      "since-fix at fix start, median / max  longest gap, median / max")
     for f in sorted({r["spacing"] for r in runs}):
         k = [s for r in runs if r["spacing"] == f for s in r["sorties"]]
         odo = sum(s["odo_m"] for s in k)
@@ -279,7 +284,8 @@ def numbers(runs, rows_a, rows_b, standin):
         lim = next(r["limit"] for r in runs if r["spacing"] == f)
         w(f"  {f:6g} m  {lim:4g} m  {len(k):7d}  {odo / len(k) / 1000:9.2f}  {fixes / len(k):12.1f}  "
           f"{odo / max(fixes, 1):16.1f}  {sum(s['fix_m'] for s in k) / odo:13.0%}  "
-          f"{sum(s['late'] for s in k) / max(fixes, 1):10.0%}  {np.median(sf):.0f} / {np.max(sf):.0f} m")
+          f"{sum(s['late'] for s in k) / max(fixes, 1):10.0%}  {np.median(sf):.0f} / {np.max(sf):.0f} m  "
+          f"{np.nanmedian([s['max_gap_m'] for s in k]):.0f} / {np.nanmax([s['max_gap_m'] for s in k]):.0f} m")
     w("")
     w("Fix overhead per spacing and density: share of driving in fixes (fixes per sortie)")
     dens = sorted({r["density"] for r in runs})

@@ -130,6 +130,7 @@ class Sortie:
         self.corr = np.zeros(2)            # sum of fix corrections: believed minus dead reckoning
         self.odo = 0.0
         self.since_fix = 0.0
+        self.max_gap = 0.0                 # longest driving between used corrections (or from the dock)
         self.next_reading = 0.0
         self.next_sighting = self.s.sighting_spacing_m
         self.activity = OUT
@@ -243,6 +244,7 @@ class Sortie:
         self.timing["nav"] += time.perf_counter() - tn
         self.odo += d
         self.since_fix += d
+        self.max_gap = max(self.max_gap, self.since_fix)
         dt = d / self.s.top_speed_mps
         self.t += dt
         self.energy -= self.e_per_m * d
@@ -578,7 +580,8 @@ class Sortie:
         rejoin = float(np.hypot(*(np.asarray(route[0]) - self.believed())))
         route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
                                       self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_landmark_off_m,
-                                      exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin)
+                                      exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin,
+                                      detour=self.detour())
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)
         return route, lms
@@ -867,7 +870,7 @@ class Sortie:
                    "frames": self.frame_no, "wall_s": time.perf_counter() - t_wall,
                    "timing_s": {k: round(v, 2) for k, v in self.timing.items()}, "slip": self.slip,
                    "blocks": self.blocks_used, "finds": [f["find"] for f in self.new_finds],
-                   "sightings": len(self.sightings)}
+                   "sightings": len(self.sightings), "max_gap_m": self.max_gap}
         W.rec.sorties.append(summary)
         return summary
 

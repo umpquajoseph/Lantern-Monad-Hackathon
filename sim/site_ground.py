@@ -11,7 +11,10 @@ GroundBuild.margin_m, rounded up to whole tiles of GroundBuild.tile_m. It holds:
 - fractal roughness at wavelengths under two LOLA cells, rms
   Settings.ground_rough_rms_m (docs/terrain/position.md row 3);
 - the world's craters, exactly those `campaign_world(site, seed, ranges)`
-  draws, stamped with sim/terrain.py's crater profile. Depths are drawn here
+  draws, stamped with sim/terrain.py's crater profile. --density fixes the
+  crater density (craters >= 10 m per km2) instead of the seed's draw; the
+  meta records it as crater_n_ge10_per_km2_set, and sim/sortie.py World
+  rebuilds the same world from it. Depths are drawn here
   from Cauligi 2023 Table 1 ratios on their own stream, so the same world
   always gets the same depths.
 
@@ -57,9 +60,11 @@ def crater_depths(craters, seed, p: Params = Params()):
 
 
 def build_ground(site, seed, x_lo, x_hi, y_lo, y_hi, ranges=None, g: GroundBuild = GroundBuild(),
-                 name=None, poses=None, roughness=True, rough_rms_m=None):
+                 name=None, poses=None, roughness=True, rough_rms_m=None, density=None):
     t0 = time.time()
     ranges = ranges or WorldRanges()
+    if density is not None:
+        ranges = replace(ranges, crater_n_ge10_per_km2=(float(density), float(density)))
     d = load_site(site)
     c5 = d["cell"]
     c = g.cell_m
@@ -111,6 +116,7 @@ def build_ground(site, seed, x_lo, x_hi, y_lo, y_hi, ranges=None, g: GroundBuild
         note=("LOLA upsampled (interpolated below the LOLA cell) plus fractal roughness of "
               f"{rough_rms:g} m rms; the world's craters, depths from Cauligi 2023 Table 1. No rocks."),
         ground_build=asdict(g), world_draws=w.draws, built_s=None,
+        crater_n_ge10_per_km2_set=None if density is None else float(density),
     )
     meta["built_s"] = round(time.time() - t0, 1)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -179,9 +185,13 @@ def main():
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--centre", type=float, nargs=2, required=True)
     ap.add_argument("--size", type=float, default=2000.0)
+    ap.add_argument("--density", type=float, default=None,
+                    help="craters >= 10 m per km2; default: the seed's draw from WorldRanges")
+    ap.add_argument("--name", default=None)
     a = ap.parse_args()
     cx, cy = a.centre
-    build_ground(a.site, a.seed, cx - a.size / 2, cx + a.size / 2, cy - a.size / 2, cy + a.size / 2)
+    build_ground(a.site, a.seed, cx - a.size / 2, cx + a.size / 2, cy - a.size / 2, cy + a.size / 2,
+                 name=a.name, density=a.density)
 
 
 if __name__ == "__main__":

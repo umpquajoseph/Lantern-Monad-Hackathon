@@ -549,7 +549,8 @@ class Sortie:
 
     # ------------------------------------------------------------ fixes
     def fix(self, lm, route, s_cum, s_now):
-        """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark,
+        """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark
+        (plus the 95% bound if Settings.fix_offset_adds_r95),
         an image every 10 m, body turned to the landmark; if no image corrects
         the belief, the rest of the circle once."""
         prev = self.activity
@@ -558,6 +559,8 @@ class Sortie:
         self.fix_no += 1
         c = np.array([lm["x"], lm["y"]])
         r = lm["r"]
+        if self.s.fix_offset_adds_r95:
+            r += self.nav.estimate()[2]     # the 95% bound now (Settings.fix_offset_adds_r95)
         odo0 = self.odo
         self.last_landmark = lm["map_id"]
         self.fix_guess.append(self.fix_cost_guess(route, lm))

@@ -438,8 +438,9 @@ class Sortie:
         return "arrived"
 
     # ------------------------------------------------------------ routes
-    def follow(self, route, kind, carrot=None, replanned=False):
-        """Follow a believed-frame route to its end, fixing on schedule."""
+    def follow(self, route, kind, carrot=None, replanned=False, thread=True):
+        """Follow a believed-frame route to its end, fixing on schedule.
+        thread=False drives the route as given, with no landmarks in it."""
         carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
@@ -447,7 +448,7 @@ class Sortie:
         base = np.asarray(route, float)
         base_cum = polyline_s(base)
         base_k = 0
-        route, lms = self.thread(base)
+        route, lms = self.thread(base) if thread else (base, [])
         self.ev("route", kind=kind, xy=route)
         s_cum = polyline_s(route)
         s = 0.0
@@ -486,7 +487,7 @@ class Sortie:
                 # a fix's own driving (docs/spec.md step 4: out to the circle, the half
                 # circle, the full circle once) is not a stall along the route
                 odo_progress += self.odo - odo0
-                if self.since_fix >= self.odo - odo0 and s_cum[-1] - s > 1.0:
+                if thread and self.since_fix >= self.odo - odo0 and s_cum[-1] - s > 1.0:
                     # no image corrected the belief: plan the rest of the route
                     # through its landmarks again from the distance now driven
                     sb, _ = project(base, base_cum, b, base_k)
@@ -532,7 +533,7 @@ class Sortie:
                     self.ev("replan", kind=kind, s=s, why=why, believed=b, ok=fresh is not None)
                     if fresh is None:
                         raise Stuck(f"no path along {kind} route at s={s:.0f} ({why})")
-                    return self.follow(fresh, kind, carrot, replanned=True)
+                    return self.follow(fresh, kind, carrot, replanned=True, thread=thread)
             idle = idle + 1 if self.steps == steps0 else 0
 
     def thread(self, route, log=True):
@@ -654,8 +655,10 @@ class Sortie:
         """docs/spec.md step 9: search out from the find to a radius set by
         both Scouts' 95% bounds combined (root sum of squares, assumed; never
         capped), along an outward spiral whose rings are one spectrometer
-        footprint apart. The first strong reading confirms; the whole radius
-        with none rejects; the battery rule leaves it open."""
+        footprint apart, driven as planned (no landmark threaded into it). The
+        first strong reading within the radius confirms, the one on arrival at
+        the centre included; the whole radius with none rejects; the battery
+        rule leaves it open."""
         c = np.array([f["x"], f["y"]])
         route = self.know.route(self.believed(), c)
         if route is not None:
@@ -678,7 +681,11 @@ class Sortie:
         self.activity = SEARCH
         self.searching = f
         try:
-            self.follow(spiral, "search", carrot=3.0)
+            last = self.readings[-1] if self.readings else None
+            if (last is not None and last[7] > self.s.find_threshold_wt
+                    and math.hypot(last[4] - c[0], last[5] - c[1]) <= R):
+                raise Confirmed(tuple(last[4:9]))
+            self.follow(spiral, "search", carrot=3.0, thread=False)
             res = {"result": "rejected"}
         except Confirmed as e:
             bx, by, r95, v, tw = e.args[0]

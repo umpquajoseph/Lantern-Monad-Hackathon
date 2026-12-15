@@ -156,8 +156,10 @@ def unmapped_rows(dmin=7.5, dmax=20.0):
     return np.flatnonzero(m & (g.craters[:, 2] >= dmin) & (g.craters[:, 2] <= dmax))
 
 
-def empty_view_poses(n, seed=0, reach=45.0, half_fov_deg=40.0):
-    """True poses with no true crater rim within reach in the field of view."""
+def empty_view_poses(n, seed=0, reach=None, half_fov_deg=40.0):
+    """True poses with no true crater rim in the field of view (30 deg half-width plus a margin) out to
+    reach, which defaults to the renderer's full reach, CameraModel.max_range_m."""
+    reach = CameraModel().max_range_m if reach is None else reach
     g = dev_ground()
     rng = np.random.default_rng(seed)
     out = []

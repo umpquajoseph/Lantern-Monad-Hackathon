@@ -3,16 +3,31 @@
 ShadowNav never sizes a crater from a partial rim (draft 4.2), so this step
 is Lantern's own. The detected leading edge is the near rim crest
 (sim/terrain.py crater_profile: crest at r = D/2), so its points lie on a
-circle of the crater's radius. Fit:
+circle of the crater's radius.
 
-1. Algebraic circle fit (Kasa 1976) for a start.
-2. Geometric fit (Gauss-Newton on the point-to-circle distances).
-3. Covariance of (cx, cy, r) = s^2 (J^T J)^-1, s the residual rms with a
-   floor of the stereo range spread of the points. A short arc leaves r and
-   the centre's along-view position poorly fixed; the covariance says so.
-4. The centre must lie beyond the arc as seen from the camera (the leading
-   edge faces the camera); a fit with the centre on the camera's side is
-   discarded.
+Measurement model: a rim point's bearing from the camera is fixed to a pixel,
+its range is not. Stereo range error grows with range squared (A24 Table 1:
+RMS 0.3 m at 0-10 m, 1-1.5 m at 10-40 m), so each point's error runs along
+its own view ray. A least-squares fit of point-to-circle distance treats that
+error as if it were radial and, on a short arc, shrinks the circle: with
+0.6 m range noise over a 90 deg arc of a 10 m crater it returns a diameter
+about 2 m small. The fit here instead minimises, for each point, its range
+minus the range at which its ray meets the circle (the near intersection);
+a ray that misses the circle scores its range to the ray's closest approach,
+plus the gap from that approach to the circle.
+
+1. Start: algebraic circle fit (Kasa 1976), then the ray fit from that
+   circle and from circles 2x and 4x as large, centres pushed away from the
+   camera; the lowest cost wins (on a short noisy arc the fit has a spurious
+   minimum at small circles).
+2. Covariance of (cx, cy, r) = s^2 (J^T J)^-1, s^2 the residual variance.
+   SGBM aggregates matching cost over a block of pixels (CameraModel
+   .sgbm_block), so neighbouring rim points' range errors are not
+   independent; the covariance is multiplied by the block width, the number
+   of adjacent points that share one block's error.
+3. Refused when more than a tenth of the rays miss the fitted circle, when
+   the centre lies on the camera's side of the arc (a leading edge faces the
+   camera), or when the diameter is outside the reported bounds.
 
 Reported in the believed world frame: sigma_xy adds the belief's own 1-sigma
 (radial r95 / 2.45, a 2D Gaussian's 95th-percentile radius) to the fit's.
@@ -20,6 +35,9 @@ Reported in the believed world frame: sigma_xy adds the belief's own 1-sigma
 from __future__ import annotations
 
 import numpy as np
+from scipy.optimize import least_squares
+
+MAX_MISS = 0.1          # assumed: share of rays allowed to miss the fitted circle
 
 
 def kasa(p: np.ndarray):
@@ -32,37 +50,67 @@ def kasa(p: np.ndarray):
     return cx, cy, r
 
 
-def fit_circle(p: np.ndarray, iters: int = 30):
-    """(cx, cy, r, cov 3x3, residual rms) for points (N, 2), geometric least squares."""
-    cx, cy, r = kasa(p)
-    for _ in range(iters):
-        dx, dy = p[:, 0] - cx, p[:, 1] - cy
-        rho = np.maximum(np.hypot(dx, dy), 1e-9)
-        res = rho - r
-        J = np.column_stack([-dx / rho, -dy / rho, -np.ones(len(p))])
-        step, *_ = np.linalg.lstsq(J, -res, rcond=None)
-        cx, cy, r = cx + step[0], cy + step[1], r + step[2]
-        if np.abs(step).max() < 1e-6:
-            break
-    dx, dy = p[:, 0] - cx, p[:, 1] - cy
-    rho = np.maximum(np.hypot(dx, dy), 1e-9)
-    res = rho - r
-    J = np.column_stack([-dx / rho, -dy / rho, -np.ones(len(p))])
-    s2 = float(np.mean(res ** 2))
+def _residuals(q, o, u, t_obs):
+    c, r = q[:2], q[2]
+    oc = c - o
+    b = u @ oc
+    perp2 = np.maximum(oc @ oc - b * b, 0.0)
+    disc = r * r - perp2
+    hit = disc >= 0
+    t_hit = b - np.sqrt(np.where(hit, disc, 0.0))
+    along = np.where(hit, t_obs - t_hit, t_obs - b)
+    miss = np.where(hit, 0.0, np.sqrt(perp2) - r)
+    return np.concatenate([along, miss])
+
+
+def fit_circle_rays(p: np.ndarray, cam_xy, corr_px: int = 1):
+    """(cx, cy, r, cov 3x3, residual rms, share of rays missing) for points (N, 2) seen from cam_xy,
+    or None if no fit."""
+    o = np.asarray(cam_xy, float)
+    v = p - o
+    t_obs = np.linalg.norm(v, axis=1)
+    u = v / t_obs[:, None]
+    kx, ky, kr = kasa(p)
+    c0 = np.array([kx, ky])
+    away = c0 - o
+    away /= max(np.linalg.norm(away), 1e-9)
+    kr = max(kr, 1.0)
+    best = None
+    for k in (1.0, 2.0, 4.0):
+        c = c0 + away * kr * (k - 1.0)
+        try:
+            sol = least_squares(_residuals, [c[0], c[1], kr * k], args=(o, u, t_obs), method="lm")
+        except (ValueError, np.linalg.LinAlgError):
+            continue
+        if best is None or sol.cost < best.cost:
+            best = sol
+    if best is None:
+        return None
+    cx, cy, r = best.x
+    oc = np.array([cx, cy]) - o
+    b = u @ oc
+    miss = float(np.mean(oc @ oc - b * b > r * r))
+    n = len(p)
+    res = best.fun[:n]
+    s2 = float(np.sum(best.fun ** 2) / max(n - 3, 1))
+    J = best.jac
     try:
-        cov = np.linalg.inv(J.T @ J)
+        cov = np.linalg.inv(J.T @ J) * s2 * corr_px
     except np.linalg.LinAlgError:
         cov = np.full((3, 3), np.inf)
-    return cx, cy, abs(r), cov, np.sqrt(s2)
+    return cx, cy, abs(r), cov, float(np.sqrt(np.mean(res ** 2))), miss
 
 
-def sighting(pts_world: np.ndarray, cam_xy, range_sd: float, belief_sigma: float, d_bounds):
+def sighting(pts_world: np.ndarray, cam_xy, belief_sigma: float, d_bounds, corr_px: int):
     """One sighting dict from a rim's world points, or None if the fit is unusable."""
     n = len(pts_world)
     if n < 5:
         return None
-    cx, cy, r, cov, s = fit_circle(pts_world)
-    if not np.all(np.isfinite(cov)) or not np.isfinite(r):
+    f = fit_circle_rays(pts_world, cam_xy, corr_px)
+    if f is None:
+        return None
+    cx, cy, r, cov, s, miss = f
+    if not np.all(np.isfinite(cov)) or not np.isfinite(r) or miss > MAX_MISS:
         return None
     d = 2 * r
     if not (d_bounds[0] <= d <= d_bounds[1]):
@@ -72,9 +120,7 @@ def sighting(pts_world: np.ndarray, cam_xy, range_sd: float, belief_sigma: float
     look = m - np.asarray(cam_xy, float)
     if to_c @ look <= 0:
         return None
-    s_eff = max(s, range_sd)
-    cv = cov * s_eff ** 2
-    sig_fit = float(np.sqrt(max(cv[0, 0] + cv[1, 1], 0) / 2))
+    sig_fit = float(np.sqrt(max(cov[0, 0] + cov[1, 1], 0) / 2))
     return dict(x=float(cx), y=float(cy), d=float(d),
                 sigma_xy=float(np.hypot(sig_fit, belief_sigma)),
-                sigma_d=float(2 * np.sqrt(max(cv[2, 2], 0))), n_points=int(n))
+                sigma_d=float(2 * np.sqrt(max(cov[2, 2], 0))), n_points=int(n))

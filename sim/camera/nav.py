@@ -18,16 +18,13 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from sim.camera import draw, rims as rims_mod
-from sim.camera.geometry import Intrinsics, rig, rover_to_world_xy
+from sim.camera.geometry import Intrinsics, camera_to_rover, rig, rover_to_world_xy
 from sim.camera.pf import ParticleFilter, arc_distance, front_arcs
 from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings
 from sim.terrain_display import build_for_ground
-
-SGBM_STEP_PX = 1.0 / 16.0   # OpenCV SGBM disparity resolution, the floor of a rim fit's residual
-
 
 class CameraNav:
     def __init__(self, ground, settings: Settings, rng: np.random.Generator, cm: CameraModel | None = None,
@@ -122,7 +119,8 @@ class CameraNav:
         pts = rover_to_world_xy(rs.rover[:, :2], mean, heading)
         tol = max(self.cm.sight_match_m, r95)
         near = self.map[self._tree.query_ball_point(mean, 80.0)] if self._tree is not None else np.zeros((0, 3))
-        cam_xy = mean
+        # the left camera's position, the rays' origin, in the believed world frame
+        cam_xy = rover_to_world_xy(camera_to_rover(fr["rig"], np.zeros((1, 3)))[:, :2], mean, heading)[0]
         out = []
         for c in range(rs.n_comp):
             sel = rs.comp == c
@@ -134,9 +132,7 @@ class CameraNav:
                            - near[None, :, 2] / 2).min(1)
                 if np.median(d) <= tol:
                     continue
-            rng_mean = float(np.mean(np.hypot(rs.rover[sel, 0], rs.rover[sel, 1])))
-            range_sd = rng_mean ** 2 * SGBM_STEP_PX / (self.K.f * self.s.stereo_baseline_m)
-            sg = sighting(p, cam_xy, range_sd, r95 / 2.45, self.cm.sight_d_m)
+            sg = sighting(p, cam_xy, r95 / 2.45, self.cm.sight_d_m, self.cm.sgbm_block)
             if sg is not None:
                 out.append(sg)
         return out

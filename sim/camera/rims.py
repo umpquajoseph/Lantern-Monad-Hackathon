@@ -5,6 +5,14 @@
    to the next valid pixel exceed thresholds (CameraModel.disc_disparity_px,
    disc_range_m), the pixel at the start of the jump (the near side, the rim)
    is marked.
+   False-positive rejection (C23 sec. 3A): a mark is dropped when the ground
+   directly beyond it (from the far side of its jump, the next
+   CameraModel.fp_window_m of horizontal distance, in its column and
+   fp_band_px either side) holds at least
+   fp_min_pts stereo points and their height rises with distance by no more
+   than fp_min_slope. A crater's far wall rises beyond its leading edge; the
+   back of a bump or a rock does not. Marks with too little stereo beyond
+   them (the crater's shadowed interior) are kept.
 2. Contours: the mask is dilated then eroded (CameraModel.close_px) to join
    noisy marks, and its connected outlines are found. Each is kept if it holds
    at least contour_min_px marks and its length, Eq. (1) of A24,
@@ -42,6 +50,59 @@ def _scan(disp, rng, td, tr, mask):
             pi, pd, pr = i, d, r
 
 
+@nb.njit(parallel=True, cache=True)
+def _reject(mask, disp, fB, f, cx, cy, R, off, win, band, min_pts, min_slope):
+    """C23 sec. 3A false-positive rejection, in place on `mask`. Points are lifted to a level frame
+    (camera point @ R.T + off: x, y horizontal, z up) on the fly."""
+    h, w = mask.shape
+    for j in nb.prange(w):
+        for i in range(h):
+            if mask[i, j] == 0:
+                continue
+            # the far side of the jump: the next valid pixel up the column
+            s0 = -1.0
+            for ii in range(i - 1, -1, -1):
+                d = disp[ii, j]
+                if np.isfinite(d):
+                    z = fB / d
+                    q = R @ np.array([(j - cx) * z / f, (ii - cy) * z / f, z]) + off
+                    s0 = np.hypot(q[0], q[1])
+                    break
+            if s0 < 0.0:
+                continue
+            n = 0
+            ss = 0.0
+            sh = 0.0
+            sss = 0.0
+            ssh = 0.0
+            for jj in range(max(0, j - band), min(w, j + band + 1)):
+                for ii in range(i - 1, -1, -1):
+                    d = disp[ii, jj]
+                    if not np.isfinite(d):
+                        continue
+                    z = fB / d
+                    p = np.array([(jj - cx) * z / f, (ii - cy) * z / f, z])
+                    q = R @ p + off
+                    sd = np.hypot(q[0], q[1]) - s0
+                    if sd > win:
+                        break
+                    if sd < 0.0:
+                        continue
+                    n += 1
+                    ss += sd
+                    sh += q[2]
+                    sss += sd * sd
+                    ssh += sd * q[2]
+            if n < min_pts:
+                continue
+            var = sss - ss * ss / n
+            if var <= 1e-9:
+                continue
+            slope = (ssh - ss * sh / n) / var
+            if slope <= min_slope:
+                mask[i, j] = 0
+
+
 @dataclass
 class RimSet:
     """Detected rims of one frame."""
@@ -59,6 +120,10 @@ class RimSet:
 def detect(disp: np.ndarray, rng_m: np.ndarray, K: Intrinsics, rg: Rig, s: Settings, cm: CameraModel) -> RimSet:
     mask = np.zeros(disp.shape, np.uint8)
     _scan(disp, rng_m, np.float32(cm.disc_disparity_px), np.float32(cm.disc_range_m), mask)
+    if cm.fp_reject:
+        _reject(mask, disp, float(K.f * s.stereo_baseline_m), float(K.f), float(K.cx), float(K.cy),
+                np.ascontiguousarray(rg.R, dtype=np.float64), np.asarray(rg.cam_l - rg.ground_xyz, np.float64),
+                float(cm.fp_window_m), int(cm.fp_band_px), int(cm.fp_min_pts), float(cm.fp_min_slope))
     k = np.ones((cm.close_px, cm.close_px), np.uint8)
     closed = cv2.erode(cv2.dilate(mask, k), k)
     contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)

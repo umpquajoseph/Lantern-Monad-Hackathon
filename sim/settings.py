@@ -267,6 +267,18 @@ class CameraModel:
     contour_min_px: int = S(10, ASSUMED + "; A24 sec. III-D contour filter by pixel count, not given")
     contour_min_m: float = S(3.0, ASSUMED + "; A24 sec. III-D contour filter by length (its Eq. 1), not given;"
                                     " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    fp_reject: bool = S(False, "C23 sec. 3A 'Positive Obstacle False Positive Rejection': an edge point is kept "
+                               "only if the ground directly beyond it slopes up, or stereo there is too sparse "
+                               "to compute the slope. Off: A24, the revised method followed here, lists contour "
+                               "filtering as its false-positive removal (sec. I, contribution 1) and does not "
+                               "describe this test")
+    fp_window_m: float = S(3.0, ASSUMED + "; C23 sec. 3A 'the region directly beyond the detected edge', its "
+                                "depth in horizontal distance not given")
+    fp_band_px: int = S(2, ASSUMED + "; columns either side of the edge's own pooled into that region")
+    fp_min_pts: int = S(8, ASSUMED + "; fewer stereo points beyond the edge counts as 'not enough stereo "
+                           "to accurately compute the slope' (C23 sec. 3A)")
+    fp_min_slope: float = S(0.0, "C23 sec. 3A: kept on a positive slope, removed on a 'negative or flat' one "
+                                 "(rise over run beyond the edge)")
     n_particles: int = S(100, "C23 sec. 6B: Ns = 100")
     neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
     q_eps: float = S(1e-6, "A24 Alg. 1: 'negligibly small, positive value'")

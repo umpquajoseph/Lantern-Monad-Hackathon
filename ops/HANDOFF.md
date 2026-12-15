@@ -1,24 +1,40 @@
 # Where things stand
 
-Lantern is rebuilt on `lantern-rebuild` against `docs/spec.md`. The paper's
-workflow runs end to end on the camera navigation, and `sim/rules.py` runs
-after every sortie. No known faults remain.
+Lantern is rebuilt on `lantern-rebuild` against `docs/spec.md`. The workflow
+runs end to end on camera navigation, and `sim/rules.py` runs after every
+sortie.
 
-- **Leader** (`lantern-rebuild`): merges worker branches, keeps this note.
-- **rims** (`lantern-rims`, `docs/briefs/rims.md`): camera fidelity, and
-  the paper batch.
-- **figures** (`lantern-figures`, `docs/briefs/figures.md`): batch sweeps,
-  `sim/figures.py`, and the sortie, planner and rule fixes.
+**Pathfinding is broken.** Scouts re-drive old ground and fix on the same
+landmarks over and over. `python -m sim.pathcheck <run>` measures this and
+draws `look/<sortie>_path.png`. Before picture:
+`cam-check-c336-n2-f108-on-r0`, both sorties: 34-45% of the ground away
+from home re-driven, 53-54 repeat fixes, one landmark used 13 times.
+`blind1-f348` and `lanes0-sb` show the same.
+
+- **Leader** (`lantern-rebuild`, folder `.claude/worktrees/rebuild`):
+  merges worker branches, checks every report itself, keeps this note.
+- **survey** (`claude/lantern-survey-3f78ff`): fixes the pathfinding. Done
+  when pathcheck shows no flags and every rule passes on seed 1 at spacings
+  108 and 348, stand-in and camera, with each path picture opened.
+- **rimfix** (`claude/lantern-rimfix-cfdb33`): makes rim detection as
+  accurate as ShadowNav's. Done when the mean rim-point distance at the
+  true position is within 2 m (A24 sec. V-B), the half-survey error table
+  is compared with A24 Table 2, and one camera sortie passes pathcheck.
+
+Workers' tasks are in their first prompts; there are no brief files for
+them. `lantern-figures` and `lantern-rims` are stopped and not merged.
 
 ## Next
 
-1. Joseph verifies a camera sortie in Mission Control (local:
-   `python web/serve.py`, then `run.html?run=<run id>&sortie=S1-01`).
-2. On his go, the paper batch (commands in the last `rims` handoff mail):
-   seeds 1-3 (slip 3.85, 1.28, 2.75%), the five Table 1 spacings, densities
-   106 / 336 / 1,540 per km², 1 and 3 Scouts, 2 sorties, refinement on;
-   refinement off at 108 m only. About 12 hours at 3 workers.
-3. `sim/figures.py` on both batches: Figure 1a, 1b, section 4.5 numbers.
+1. Merge survey and rimfix once each is checked: a single sortie run, its
+   pathcheck read, its path picture looked at.
+2. The leader watches a sortie in Mission Control (`python web/serve.py
+   8071`, then `run.html?run=<run id>&sortie=S1-01`), then Joseph does.
+3. Only on his go: the paper batch (seeds 1-3, the five Table 1 spacings,
+   densities 106 / 336 / 1,540 per km², 1 and 3 Scouts, 2 sorties,
+   refinement on; refinement off at 108 m only), then `sim/figures.py`.
+
+Test on single sorties until the basics work. The machine has 16 GB of RAM.
 
 ## Findings for the paper
 

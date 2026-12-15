@@ -461,6 +461,9 @@ class Sortie:
                                int(np.searchsorted(s_cum, s_before + 4 * lm["r"] + self.s.carrot_m)) + 1)
                 s = max(s, s_before)
                 self.fix_extra.append(max(self.odo - odo0 - (s - s_before), 0.0))
+                # a fix's own driving (docs/spec.md step 4: out to the circle, the half
+                # circle, the full circle once) is not a stall along the route
+                odo_progress += self.odo - odo0
                 lms = self.schedule(route, s_cum, s)
                 continue
             # aim a carrot along the route; skip carrots on known hazards

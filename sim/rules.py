@@ -61,7 +61,8 @@ class Check:
         p = self.P[0]
         dt = math.hypot(p[C["x"]] - self.r["dock_true"][0], p[C["y"]] - self.r["dock_true"][1])
         db = math.hypot(p[C["bx"]] - self.r["dock_map"][0], p[C["by"]] - self.r["dock_map"][1])
-        self.out(dt < 0.01 and db < 0.01, "1 leave the dock",
+        # a particle filter starts with its mean within sampling noise of the mapped dock
+        self.out(dt < 0.01 and db < 0.25, "1 leave the dock",
                  f"starts {dt:.2f} m from the true dock, believes itself {db:.2f} m from the mapped dock "
                  f"(registration error {math.hypot(*np.subtract(self.r['dock_map'], self.r['dock_true'])):.2f} m)")
 

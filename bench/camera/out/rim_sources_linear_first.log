@@ -1,0 +1,31 @@
+landmark 0 image 0: 614 points, mean distance to front arc 0.33 m, front arc 98%, stereo error 0%, landmark back 2%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 0 image 1: 466 points, mean distance to front arc 0.27 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 0 image 3: 397 points, mean distance to front arc 0.27 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 2 image 0: 873 points, mean distance to front arc 0.30 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 2 image 1: 462 points, mean distance to front arc 0.31 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 3 image 0: 634 points, mean distance to front arc 0.68 m, front arc 70%, stereo error 0%, landmark back 30%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 3 image 1: 342 points, mean distance to front arc 0.49 m, front arc 95%, stereo error 0%, landmark back 5%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 3 image 2: 384 points, mean distance to front arc 0.30 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 3 image 4: 614 points, mean distance to front arc 0.33 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 3 image 5: 400 points, mean distance to front arc 0.67 m, front arc 86%, stereo error 0%, landmark back 13%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 4 image 1: 412 points, mean distance to front arc 0.26 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 4 image 2: 482 points, mean distance to front arc 0.11 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 5 image 5: 383 points, mean distance to front arc 0.11 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 6 image 3: 568 points, mean distance to front arc 0.16 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 7 image 0: 403 points, mean distance to front arc 0.19 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 7 image 1: 326 points, mean distance to front arc 0.24 m, front arc 100%, stereo error 0%, landmark back 0%, other crater 0%, beyond 20 m 0%, open ground 0%
+landmark 7 image 2: 545 points, mean distance to front arc 0.31 m, front arc 99%, stereo error 0%, landmark back 1%, other crater 0%, beyond 20 m 0%, open ground 0%
+
+dev-s89_134e-w00001-c336: 8 landmarks, 45 images, 8305 rim points
+class          | share | mean dist to front arc | share of summed distance | range error over A24 Table 1
+  front arc    | 96.6% |   0.28 m | 83.3% | 84.1%
+  stereo error |  0.0% |   1.02 m |  0.0% |  0.0%
+  landmark back|  3.4% |   1.57 m | 16.6% | 81.5%
+  other crater |  0.0% |   0.00 m |  0.0% |  0.0%
+  beyond 20 m  |  0.0% |   0.00 m |  0.0% |  0.0%
+  open ground  |  0.0% |   0.00 m |  0.0% |  0.0%
+mean distance to front arc per image at the true pose: median 0.30 m, range 0.11-0.68 m (A24 p. 10: within 2 m, Q >= 0.4 i.e. <= 2.5 m)
+stereo range of rim points 0-10/10-20/20-30/30-40/>40 m: 8% / 92% / 0% / 0% / 0%
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\lantern-rimfix-cfdb33\bench\camera\out\rim_sources_linear_first_front_arc.png
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\lantern-rimfix-cfdb33\bench\camera\out\rim_sources_linear_first_stereo_error.png
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\lantern-rimfix-cfdb33\bench\camera\out\rim_sources_linear_first_landmark_back.png

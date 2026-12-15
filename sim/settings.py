@@ -258,11 +258,15 @@ class CameraModel:
     refine_rows_frac: float = S(0.01, ASSUMED + "; A24 sec. III-C 'a parameterized number of rows', as a share "
                                                 "of image height")
     refine_min_valid: float = S(0.05, ASSUMED + "; rows with fewer ranged pixels are skipped by the far-range search")
-    disc_disparity_px: float = S(1.5, ASSUMED + "; A24 sec. III-D disparity jump threshold, not given")
-    disc_range_m: float = S(1.0, ASSUMED + "; A24 sec. III-D range jump threshold, not given")
-    close_px: int = S(3, ASSUMED + "; A24 sec. III-D dilate then erode, kernel not given")
+    disc_disparity_px: float = S(1.0, ASSUMED + "; A24 sec. III-D disparity jump threshold, not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    disc_range_m: float = S(1.0, ASSUMED + "; A24 sec. III-D range jump threshold, not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    close_px: int = S(7, ASSUMED + "; A24 sec. III-D dilate then erode, kernel not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
     contour_min_px: int = S(10, ASSUMED + "; A24 sec. III-D contour filter by pixel count, not given")
-    contour_min_m: float = S(1.0, ASSUMED + "; A24 sec. III-D contour filter by length (its Eq. 1), not given")
+    contour_min_m: float = S(3.0, ASSUMED + "; A24 sec. III-D contour filter by length (its Eq. 1), not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
     n_particles: int = S(100, "C23 sec. 6B: Ns = 100")
     neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
     q_eps: float = S(1e-6, "A24 Alg. 1: 'negligibly small, positive value'")

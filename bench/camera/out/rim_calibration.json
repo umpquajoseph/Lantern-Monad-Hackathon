@@ -1,0 +1,901 @@
+{
+ "set_a": [
+  380,
+  3374,
+  3143,
+  5359
+ ],
+ "results": [
+  {
+   "f1": 0.41129361367049744,
+   "precision": 0.3632123159690566,
+   "recall": 0.47404697508285687,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3940952219057831,
+   "precision": 0.3479537180000381,
+   "recall": 0.45434509043867144,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.39313184752055647,
+   "precision": 0.3713855682495378,
+   "recall": 0.41758320415009925,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.39054452220952,
+   "precision": 0.31411379217927327,
+   "recall": 0.5161302609319197,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.39021554772063066,
+   "precision": 0.43085193710986214,
+   "recall": 0.3565838540991805,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3897309618630851,
+   "precision": 0.4029372551153679,
+   "recall": 0.3773628706309918,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3880154682883865,
+   "precision": 0.3642186329152696,
+   "recall": 0.4151392902285437,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.38671739473242633,
+   "precision": 0.4582591704491551,
+   "recall": 0.3344969347277317,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3864335050636729,
+   "precision": 0.2979188533786963,
+   "recall": 0.54977801689035,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3852581949381679,
+   "precision": 0.3841415931374052,
+   "recall": 0.3863813070169002,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.38247883699349,
+   "precision": 0.42481695451688867,
+   "recall": 0.3478149000696783,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.37936846593893386,
+   "precision": 0.40414196985430223,
+   "recall": 0.35745672166516024,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3785006423950839,
+   "precision": 0.30506775277439835,
+   "recall": 0.4984929247136244,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.37832045209455306,
+   "precision": 0.4133426245415276,
+   "recall": 0.34876950562760156,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3752412055659773,
+   "precision": 0.35059584568273217,
+   "recall": 0.4036134736161782,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.37468322423115613,
+   "precision": 0.32667051643619965,
+   "recall": 0.4392410998866101,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.371448145327856,
+   "precision": 0.34588613290851894,
+   "recall": 0.4010898784871017,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3703255830899638,
+   "precision": 0.34223798594492116,
+   "recall": 0.40343569901269144,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3702442496430912,
+   "precision": 0.46833750594484974,
+   "recall": 0.30612614996495274,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3699051159853258,
+   "precision": 0.46739223583854655,
+   "recall": 0.30606673348288926,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3695462180231248,
+   "precision": 0.37751115881869385,
+   "recall": 0.3619104300956086,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3690448760037045,
+   "precision": 0.3050517100195113,
+   "recall": 0.46701423071058845,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3687238746634546,
+   "precision": 0.42668091801612246,
+   "recall": 0.32462880309977316,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.36743121466156814,
+   "precision": 0.3311136816791221,
+   "recall": 0.4126970545181869,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.36741923618268985,
+   "precision": 0.26809888099874823,
+   "recall": 0.5836328146750072,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3671718905117195,
+   "precision": 0.29266489538013535,
+   "recall": 0.4925713109665507,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.36579321061222464,
+   "precision": 0.33538963114492104,
+   "recall": 0.4022585600479578,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.36498492589175713,
+   "precision": 0.28704854502145094,
+   "recall": 0.5010152917563664,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.36485359618495605,
+   "precision": 0.46832066159797253,
+   "recall": 0.29883201314052377,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.3646118767659746,
+   "precision": 0.29852889123976406,
+   "recall": 0.4682688601017126,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3643142409504248,
+   "precision": 0.3842328476639989,
+   "recall": 0.34635901152579834,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3613449243989966,
+   "precision": 0.32507504800367804,
+   "recall": 0.40672477570512194,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3580550659705741,
+   "precision": 0.38398401409509897,
+   "recall": 0.3354063768903293,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.35679008927959827,
+   "precision": 0.4845015358838313,
+   "recall": 0.2823614513066371,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3567530443037708,
+   "precision": 0.3957335935461793,
+   "recall": 0.3247632187102075,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3557538328016474,
+   "precision": 0.5052265885942848,
+   "recall": 0.27453257264833175,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.35516564154894736,
+   "precision": 0.2548457136869801,
+   "recall": 0.5857432849436095,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.35174461315479666,
+   "precision": 0.27920903716147605,
+   "recall": 0.4751953841126218,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.351146902459211,
+   "precision": 0.254481935222053,
+   "recall": 0.56622899569077,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.34950048844188114,
+   "precision": 0.5589497112996354,
+   "recall": 0.2542340813211711,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.34889801262014747,
+   "precision": 0.40437096733699884,
+   "recall": 0.3068089412490783,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.34725001068750944,
+   "precision": 0.5111557419782928,
+   "recall": 0.2629372937036118,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3446936666086154,
+   "precision": 0.27587418664933533,
+   "recall": 0.45926067771632134,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3435446646178683,
+   "precision": 0.31296823170012195,
+   "recall": 0.38074252389434504,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.34342251935667323,
+   "precision": 0.44820598517152627,
+   "recall": 0.2783489419984191,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3429064764616146,
+   "precision": 0.25806072635422367,
+   "recall": 0.5108720752941813,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3423024277174908,
+   "precision": 0.35612875178872244,
+   "recall": 0.3295095655436442,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.34173206139894347,
+   "precision": 0.3544039315042694,
+   "recall": 0.32993508575008756,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3401082586839542,
+   "precision": 0.427517517566947,
+   "recall": 0.28237459209060356,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.33857620875194006,
+   "precision": 0.23045763809995568,
+   "recall": 0.6377968625516407,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3380596434303823,
+   "precision": 0.46599989718574536,
+   "recall": 0.2652384399869074,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.33779834100723816,
+   "precision": 0.39127658617743605,
+   "recall": 0.2971807665028004,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.334521731276221,
+   "precision": 0.5458693071276285,
+   "recall": 0.2411530299647862,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3340788836087872,
+   "precision": 0.30202079940804594,
+   "recall": 0.37375076560255066,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.33198465634778673,
+   "precision": 0.5536519511369835,
+   "recall": 0.23706873484731403,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.32884809824459404,
+   "precision": 0.32767603358108066,
+   "recall": 0.33002857772511573,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3278182303210011,
+   "precision": 0.402506370074697,
+   "recall": 0.27650973180363736,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.32774716828336997,
+   "precision": 0.38783149958357077,
+   "recall": 0.28378250330828764,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.31856509464594734,
+   "precision": 0.4618350562603113,
+   "recall": 0.24313883385917287,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.31757069800486565,
+   "precision": 0.5831540517634787,
+   "recall": 0.21819780542012782,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.31386056505997895,
+   "precision": 0.3716476800099641,
+   "recall": 0.27162575604064965,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.31368205910843905,
+   "precision": 0.5951206357767167,
+   "recall": 0.21296754833898718,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.31178137218372504,
+   "precision": 0.300515156134868,
+   "recall": 0.3239252241127466,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.31073755359664235,
+   "precision": 0.27778931294499826,
+   "recall": 0.3525534776959227,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.30907337870076607,
+   "precision": 0.45480367797978,
+   "recall": 0.23407120116730645,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.30863166418054866,
+   "precision": 0.47952442983819243,
+   "recall": 0.22754075971710302,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.3039731012325693,
+   "precision": 0.4405908193048144,
+   "recall": 0.23202664036688556,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.3029118548740298,
+   "precision": 0.3095103287053601,
+   "recall": 0.29658885490836445,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.30037488635080467,
+   "precision": 0.24420882126889415,
+   "recall": 0.39009318105062785,
+   "combo": {
+    "close_px": 9,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.2994604265969269,
+   "precision": 0.6560924042870611,
+   "recall": 0.19400511607237178,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 1.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.2984099341160284,
+   "precision": 0.26147936726783993,
+   "recall": 0.3474881211267797,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.2982797678058397,
+   "precision": 0.35024126373675746,
+   "recall": 0.2597443212715481,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.2946266778225883,
+   "precision": 0.4927254377628972,
+   "recall": 0.2101403791144144,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.2899628084196172,
+   "precision": 0.2933818830546384,
+   "recall": 0.2866225075961823,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 1.0
+   }
+  },
+  {
+   "f1": 0.2861822694284047,
+   "precision": 0.38027080123062584,
+   "recall": 0.22941840355021026,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.27700178813054455,
+   "precision": 0.5384933265338421,
+   "recall": 0.18645804550059872,
+   "combo": {
+    "close_px": 7,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.2719612834474027,
+   "precision": 0.6751244669688107,
+   "recall": 0.17027712080362636,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 2.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.27183404307231906,
+   "precision": 0.5823678317593224,
+   "recall": 0.1772954585783652,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 2.0
+   }
+  },
+  {
+   "f1": 0.25893936172864196,
+   "precision": 0.4315803665725393,
+   "recall": 0.18495397538311348,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.25691223099060084,
+   "precision": 0.5503279360524698,
+   "recall": 0.16756982919712815,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 1.5,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  },
+  {
+   "f1": 0.22198795277016753,
+   "precision": 0.6495793827195229,
+   "recall": 0.13386808817659884,
+   "combo": {
+    "close_px": 5,
+    "disc_disparity_px": 2.0,
+    "disc_range_m": 3.0,
+    "contour_min_m": 3.0
+   }
+  }
+ ]
+}

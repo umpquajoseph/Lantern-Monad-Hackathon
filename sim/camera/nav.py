@@ -1,0 +1,138 @@
+"""CameraNav: the camera fix behind the navigation interface of docs/handoffs.md.
+
+Every image is rendered at the TRUE pose (render.py), run through ShadowNav's
+stereo (stereo.py) and rim detection (rims.py). A fix image then updates
+ShadowNav's particle filter (pf.py) against the mapped craters in view of the
+believed pose; a drive frame does not. Both log sightings (sightings.py):
+rims that lie near no mapped rim.
+
+The Scout knows its heading and attitude exactly (docs/spec.md step 3), so
+rims are placed in the level rover frame from the true attitude; only the
+position is believed.
+"""
+from __future__ import annotations
+
+import time
+
+import numpy as np
+from scipy.spatial import cKDTree
+
+from sim.camera import draw, rims as rims_mod
+from sim.camera.geometry import Intrinsics, camera_to_rover, rig, rover_to_world_xy
+from sim.camera.pf import ParticleFilter, arc_distance, front_arcs
+from sim.camera.render import Renderer
+from sim.camera.sightings import sighting
+from sim.camera.stereo import Stereo
+from sim.settings import CameraModel, Settings
+from sim.terrain_display import build_for_ground
+
+class CameraNav:
+    def __init__(self, ground, settings: Settings, rng: np.random.Generator, cm: CameraModel | None = None,
+                 renderer: Renderer | None = None):
+        self.g, self.s, self.rng = ground, settings, rng
+        self.cm = cm or CameraModel()
+        self.K = Intrinsics.make(self.s, self.cm)
+        self.R = renderer or Renderer(ground, build_for_ground(ground.path), self.s, self.cm)
+        self.st = Stereo(self.K, self.s, self.cm)
+        self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng)
+        self.map = np.zeros((0, 3))
+        self._tree = None
+        self.last: dict = {}
+
+    # ------------------------------------------------------------------ interface
+    def start(self, est_xy, sigma_m, crater_map):
+        self.map = np.asarray(crater_map, float).reshape(-1, 3)
+        self._tree = cKDTree(self.map[:, :2]) if len(self.map) else None
+        self.pf.start(est_xy, float(sigma_m))
+
+    def move(self, dx, dy):
+        self.pf.move(float(dx), float(dy))
+
+    def estimate(self):
+        m = self.pf.mean()
+        return float(m[0]), float(m[1]), self.pf.r95()
+
+    def fix_image(self, pose_true) -> dict:
+        t0 = time.perf_counter()
+        fr = self._perceive(pose_true)
+        rs, hdg = fr["rims"], float(pose_true[2])
+        prior = self.pf.mean()
+        view = self.in_view(prior, hdg)
+        used, matched, upd = False, [], None
+        if rs.n and len(view):
+            arcs = front_arcs(self.map[view], hdg)
+            upd = self.pf.update(rs.rover[:, :2], hdg, arcs)
+            used = True
+            post = rover_to_world_xy(rs.rover[:, :2], self.pf.mean(), hdg)
+            _, k = arc_distance(post, arcs)
+            matched = sorted({int(view[i]) for i in np.unique(k)})
+        sights = self._sightings(fr, hdg)
+        self.last = dict(fr, prior=prior, view=view, update=upd, used=used)
+        return dict(rims=int(rs.n), used=used, matched=matched, sightings=sights,
+                    thumb=draw.thumb(fr["enh"], rs.uv), seconds=time.perf_counter() - t0)
+
+    def sighting_image(self, pose_true) -> dict:
+        t0 = time.perf_counter()
+        fr = self._perceive(pose_true)
+        sights = self._sightings(fr, float(pose_true[2]))
+        self.last = dict(fr, prior=self.pf.mean(), view=None, update=None, used=False)
+        return dict(rims=int(fr["rims"].n), sightings=sights, thumb=draw.thumb(fr["enh"], fr["rims"].uv),
+                    seconds=time.perf_counter() - t0)
+
+    # ------------------------------------------------------------------ parts
+    def _perceive(self, pose_true) -> dict:
+        t = [time.perf_counter()]
+        rg = rig(self.g, pose_true, self.s, self.cm)
+        L, Rr, _ = self.R.render(rg, self.K, self.rng, ss=self.cm.supersample)
+        t.append(time.perf_counter())
+        le, disp, rng_m, cut = self.st.run(L, Rr)
+        t.append(time.perf_counter())
+        rs = rims_mod.detect(disp, rng_m, self.K, rg, self.s, self.cm)
+        t.append(time.perf_counter())
+        return dict(rig=rg, left=L, enh=le, disp=disp, range=rng_m, rims=rs,
+                    t_render=t[1] - t[0], t_stereo=t[2] - t[1], t_rims=t[3] - t[2])
+
+    def in_view(self, xy, heading) -> np.ndarray:
+        """Map rows whose rim is within gate_m of the believed position (A24 sec. III-E2) and inside the
+        horizontal field of view."""
+        if self._tree is None:
+            return np.zeros(0, int)
+        dmax = float(self.map[:, 2].max()) / 2 if len(self.map) else 0.0
+        cand = np.array(self._tree.query_ball_point(xy, self.cm.gate_m + dmax), int)
+        if len(cand) == 0:
+            return cand
+        c = self.map[cand]
+        v = c[:, :2] - np.asarray(xy)
+        dist = np.hypot(v[:, 0], v[:, 1])
+        r = c[:, 2] / 2
+        bearing = np.abs((np.arctan2(v[:, 1], v[:, 0]) - heading + np.pi) % (2 * np.pi) - np.pi)
+        half = np.radians(self.s.hfov_deg) / 2 + np.arcsin(np.clip(r / np.maximum(dist, 1e-6), 0, 1))
+        ok = (dist - r <= self.cm.gate_m) & (dist > r) & (bearing <= half)
+        return cand[ok]
+
+    def _sightings(self, fr: dict, heading: float) -> list:
+        rs = fr["rims"]
+        if rs.n == 0:
+            return []
+        mean = self.pf.mean()
+        r95 = self.pf.r95()
+        pts = rover_to_world_xy(rs.rover[:, :2], mean, heading)
+        tol = max(self.cm.sight_match_m, r95)
+        near = self.map[self._tree.query_ball_point(mean, 80.0)] if self._tree is not None else np.zeros((0, 3))
+        # the left camera's position, the rays' origin, in the believed world frame
+        cam_xy = rover_to_world_xy(camera_to_rover(fr["rig"], np.zeros((1, 3)))[:, :2], mean, heading)[0]
+        out = []
+        for c in range(rs.n_comp):
+            sel = rs.comp == c
+            if sel.sum() < self.cm.sight_min_px:
+                continue
+            p = pts[sel]
+            if len(near):
+                d = np.abs(np.hypot(p[:, None, 0] - near[None, :, 0], p[:, None, 1] - near[None, :, 1])
+                           - near[None, :, 2] / 2).min(1)
+                if np.median(d) <= tol:
+                    continue
+            sg = sighting(p, cam_xy, r95 / 2.45, self.cm.sight_d_m, self.cm.sgbm_block)
+            if sg is not None:
+                out.append(sg)
+        return out

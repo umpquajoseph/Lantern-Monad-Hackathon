@@ -246,3 +246,65 @@ if __name__ == "__main__":
         print(f"== {type(obj).__name__}")
         for name, val, src in sources(obj):
             print(f"{name:26} {val!s:28} {src}")
+
+
+@dataclass(frozen=True)
+class CameraModel:
+    """The camera fix (sim/camera/): render, stereo, rims, particle filter, sightings.
+    Mast height, lamp offset, baseline, image size and field of view are in Settings."""
+    pitch_deg: float = S(20.0, ASSUMED + "; mast camera tilted down; A24 gives no tilt. With the 46.8 deg vertical "
+                                         "field the top row sits 3.4 deg above level, the bottom row sees ground "
+                                         "1.7 m ahead")
+    render_width_px: int = S(1280, NUMERICS + "; processing width, the native 5,120 x 3,840 binned by 4. "
+                                              "bench/camera/resolution.py. A24 Table 4 processed 1,295 and 2,039 px")
+    supersample: int = S(2, NUMERICS + "; rays per pixel side, averaged as a sensor bins")
+    exposure_full_m: float = S(2.0, ASSUMED + "; level ground this far ahead reads 255 DN. A24 sec. V-A: at high "
+                                              "light power the near range is fully exposed; at 2 m the frame "
+                                              "matches A24 Fig. 8's simulated frames, and it gives the fewest "
+                                              "0-10 m stereo holes of 1.5, 2, 2.5 and 3 m")
+    noise_dn: float = S(1.2, "A24 sec. V-A: zero-mean 1.2 DN Gaussian noise added to the simulated images")
+    srgb: bool = S(True, "A24 sec. IV-A renders in Blender, whose 8-bit image output is sRGB-encoded (its Standard "
+                         "view transform; assumed, A24 does not name one); noise is added after, A24 sec. V-A")
+    max_range_m: float = S(120.0, NUMERICS + "; lamp light falls under 0.5 DN beyond this")
+    local_cell_m: float = S(0.25, "C23 sec. 4A: DEM scaled to 0.25 m for rendering; used for ray marching")
+    clahe_clip: float = S(2.0, ASSUMED + "; A24 sec. III-B uses CLAHE, parameters not given")
+    clahe_tiles: int = S(8, ASSUMED + "; tiles per image side; A24 sec. III-B, not given")
+    sgbm_block: int = S(5, ASSUMED + "; A24 sec. III-C uses SGBM (Hirschmuller 2008), parameters not given")
+    sgbm_p1: int = S(8, ASSUMED + "; times 3 x block^2, OpenCV's recommended smoothness penalty")
+    sgbm_p2: int = S(32, ASSUMED + "; times 3 x block^2, OpenCV's recommended smoothness penalty")
+    sgbm_uniqueness: int = S(10, ASSUMED + "; set to 0 it doubles 0-10 m gross range errors")
+    sgbm_speckle_window: int = S(100, ASSUMED)
+    sgbm_speckle_range: int = S(2, ASSUMED)
+    refine_start_m: float = S(20.0, "A24 sec. III-C: the far-range search starts at ranges beyond 20 m")
+    refine_rows_frac: float = S(0.01, ASSUMED + "; A24 sec. III-C 'a parameterized number of rows', as a share "
+                                                "of image height")
+    refine_min_valid: float = S(0.05, ASSUMED + "; rows with fewer ranged pixels are skipped by the far-range search")
+    disc_disparity_px: float = S(1.0, ASSUMED + "; A24 sec. III-D disparity jump threshold, not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    disc_range_m: float = S(1.0, ASSUMED + "; A24 sec. III-D range jump threshold, not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    close_px: int = S(7, ASSUMED + "; A24 sec. III-D dilate then erode, kernel not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    contour_min_px: int = S(10, ASSUMED + "; A24 sec. III-D contour filter by pixel count, not given")
+    contour_min_m: float = S(3.0, ASSUMED + "; A24 sec. III-D contour filter by length (its Eq. 1), not given;"
+                                    " set by bench/camera/rim_study.py --calibrate, best rim-point F1 on set A")
+    fp_reject: bool = S(False, "C23 sec. 3A 'Positive Obstacle False Positive Rejection': an edge point is kept "
+                               "only if the ground directly beyond it slopes up, or stereo there is too sparse "
+                               "to compute the slope. Off: A24, the revised method followed here, lists contour "
+                               "filtering as its false-positive removal (sec. I, contribution 1) and does not "
+                               "describe this test")
+    fp_window_m: float = S(3.0, ASSUMED + "; C23 sec. 3A 'the region directly beyond the detected edge', its "
+                                "depth in horizontal distance not given")
+    fp_band_px: int = S(2, ASSUMED + "; columns either side of the edge's own pooled into that region")
+    fp_min_pts: int = S(8, ASSUMED + "; fewer stereo points beyond the edge counts as 'not enough stereo "
+                           "to accurately compute the slope' (C23 sec. 3A)")
+    fp_min_slope: float = S(0.0, "C23 sec. 3A: kept on a positive slope, removed on a 'negative or flat' one "
+                                 "(rise over run beyond the edge)")
+    n_particles: int = S(100, "C23 sec. 6B: Ns = 100")
+    neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
+    q_eps: float = S(1e-6, "A24 Alg. 1: 'negligibly small, positive value'")
+    gate_m: float = S(20.0, "A24 sec. III-E2: the filter runs only with a mapped rim within 20 m of the belief")
+    sight_match_m: float = S(2.0, ASSUMED + "; a rim within this (or the belief's r95, if larger) of a mapped "
+                                            "rim is that crater, not a sighting")
+    sight_min_px: int = S(20, ASSUMED + "; rim points a sighting needs")
+    sight_d_m: tuple = S((2.0, 60.0), ASSUMED + "; circle fits outside this diameter range are not reported")

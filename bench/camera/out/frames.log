@@ -1,0 +1,15 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+landmark D=14.2 m, image 1/6 rim points 1067 contours 1
+landmark D=14.2 m, image 4/6 rim points 1506 contours 1
+landmark D=14.2 m, image 6/6 rim points 926 contours 1
+landmark D=11.9 m, image 1/6 rim points 3420 contours 5
+landmark D=11.9 m, image 4/6 rim points 4058 contours 7
+landmark D=11.9 m, image 6/6 rim points 2804 contours 9
+unmapped D=9.1 m at 10 m rim points 645 contours 5
+unmapped D=9.1 m at 15 m rim points 339 contours 2
+unmapped D=9.1 m at 20 m rim points 754 contours 2
+no crater in view rim points 679 contours 4
+no crater in view rim points 794 contours 2
+no crater in view rim points 720 contours 2
+wrote C:\Monad-Hackathon-Project\.claude\worktrees\camera\bench\camera\out\frames_sheet.jpg (1440, 1440, 3)

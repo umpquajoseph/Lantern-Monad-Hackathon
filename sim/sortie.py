@@ -484,15 +484,19 @@ class Sortie:
         return "arrived"
 
     # ------------------------------------------------------------ routes
-    def follow(self, route, kind, carrot=None, replanned=False, thread=True):
+    def follow(self, route, kind, carrot=None, replanned=False, thread=True, keep_used=False):
         """Follow a believed-frame route to its end, fixing on schedule.
         thread=False drives the route as given, with no landmarks in it; a
         fix that falls due on it is made at the nearest landmark, and the
-        route resumes where the Scout left it."""
+        route resumes where the Scout left it. keep_used: landmarks already
+        used on this route's earlier part (a survey block resumed) stay out.
+        A survey route the Scout cannot follow raises Stuck instead of being
+        replanned to its end, so survey_lanes resumes at the next lane."""
         carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
-        self.route_used = set()
+        if not keep_used:
+            self.route_used = set()
         base = np.asarray(route, float)
         base_cum = polyline_s(base)
         base_k = 0
@@ -612,7 +616,7 @@ class Sortie:
                 else:
                     # replan from the orbital map to the route's end, once
                     why = getattr(self, "plan_fail", None)
-                    fresh = None if replanned else self.know.route(b, route[-1])
+                    fresh = None if replanned or kind == "survey" else self.know.route(b, route[-1])
                     why = "no progress along the route" if stalled else why
                     self.ev("replan", kind=kind, s=s, why=why, believed=b, ok=fresh is not None)
                     if fresh is None:
@@ -627,7 +631,7 @@ class Sortie:
         rejoin = float(np.hypot(*(np.asarray(route[0]) - self.believed())))
         route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
                                       self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_landmark_off_m,
-                                      exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin,
+                                      exclude={self.last_landmark}, rejoin_m=rejoin,
                                       detour=self.detour())
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)
@@ -669,7 +673,7 @@ class Sortie:
         self.fix_guess.append(self.fix_cost_guess(route, lm))
         self.route_used.add(lm["map_id"])
         self.ev("fix_start", fix=self.fix_id, map_id=lm["map_id"], centre=c, d=lm["d"], r=r, odo=self.odo,
-                since_fix=self.since_fix, late=lm["late"])
+                since_fix=self.since_fix, late=lm["late"], legs_m=lm.get("legs", [0.0, 0.0]))
         b = self.believed()
         th0 = math.atan2(*(b - c)[::-1])
         # go round the way that ends nearer the route ahead
@@ -882,14 +886,7 @@ class Sortie:
                         self.blocks_used[-1]["lane_end"] = lane0
                         continue
                     self.activity = SURVEY
-                    # each lane is its own route: from here to the lane start, then along it
-                    for k, (a_, z_) in enumerate(lanes):
-                        self.blocks_used[-1]["lane_end"] = lane0 + k
-                        lane = self.lane_route([self.believed(), np.array(a_), np.array(z_)])
-                        try:
-                            self.follow(lane, "survey")
-                        except Stuck as e:
-                            self.ev("goal_dropped", goal=f"block {blk['id']} lane {lane0 + k}", reason=str(e))
+                    self.survey_lanes(blk["id"], lanes, lane0)
                     self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
                 raise TurnHome()
             except TurnHome:
@@ -921,6 +918,26 @@ class Sortie:
         W.rec.sorties.append(summary)
         return summary
 
+    def survey_lanes(self, blk_id, lanes, lane0):
+        """A block's lanes, in their boustrophedon order, driven as one route
+        and planned through its fix landmarks once (docs/spec.md step 4: the
+        route passes the landmark). A fix is the stretch of the lane pattern
+        that bends round a landmark's circle, not a trip off the lanes; a
+        crater the lanes pass again may serve again, unused ones first. Where
+        a lane cannot be driven, the pattern resumes at the next one."""
+        k0 = 0
+        while k0 < len(lanes):
+            self.blocks_used[-1]["lane_end"] = lane0 + k0
+            pts = [self.believed()] + [np.array(p) for a, z in lanes[k0:] for p in (a, z)]
+            try:
+                self.follow(self.lane_route(pts), "survey", keep_used=k0 > 0)
+                return
+            except Stuck as e:
+                b = self.believed()
+                k = k0 + int(np.argmin([seg_dist(b, a, z) for a, z in lanes[k0:]]))
+                self.ev("goal_dropped", goal=f"block {blk_id} lane {lane0 + k}", reason=str(e))
+                k0 = k + 1
+
     def lane_route(self, pts):
         """A route through lane end points, each leg planned on the orbital map."""
         out = [np.asarray(pts[0], np.float64)]
@@ -930,6 +947,15 @@ class Sortie:
                 continue
             out.extend(leg[1:])
         return np.array(out)
+
+
+
+def seg_dist(p, a, z):
+    """Distance from point p to the segment a-z."""
+    p, a, z = (np.asarray(v, np.float64) for v in (p, a, z))
+    v = z - a
+    t = 0.0 if not v.any() else float(np.clip(np.dot(p - a, v) / np.dot(v, v), 0.0, 1.0))
+    return float(np.hypot(*(p - a - t * v)))
 
 
 def main():

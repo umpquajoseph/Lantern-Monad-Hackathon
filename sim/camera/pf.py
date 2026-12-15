@@ -13,6 +13,19 @@ Belief: Ns particles b = (x, y), world frame, with log-domain weights.
   sum of distances)), so every belief within 1 m on average scores 1.
 - Update (Alg. 2): w_i += log Q_i - min_j log Q_j. If Neff < Neff,thresh,
   systematic resampling (Alg. 3) and equal weights.
+- Recovery (CameraModel.filter_recovery, off by default): Augmented MCL,
+  Thrun, Burgard and Fox (2005), Probabilistic Robotics, Table 8.3. Each
+  image's average likelihood, w_avg = sum_i w_i Q_i over the normalised
+  prior weights (Q is absolute, before Alg. 2 subtracts its minimum), feeds
+  a long-term average w_slow (rate alpha_slow) and a short-term one w_fast
+  (rate alpha_fast). When w_fast < w_slow the images have stopped matching:
+  the set is resampled (Table 8.3 resamples every step) and each particle is
+  replaced, with probability 1 - w_fast / w_slow, by a fresh one. Fresh
+  particles come only from what the Scout knows: uniform in a disc around
+  its dead-reckoned position (the belief mean at its last image that
+  matched, w_fast >= w_slow, plus odometry since), of radius that image's
+  r95 plus drift_frac (the draft's 2%) of the distance driven since. Images
+  that match follow Alg. 2 unchanged.
 
 Reference arcs: the front half (seen along the camera heading) of each mapped
 crater rim in view of the believed pose (A24 sec. III-E2: front half set by
@@ -56,8 +69,15 @@ def front_arcs(craters: np.ndarray, heading: float) -> np.ndarray:
 
 
 class ParticleFilter:
-    def __init__(self, n: int, neff_thresh: float, q_eps: float, drift_frac: float, rng: np.random.Generator):
+    def __init__(self, n: int, neff_thresh: float, q_eps: float, drift_frac: float, rng: np.random.Generator,
+                 recovery: str = "none", alpha_slow: float = 0.02, alpha_fast: float = 0.5):
         self.n, self.neff_thresh, self.q_eps, self.drift = n, neff_thresh, q_eps, drift_frac
+        self.recovery, self.a_slow, self.a_fast = recovery, alpha_slow, alpha_fast
+        self.w_slow = self.w_fast = None
+        self.anchor = np.zeros(2)       # dead-reckoned position: belief mean at the last matching image + odometry
+        self.anchor_r = 0.0
+        self.since = 0.0
+        self.n_injected = 0
         self.rng = rng
         self.b = np.zeros((n, 2))
         self.v = np.zeros((n, 2))
@@ -68,10 +88,16 @@ class ParticleFilter:
         self.b = np.asarray(mean, float)[None, :] + self.rng.normal(0.0, sigma, (self.n, 2))
         self.v = self.rng.normal(0.0, self.drift, (self.n, 2))
         self.logw = np.zeros(self.n)
+        self.anchor = np.asarray(mean, float).copy()
+        self.anchor_r = 2.45 * float(sigma)
+        self.since = 0.0
+        self.w_slow = self.w_fast = None
 
     def move(self, dx, dy):
         dist = float(np.hypot(dx, dy))
         self.b += np.array([dx, dy]) + self.v * dist
+        self.anchor = self.anchor + np.array([dx, dy])
+        self.since += dist
 
     def weights(self) -> np.ndarray:
         w = np.exp(self.logw - self.logw.max())
@@ -108,13 +134,37 @@ class ParticleFilter:
 
     def update(self, rim_rover_xy: np.ndarray, heading: float, arcs: np.ndarray) -> dict:
         q = self.log_q(rim_rover_xy, heading, arcs)
+        inject = 0.0
+        if self.recovery == "augmented_mcl":
+            w_avg = float(self.weights() @ np.exp(q))
+            if self.w_slow is None:
+                self.w_slow = self.w_fast = w_avg
+            self.w_slow += self.a_slow * (w_avg - self.w_slow)
+            self.w_fast += self.a_fast * (w_avg - self.w_fast)
+            inject = max(0.0, 1.0 - self.w_fast / self.w_slow)
         self.logw += q - q.min()
         ne = self.neff()
         res = False
-        if ne < self.neff_thresh:
+        if inject > 0.0:
             self.resample()
+            k = self.rng.random(self.n) < inject
+            if k.any():
+                rad = self.anchor_r + self.drift * self.since
+                ang = self.rng.uniform(0.0, 2 * np.pi, k.sum())
+                rr = rad * np.sqrt(self.rng.random(k.sum()))
+                self.b[k] = self.anchor + np.column_stack([rr * np.cos(ang), rr * np.sin(ang)])
+                self.n_injected += int(k.sum())
             res = True
-        return dict(neff=ne, resampled=res, q_max=float(np.exp(q.max())), q_min=float(np.exp(q.min())))
+        else:
+            if ne < self.neff_thresh:
+                self.resample()
+                res = True
+            if self.recovery == "augmented_mcl":
+                self.anchor = self.mean()
+                self.anchor_r = self.r95()
+                self.since = 0.0
+        return dict(neff=ne, resampled=res, q_max=float(np.exp(q.max())), q_min=float(np.exp(q.min())),
+                    inject=inject)
 
     def resample(self):
         """Alg. 3, systematic resampling."""

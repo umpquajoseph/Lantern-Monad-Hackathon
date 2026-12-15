@@ -1,0 +1,7 @@
+C:\Users\umpqu\AppData\Local\Programs\Python\Python313\Lib\site-packages\cupy\_environment.py:286: UserWarning: CUDA path could not be detected. Set CUDA_PATH environment variable if CuPy fails to load.
+  warnings.warn(
+world ready in 8 s
+  S1-01: home, 14.89 km, 117 fixes, 0 finds, 5 sightings, tasks 0, 379 s
+  S2-01: lost, 14.56 km, 121 fixes, 0 finds, 7 sightings, tasks 0, 409 s
+  S1-02: lost, 14.47 km, 125 fixes, 0 finds, 8 sightings, tasks 0, 462 s
+record: C:\Monad-Hackathon-Project\data\runs\dev-camp-camera-a24  (1264 s); view it at http://localhost:8071/run.html?run=dev-camp-camera-a24

@@ -34,7 +34,8 @@ class CameraNav:
         self.K = Intrinsics.make(self.s, self.cm)
         self.R = renderer or Renderer(ground, build_for_ground(ground.path), self.s, self.cm)
         self.st = Stereo(self.K, self.s, self.cm)
-        self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng)
+        self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng,
+                                 self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
         self.map = np.zeros((0, 3))
         self._tree = None
         self.last: dict = {}

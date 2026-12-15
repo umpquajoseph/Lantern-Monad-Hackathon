@@ -29,7 +29,7 @@ from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
 from sim.ice import Ice
 from sim.lidar import Lidar
-from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, schedule_landmarks
+from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import Footprint, Settings, WorldRanges
 from sim.terrain import campaign_world
@@ -168,8 +168,13 @@ class Sortie:
         i0, j0, i1, j1 = win
         H, W = self.g.shape
         i0, j0, i1, j1 = max(i0, 0), max(j0, 0), min(i1, H), min(j1, W)
-        b = self.know.blocked[i0:i1, j0:j1] | self.lidar.blocked_window((i0, j0, i1, j1), self.corr)
+        haz, clr = self.lidar.window((i0, j0, i1, j1), self.corr)
+        b = (self.know.blocked[i0:i1, j0:j1] & ~clr) | haz
         return b, (i0, j0, i1, j1)
+
+    def blocked_at(self, i, j):
+        """Cell (i, j) is known no-go: as blocked_window."""
+        return bool(self.blocked_window((i, j, i + 1, j + 1))[0][0, 0])
 
     def detour(self):
         """Distance driven outside fixes per metre of route progressed outside
@@ -181,24 +186,21 @@ class Sortie:
 
     def home_plan(self):
         """The way home as the Scout would drive it now: the route to the
-        believed dock on its map, plus each fix scheduled on that route (half
-        circle, and the way out to it and back). Returns (metres, fixes, route m)."""
+        believed dock on its map, planned through the landmarks of its fixes.
+        Driving outside the half circles is scaled by detour(), the half
+        circles by fix_cost_factor(). Returns (metres, fixes, route m)."""
         b = self.believed()
         route = self.know.route(b, self.W.dock_map)
         if route is None:
             return np.inf, 0, np.inf
-        L = float(polyline_s(route)[-1]) * self.detour()
-        lms = schedule_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
-                                 self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_detour_m)
-        extra = 0.0
-        for lm in lms:
-            extra += self.fix_cost_guess(route, lm)
-        return L + extra * self.fix_cost_factor(), len(lms), L
+        route, lms = self.thread(route, log=False)
+        arcs = sum(self.fix_cost_guess(route, lm) for lm in lms)
+        L = (float(polyline_s(route)[-1]) - arcs) * self.detour()
+        return L + arcs * self.fix_cost_factor(), len(lms), L
 
     def fix_cost_guess(self, route, lm):
-        """A fix's distance by geometry: the half circle and the way out to it and back."""
-        off = project(route, polyline_s(route), np.array([lm["x"], lm["y"]]))[1]
-        return math.pi * lm["r"] + 2.0 * max(off - lm["r"], 0.0)
+        """A fix's distance by geometry: its half circle, which the route runs through."""
+        return math.pi * lm["r"]
 
     def fix_cost_factor(self):
         """Measured distance of this sortie's fixes over their geometric guess
@@ -236,7 +238,8 @@ class Sortie:
         tl = time.perf_counter()
         ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
         err = self.believed() - self.true
-        self.lidar.record(ti, tj, haz, err, self.corr)
+        self.lidar.record(ti, tj, haz, err, self.corr, self.odo)
+        self.lidar.drove(self.true, err, self.corr, self.odo)
         self.timing["lidar"] += time.perf_counter() - tl
         while self.odo >= self.next_reading:
             self.next_reading += self.s.reading_spacing_m
@@ -352,7 +355,11 @@ class Sortie:
                 # can end against a crater's margin): step out to the nearest
                 # cell, within Settings.pocket_escape_m, joined to the target
                 lab, _ = ndimage.label(~blk)     # 4-connected: the planner never cuts a corner
-                if lab[sz] and lab[sz] != lab[sa]:
+                # only out of a pocket, never into one: the start's piece of free
+                # ground must be the smaller, or the step would strand the Scout
+                small = lab[sa] and lab[sz] and (np.count_nonzero(lab == lab[sa])
+                                                 < np.count_nonzero(lab == lab[sz]))
+                if small and lab[sz] != lab[sa]:
                     ii, jj = np.nonzero(lab == lab[sz])
                     d2 = (ii - sa[0]) ** 2 + (jj - sa[1]) ** 2
                     k = int(np.argmin(d2))
@@ -370,6 +377,20 @@ class Sortie:
         self.timing["plan"] += time.perf_counter() - tp
         return out
 
+    def cuts_corner(self, p):
+        """A one-cell diagonal step from here to p passes a no-go cell at the
+        corner. The planner never makes that move (sim/grid_plan.py: no
+        corner cutting past a blocked cell), since the Scout's footprint
+        would overlap the no-go cell; a step it would not plan is not driven."""
+        geom = self.W.geom
+        a = geom.cell_of(*self.believed())
+        z = geom.cell_of(*p)
+        if abs(a[0] - z[0]) != 1 or abs(a[1] - z[1]) != 1:
+            return False
+        lo = (min(a[0], z[0]), min(a[1], z[1]))
+        b, _ = self.blocked_window((lo[0], lo[1], lo[0] + 2, lo[1] + 2))
+        return bool(b[a[0] - lo[0], z[1] - lo[1]] or b[z[0] - lo[0], a[1] - lo[1]])
+
     def path_clear(self, path, k, ahead_m):
         """The next ahead_m of `path` from vertex k crosses no known hazard."""
         if path is None:
@@ -384,9 +405,7 @@ class Sortie:
             for t in np.linspace(0, 1, n + 1)[1:]:
                 x, y = p + t * (q - p)
                 i, j = geom.cell_of(x, y)
-                if self.know.blocked[i, j]:
-                    return False
-                if self.lidar.blocked_window((i, j, i + 1, j + 1), self.corr)[0, 0]:
+                if self.blocked_at(i, j):
                     return False
                 left -= L / n
                 if left <= 0:
@@ -424,10 +443,13 @@ class Sortie:
         carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
-        self.ev("route", kind=kind, xy=route)
         self.route_used = set()
+        base = np.asarray(route, float)
+        base_cum = polyline_s(base)
+        base_k = 0
+        route, lms = self.thread(base)
+        self.ev("route", kind=kind, xy=route)
         s_cum = polyline_s(route)
-        lms = self.schedule(route, s_cum, 0.0)
         s = 0.0
         idle = 0
         odo_progress = self.odo
@@ -461,14 +483,27 @@ class Sortie:
                                int(np.searchsorted(s_cum, s_before + 4 * lm["r"] + self.s.carrot_m)) + 1)
                 s = max(s, s_before)
                 self.fix_extra.append(max(self.odo - odo0 - (s - s_before), 0.0))
-                lms = self.schedule(route, s_cum, s)
+                # a fix's own driving (docs/spec.md step 4: out to the circle, the half
+                # circle, the full circle once) is not a stall along the route
+                odo_progress += self.odo - odo0
+                if self.since_fix >= self.odo - odo0 and s_cum[-1] - s > 1.0:
+                    # no image corrected the belief: plan the rest of the route
+                    # through its landmarks again from the distance now driven
+                    sb, _ = project(base, base_cum, b, base_k)
+                    base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
+                    rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
+                    if len(rest) >= 2:
+                        route, lms = self.thread(rest)
+                        self.ev("route", kind=kind, xy=route)
+                        s_cum = polyline_s(route)
+                        s = 0.0
                 continue
             # aim a carrot along the route; skip carrots on known hazards
             aim = s + carrot
             target = point_at(route, s_cum, aim)
             for _ in range(20):
                 i, j = self.W.geom.cell_of(*target)
-                if not (self.know.blocked[i, j] or self.lidar.blocked_window((i, j, i + 1, j + 1), self.corr)[0, 0]):
+                if not self.blocked_at(i, j):
                     break
                 aim += 5.0
                 target = point_at(route, s_cum, aim)
@@ -500,25 +535,22 @@ class Sortie:
                     return self.follow(fresh, kind, carrot, replanned=True)
             idle = idle + 1 if self.steps == steps0 else 0
 
-    def schedule(self, route, s_cum, s_from):
-        """Landmarks for the rest of the route from arc length s_from."""
-        k = int(np.searchsorted(s_cum, s_from))
-        rest = np.vstack([point_at(route, s_cum, s_from), route[k:]]) if k < len(route) else route[-1:]
-        if len(rest) < 2:
-            return []
-        rejoin = float(np.hypot(*(rest[0] - self.believed())))
-        lms = schedule_landmarks(rest, self.crater_map, self.since_fix, self.s.fix_spacing_m,
-                                 self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_detour_m,
-                                 exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin)
-        for lm in lms:
-            lm["s"] += s_from
-            lm["reach"] += s_from
-        self.ev("landmarks", list=lms, s_from=s_from, since_fix=self.since_fix)
-        return lms
+    def thread(self, route, log=True):
+        """The route planned through its fix landmarks (sim/plan.py
+        thread_landmarks), counting the distance driven since the last fix
+        and from here to the route's start. Returns (route, landmarks)."""
+        rejoin = float(np.hypot(*(np.asarray(route[0]) - self.believed())))
+        route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
+                                      self.s.fix_crater_d_m, self.s.fix_survey_offset_m,
+                                      exclude=self.route_used | {self.last_landmark}, rejoin_m=rejoin)
+        if log:
+            self.ev("landmarks", list=lms, since_fix=self.since_fix)
+        return route, lms
 
     # ------------------------------------------------------------ fixes
     def fix(self, lm, route, s_cum, s_now):
-        """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark,
+        """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark
+        (plus the 95% bound if Settings.fix_offset_adds_r95),
         an image every 10 m, body turned to the landmark; if no image corrects
         the belief, the rest of the circle once."""
         prev = self.activity
@@ -527,6 +559,8 @@ class Sortie:
         self.fix_no += 1
         c = np.array([lm["x"], lm["y"]])
         r = lm["r"]
+        if self.s.fix_offset_adds_r95:
+            r += self.nav.estimate()[2]     # the 95% bound now (Settings.fix_offset_adds_r95)
         odo0 = self.odo
         self.last_landmark = lm["map_id"]
         self.fix_guess.append(self.fix_cost_guess(route, lm))
@@ -544,7 +578,8 @@ class Sortie:
         try:
             entry = c + r * np.array([math.cos(th0), math.sin(th0)])
             # within a few metres of the circle the arc itself steers onto it
-            if np.hypot(*(entry - b)) > 3.0 and self.goto(entry, tol=1.0) == "nopath":
+            self.fix_odo_end = self.odo + self.s.fix_drive_factor * 2 * math.pi * r
+            if np.hypot(*(entry - b)) > 3.0 and self.goto(entry, tol=1.0, max_m=self.fix_odo_end - self.odo) != "arrived":
                 return
             n_img, n_used = self.arc(c, r, th0, sign * math.pi)
             images += n_img
@@ -572,14 +607,17 @@ class Sortie:
         next_img = 0.0
         images = used = 0
         for k in range(n_steps + 1):
+            left = self.fix_odo_end - self.odo
+            if left <= 0:
+                break           # the fix's driving limit (Settings.fix_drive_factor)
             a = L * k / n_steps
             th = th_start + math.copysign(a / r, sweep)
             p = c + r * np.array([math.cos(th), math.sin(th)])
             i, j = self.W.geom.cell_of(*p)
-            if self.know.blocked[i, j] or self.lidar.blocked_window((i, j, i + 1, j + 1), self.corr)[0, 0]:
+            if self.blocked_at(i, j):
                 continue        # this arc point is known no-go; carry on to the next
-            if float(np.hypot(*(p - self.believed()))) > 1.5 * self.s.step_m:
-                if self.goto(p, tol=0.5, face=None, max_m=6 * r) != "arrived":
+            if float(np.hypot(*(p - self.believed()))) > 1.5 * self.s.step_m or self.cuts_corner(p):
+                if self.goto(p, tol=0.5, face=None, max_m=min(6 * r, left)) != "arrived":
                     continue
             else:
                 while float(np.hypot(*(p - self.believed()))) > 1e-3:

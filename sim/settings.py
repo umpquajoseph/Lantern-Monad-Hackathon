@@ -52,6 +52,11 @@ class Settings:
     fix_crater_d_m: tuple = S((7.5, 20.0), "A24 sec. V-B: craters 7.5-20 m across are detected reliably")
     fix_survey_offset_m: float = S(10.0, "draft 4.1: a half circle 10 m outside the landmark")
     fix_survey_spacing_m: float = S(10.0, "draft 4.1 and A24 sec. V-D: an image every 10 m")
+    fix_offset_adds_r95: bool = S(False, ASSUMED + "; the paper's offset is fix_survey_offset_m (draft 4.1). "
+                                    "True widens the half circle by the Scout's 95% position bound at the start "
+                                    "of the fix")
+    fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
+                                         "circle (2 pi r), the way out to the circle included")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
                                         "image spacing of draft 4.1 is used")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")
@@ -69,7 +74,6 @@ class Settings:
     reading_sigma_wt: float = S(0.2, ASSUMED + "; 1-sigma noise of one spectrometer reading")
     find_merge_m: float = S(20.0, ASSUMED + "; a strong reading this close to a known find is the same find")
     survey_block_m: float = S(400.0, ASSUMED + "; side of the square survey blocks the dock assigns")
-    fix_detour_m: float = S(30.0, ASSUMED + "; a landmark's half circle may lie this far off the route")
     odometry_slip_from_world: bool = S(True, ASSUMED + "; wheel slip makes odometry over-count by the world's "
                                              "drift_frac on every metre (WorldRanges.drift_frac, draft 4.6)")
 

@@ -9,8 +9,10 @@ sim/rules.py) and Mission Control. Layout in docs/handoffs.md.
 Event types (every event has t, type, and scout and sortie when it has one):
 
     sortie_start   battery_wh, believed [x, y], true [x, y], block
-    route          kind (out | survey | home), xy [[x, y], ...] believed
-    landmarks      list of {map_id, x, y, d, r, s, late}
+    route          kind (out | survey | home | search), xy [[x, y], ...] believed, with each
+                   fix's half circle in it
+    landmarks      list of {map_id, x, y, d, r, s, s_exit, late}, since_fix; s and s_exit the
+                   route arc lengths of the half circle's ends
     fix_start      fix, map_id, centre [x, y], d, r, odo, since_fix
     fix_image      fix, frame, true [x, y, h], before [x, y, r95], after [x, y, r95],
                    rims, used, matched, seconds

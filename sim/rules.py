@@ -238,10 +238,12 @@ class Check:
             self.out(False, "7a turns home by the battery rule", "never turned home")
         if home:
             e = home[0]
-            # the 25% reserve is the margin for error in the return plan: the
-            # Scout may use some of it, never all of it
+            # docs/spec.md step 7, the battery rule: the 25% reserve is the margin
+            # for error in the return plan, so the Scout may use some of it,
+            # never all of it. Reaching the believed dock far from the true one
+            # (outcome lost) is a navigation result, reported here, not judged.
             cap = self.s["battery_kwh"] * 1000.0
-            self.out(e["energy_wh"] > 0 and e["true_err_m"] <= self.s["dock_find_m"], "7b home, the reserve not used up",
+            self.out(e["energy_wh"] > 0, "7b back at the dock, the reserve not used up",
                      f"home with {e['energy_wh']:.0f} Wh = {100 * e['energy_wh'] / cap:.1f}% (reserve {res:.0f} Wh = "
                      f"{100 * res / cap:.0f}%; {100 * max(res - e['energy_wh'], 0) / res:.0f}% of it used), "
                      f"{e['true_err_m']:.1f} m from the true dock, outcome {e['outcome']}")

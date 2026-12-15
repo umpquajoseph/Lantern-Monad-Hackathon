@@ -121,7 +121,9 @@ class WorldRanges:
                                               "large is a ShadowCam map")
     shadowcam_geoloc_m: float = S(20.0, "Mazarico 2025: image geolocation ~20 m, shared by one image's craters")
     shadowcam_image_m: float = S(5200.0, "ShadowCam factsheet: 5.2 km image width")
-    n_deposits: tuple = S((3, 12), ASSUMED)
+    deposits_per_km2: tuple = S((30, 50), ASSUMED + "; per km2 of the survey region. A sortie surveys about "
+                                       "0.6% of a 4.3 km2 region, so a 2-Scout, 2-sortie campaign expects about "
+                                       "3 finds")
     deposit_radius_m: tuple = S((3.0, 12.0), ASSUMED)
     deposit_peak_wt: tuple = S((1.0, 5.6), "upper end brief p.12 (LCROSS); lower end the find threshold")
     drift_frac: tuple = S((0.01, 0.04), "draft 4.6 'odometry drift from 1 to 4%'")

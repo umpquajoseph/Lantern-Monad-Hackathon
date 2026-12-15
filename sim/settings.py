@@ -94,6 +94,8 @@ class Settings:
                                           "seeing a hazard and passing it")
     stall_m: float = 150.0              # assumed: driving with no progress along a route before it is replanned
     pocket_escape_m: float = 6.0        # assumed: furthest the planner may step out of a sealed pocket of no-go cells
+    home_lidar_m: float = S(100.0, ASSUMED + "; when the map alone has no route home, the home plan lays the "
+                                   "lidar's recent view over it this far round the Scout")
     dock_find_m: float = S(20.0, ASSUMED + "; a Scout this close to the dock finds it (dock lights); further is lost")
 
     pitch_limit_deg: float = S(15.0, "Bluethmann 2024 (NTRS 20240013903) p.4: VIPER 'Slopes up to 15 deg'")

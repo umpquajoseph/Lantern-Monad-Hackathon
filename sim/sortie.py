@@ -82,7 +82,7 @@ class World:
         self.finds = []
         self.rec = Recorder(run_id, {
             "ground": ground_name, "site": g.meta["site"], "seed": seed, "nav": nav_kind,
-            "settings": asdict(settings), "world_draws": self.w.draws,
+            "settings": asdict(settings), "camera_model": asdict(CameraModel()), "world_draws": self.w.draws,
             "dock_true": self.dock_true, "dock_map": self.dock_map,
             "ground_box": [g.x0, g.x_max, g.y0, g.y_max],
             "ice": self.w.ice,
@@ -173,6 +173,16 @@ class Sortie:
         b = (self.know.blocked[i0:i1, j0:j1] & ~clr) | haz
         return b, (i0, j0, i1, j1)
 
+    def blocked_near(self, xy, radius_m):
+        """The map's no-go grid with blocked_window laid over the square of
+        radius_m round believed xy."""
+        i, j = self.W.geom.cell_of(*xy)
+        r = int(radius_m / self.g.cell)
+        out = self.know.blocked.copy()
+        blk, (i0, j0, i1, j1) = self.blocked_window((i - r, j - r, i + r + 1, j + r + 1))
+        out[i0:i1, j0:j1] = blk
+        return out
+
     def blocked_at(self, i, j):
         """Cell (i, j) is known no-go: as blocked_window."""
         return bool(self.blocked_window((i, j, i + 1, j + 1))[0][0, 0])
@@ -192,6 +202,10 @@ class Sortie:
         circles by fix_cost_factor(). Returns (metres, fixes, route m)."""
         b = self.believed()
         route = self.know.route(b, self.W.dock_map)
+        if route is None:
+            # the map alone may close off ground the lidar has seen clear (the
+            # Scout drove in): plan again with its recent view over the map near it
+            route = self.know.route(b, self.W.dock_map, blocked=self.blocked_near(b, self.s.home_lidar_m))
         if route is None:
             return np.inf, 0, np.inf
         route, lms = self.thread(route, log=False)
@@ -281,15 +295,18 @@ class Sortie:
             home_m = self.W.home[c] if c is not None else np.inf
         ahead = self.s.home_check_m * self.e_per_m
         planned = False
-        if self.odo >= self.next_home_check or self.home_ratio is None:
+        # no finite home distance from this cell: no scaled estimate, so a full plan decides now
+        scaled = bool(np.isfinite(home_m))
+        if not scaled or self.odo >= self.next_home_check or self.home_ratio is None:
             tp = time.perf_counter()
             m, n_fix, L = self.home_plan()
             self.home_last = (m, n_fix, L)
-            self.home_ratio = m / max(home_m, 1.0)
+            if scaled:
+                self.home_ratio = m / max(home_m, 1.0)
             self.next_home_check = self.odo + self.s.home_check_m
             self.timing["plan"] += time.perf_counter() - tp
             planned = True
-        need = home_m * self.home_ratio * self.e_per_m
+        need = home_m * self.home_ratio * self.e_per_m if scaled else self.home_last[0] * self.e_per_m
         if self.energy - self.reserve <= need + 3 * ahead:
             # near the turn: plan in full every fifth of the check distance
             self.next_home_check = min(self.next_home_check, self.odo + self.s.home_check_m / 5)

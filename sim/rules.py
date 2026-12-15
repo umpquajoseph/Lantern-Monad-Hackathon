@@ -61,10 +61,19 @@ class Check:
         p = self.P[0]
         dt = math.hypot(p[C["x"]] - self.r["dock_true"][0], p[C["y"]] - self.r["dock_true"][1])
         db = math.hypot(p[C["bx"]] - self.r["dock_map"][0], p[C["by"]] - self.r["dock_map"][1])
-        # a particle filter starts with its mean within sampling noise of the mapped dock
-        self.out(dt < 0.01 and db < 0.25, "1 leave the dock",
+        # the camera filter draws its particles round the mapped dock with the world's
+        # dock_reg_sigma_m, so its mean lies within sampling noise of it: 3 sigma / sqrt(N),
+        # radially. The stand-in starts exactly at the mapped dock.
+        if self.r["nav"] == "camera":
+            from sim.settings import CameraModel
+            n = self.r.get("camera_model", {}).get("n_particles", CameraModel().n_particles)
+            lim = 3 * self.r["world_draws"]["dock_reg_sigma_m"] / math.sqrt(n)
+        else:
+            lim = 0.01
+        self.out(dt < 0.01 and db < lim, "1 leave the dock",
                  f"starts {dt:.2f} m from the true dock, believes itself {db:.2f} m from the mapped dock "
-                 f"(registration error {math.hypot(*np.subtract(self.r['dock_map'], self.r['dock_true'])):.2f} m)")
+                 f"(limit {lim:.2f} m, "
+                 f"registration error {math.hypot(*np.subtract(self.r['dock_map'], self.r['dock_true'])):.2f} m)")
 
     def hazards(self):
         g = self.L.g

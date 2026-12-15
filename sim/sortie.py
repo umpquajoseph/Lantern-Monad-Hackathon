@@ -82,7 +82,7 @@ class World:
         self.finds = []
         self.rec = Recorder(run_id, {
             "ground": ground_name, "site": g.meta["site"], "seed": seed, "nav": nav_kind,
-            "settings": asdict(settings), "world_draws": self.w.draws,
+            "settings": asdict(settings), "camera_model": asdict(CameraModel()), "world_draws": self.w.draws,
             "dock_true": self.dock_true, "dock_map": self.dock_map,
             "ground_box": [g.x0, g.x_max, g.y0, g.y_max],
             "ice": self.w.ice,
@@ -173,6 +173,16 @@ class Sortie:
         b = (self.know.blocked[i0:i1, j0:j1] & ~clr) | haz
         return b, (i0, j0, i1, j1)
 
+    def blocked_near(self, xy, radius_m):
+        """The map's no-go grid with blocked_window laid over the square of
+        radius_m round believed xy."""
+        i, j = self.W.geom.cell_of(*xy)
+        r = int(radius_m / self.g.cell)
+        out = self.know.blocked.copy()
+        blk, (i0, j0, i1, j1) = self.blocked_window((i - r, j - r, i + r + 1, j + r + 1))
+        out[i0:i1, j0:j1] = blk
+        return out
+
     def blocked_at(self, i, j):
         """Cell (i, j) is known no-go: as blocked_window."""
         return bool(self.blocked_window((i, j, i + 1, j + 1))[0][0, 0])
@@ -193,6 +203,10 @@ class Sortie:
         b = self.believed()
         route = self.know.route(b, self.W.dock_map)
         if route is None:
+            # the map alone may close off ground the lidar has seen clear (the
+            # Scout drove in): plan again with its recent view over the map near it
+            route = self.know.route(b, self.W.dock_map, blocked=self.blocked_near(b, self.s.home_lidar_m))
+        if route is None:
             return np.inf, 0, np.inf
         route, lms = self.thread(route, log=False)
         arcs = sum(self.fix_cost_guess(route, lm) for lm in lms)
@@ -211,18 +225,22 @@ class Sortie:
         return max(sum(self.fix_odo[:len(self.fix_guess)]) / max(sum(self.fix_guess), 1.0), 1.0)
 
     # ------------------------------------------------------------ one step
-    def look(self):
-        """One lidar scan from the true pose, written into the record."""
+    def look(self, heading=None):
+        """One lidar scan from the true pose toward `heading` (default the
+        body's), written into the record."""
         tl = time.perf_counter()
-        ti, tj, haz = self.lidar.scan(self.true, self.heading, None)
+        ti, tj, haz = self.lidar.scan(self.true, self.heading if heading is None else heading, None)
         self.lidar.record(ti, tj, haz, self.true, self.believed(), self.corr, self.odo)
         self.timing["lidar"] += time.perf_counter() - tl
 
     def step(self, target, face=None):
         """Move up to one step toward `target` (believed frame). The body
         faces `face` if given (crabbing during a fix), else the motion. On a
-        new heading the lidar looks first; a step onto ground it has seen as
-        a core hazard (docs/spec.md step 2) is refused: returns 0."""
+        new heading the lidar looks first; a step onto ground no scan from
+        here has seen (crabbing outside the field of view) waits for a scan
+        toward the step;
+        a step onto ground seen as a core hazard (docs/spec.md step 2) is
+        refused: returns 0."""
         t0 = time.perf_counter()
         b = self.believed()
         v = np.asarray(target, np.float64) - b
@@ -235,7 +253,11 @@ class Sortie:
         if heading != self.heading:
             self.heading = heading
             self.look()
-        if self.lidar.core_ahead(self.true, b, self.corr, u * d):
+        seen = self.lidar.ahead(self.true, u * d)
+        if seen == "unseen":
+            self.look(math.atan2(u[1], u[0]))
+            seen = self.lidar.ahead(self.true, u * d)
+        if seen == "core":
             return 0.0
         # truth: heading exact, distance short of what odometry counts by the slip
         self.true += u * d * (1.0 - self.slip)
@@ -281,15 +303,18 @@ class Sortie:
             home_m = self.W.home[c] if c is not None else np.inf
         ahead = self.s.home_check_m * self.e_per_m
         planned = False
-        if self.odo >= self.next_home_check or self.home_ratio is None:
+        # no finite home distance from this cell: no scaled estimate, so a full plan decides now
+        scaled = bool(np.isfinite(home_m))
+        if not scaled or self.odo >= self.next_home_check or self.home_ratio is None:
             tp = time.perf_counter()
             m, n_fix, L = self.home_plan()
             self.home_last = (m, n_fix, L)
-            self.home_ratio = m / max(home_m, 1.0)
+            if scaled:
+                self.home_ratio = m / max(home_m, 1.0)
             self.next_home_check = self.odo + self.s.home_check_m
             self.timing["plan"] += time.perf_counter() - tp
             planned = True
-        need = home_m * self.home_ratio * self.e_per_m
+        need = home_m * self.home_ratio * self.e_per_m if scaled else self.home_last[0] * self.e_per_m
         if self.energy - self.reserve <= need + 3 * ahead:
             # near the turn: plan in full every fifth of the check distance
             self.next_home_check = min(self.next_home_check, self.odo + self.s.home_check_m / 5)
@@ -502,6 +527,28 @@ class Sortie:
                     self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * lm["r"])
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
                     continue    # s is unchanged: the route resumes where it was left
+            # a fix planned in time can fall due before its landmark when lidar
+            # diversions lengthen the drive: docs/spec.md step 4 fixes when due, so
+            # fix at the nearest landmark now and plan the rest of the route again
+            if (thread and lms and not lms[0]["late"] and self.since_fix >= self.s.fix_spacing_m
+                    and math.hypot(b[0] - lms[0]["x"], b[1] - lms[0]["y"]) > lms[0]["r"] + 1.0):
+                lm = self.nearest_landmark()
+                if lm is not None:
+                    lm["late"] = False
+                    odo0 = self.odo
+                    self.fix(lm, route, s_cum, s)
+                    self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * lm["r"])
+                    odo_progress += self.odo - odo0     # the fix and the way back are not a stall
+                    b = self.believed()
+                    sb, _ = project(base, base_cum, b, base_k)
+                    base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
+                    rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
+                    if len(rest) >= 2:
+                        route, lms = self.thread(rest)
+                        self.ev("route", kind=kind, xy=route)
+                        s_cum = polyline_s(route)
+                        s = 0.0
+                    continue
             # a fix starts where the route meets the landmark's circle, or at the
             # route point nearest the landmark when the route stays outside it
             if lms and (s >= lms[0]["s"] - 2.0

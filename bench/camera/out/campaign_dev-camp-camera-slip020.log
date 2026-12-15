@@ -1,0 +1,7 @@
+world drift_frac 0.0385 -> 0.0200
+world ready in 7 s
+  S1-01: home, 14.40 km, 111 fixes, 0 finds, 7 sightings, tasks 0, 427 s
+  S2-01: home, 14.25 km, 114 fixes, 0 finds, 5 sightings, tasks 0, 436 s
+  S1-02: home, 14.67 km, 124 fixes, 0 finds, 6 sightings, tasks 0, 568 s
+  S2-02: home, 14.70 km, 110 fixes, 0 finds, 6 sightings, tasks 0, 471 s
+record: C:\Monad-Hackathon-Project\data\runs\dev-camp-camera-slip020  (1916 s); view it at http://localhost:8071/run.html?run=dev-camp-camera-slip020

@@ -154,13 +154,27 @@ def fig1a(runs, path, standin):
             rows.append((f, c, len(so), pr[-1], sum(s["lost"] for s in so),
                          len([e for s in so for e in s["drill_err"]]), de[-1], fe[-1]))
         lim = rr[0]["limit"]
-        ax[0].plot(dens, pr, "o-", color=col, label=f"{f:g} m ({lim:g} m limit)")
-        ax[1].plot(dens, de, "o-", color=col, label=f"{f:g} m, drill sites")
-        ax[1].plot(dens, fe, "x--", color=col, alpha=0.6, label=f"{f:g} m, finds")
+        # spacings sharing a value would hide each other: shift each a little along x
+        k = spacings.index(f) - (len(spacings) - 1) / 2
+        xs = [c * 1.04 ** k for c in dens]
+        ls = "-" if lim <= 5 else "--"
+        ax[0].plot(xs, pr, "o" + ls, color=col, label=f"{f:g} m ({lim:g} m limit)")
+        for x, c, y in zip(xs, dens, pr):
+            so = [s for r in rr if r["density"] == c for s in r["sorties"]]
+            lost, stuck = sum(s["lost"] for s in so), sum(s["outcome"] == "stuck" for s in so)
+            tag = " ".join(t for t in (f"L{lost}" if lost else "", f"S{stuck}" if stuck else "") if t)
+            if tag:
+                ax[0].annotate(tag, (x, y), textcoords="offset points", xytext=(4, 4 + 7 * k), fontsize=7,
+                               color=col)
+        ax[1].plot(xs, de, "o" + ls, color=col, label=f"{f:g} m")
+        ax[1].plot(xs, fe, "x:", color=col, alpha=0.6)
     for lim in sorted({r["limit"] for r in runs}):
         ax[1].axhline(lim, color="k", ls=":", lw=1)
         ax[1].text(min(r["density"] for r in runs), lim, f" {lim:g} m limit",
                    va="bottom", fontsize=8)
+    ax[0].text(0.01, 0.01, "labels: L = sorties lost, S = sorties stuck (no route found)",
+               transform=ax[0].transAxes, fontsize=7)
+    ax[1].text(0.01, 0.97, "o drill sites, x finds", transform=ax[1].transAxes, fontsize=8, va="top")
     ax[0].set_ylabel("probability of returning with the 25% reserve")
     ax[0].set_ylim(-0.05, 1.05)
     ax[1].set_ylabel("95th-percentile position error, m")
@@ -171,7 +185,7 @@ def fig1a(runs, path, standin):
         a.set_xlabel("crater density, craters >= 10 m per km$^2$")
         a.grid(alpha=0.3)
     ax[0].legend(title="fix spacing", fontsize=8)
-    ax[1].legend(fontsize=7, ncol=2)
+    ax[1].legend(title="fix spacing", fontsize=8)
     n = sum(len(r["sorties"]) for r in runs)
     fig.suptitle(f"Figure 1a. Return with reserve and drill-site error against crater density ({len(runs)} runs, "
                  f"{n} sorties)" + (f"\n{STANDIN_LABEL.upper()}" if standin else ""),
@@ -204,6 +218,9 @@ def fig1b(runs, path, standin):
         name = "map refinement on" if refine else "map refinement off"
         ax[0].plot(ns, fm, "o-", color=col, label=name)
         ax[1].plot(ns, fx, "o-", color=col, label=name)
+        for n, y in zip(ns, fx):
+            ax[1].annotate(f"{sum(1 for s in so if s['n'] == n)}", (n, y), textcoords="offset points",
+                           xytext=(4, -12 if refine else 6), fontsize=7, color=col)
     ax[0].set_ylabel("false-match rate (share of used fix images)")
     ax[1].set_ylabel("fixes per sortie")
     for a in ax:
@@ -211,6 +228,8 @@ def fig1b(runs, path, standin):
         a.grid(alpha=0.3)
         a.legend(fontsize=8)
         a.xaxis.get_major_locator().set_params(integer=True)
+    ax[1].text(0.01, 0.01, "number beside a point: sorties in it. A Scout lost or stuck flies no later sortie, "
+               "so later sorties are the survivors", transform=ax[1].transAxes, fontsize=7)
     ax[0].set_ylim(bottom=0)
     ax[1].set_ylim(bottom=0)
     fig.suptitle("Figure 1b. False-match rate and fixes per sortie against sortie number, pooled over spacings "

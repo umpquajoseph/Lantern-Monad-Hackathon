@@ -187,6 +187,13 @@ class Sortie:
         """Cell (i, j) is known no-go: as blocked_window."""
         return bool(self.blocked_window((i, j, i + 1, j + 1))[0][0, 0])
 
+    def driven(self):
+        """The believed track driven so far this sortie, (n, 2)."""
+        if not self.poses:
+            return np.zeros((0, 2))
+        P = np.asarray(self.poses, np.float64)
+        return P[:, 3:5]
+
     def detour(self):
         """Distance driven outside fixes per metre of route progressed outside
         fixes this sortie (lidar detours, rejoining the route); 1 until 500 m."""
@@ -642,7 +649,7 @@ class Sortie:
                                       self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_landmark_off_m,
                                       exclude={self.last_landmark}, rejoin_m=rejoin,
                                       detour=self.detour(), cover_m=self.s.footprint_radius_m,
-                                      blocked=self.know.blocked, geom=self.W.geom)
+                                      blocked=self.know.blocked, geom=self.W.geom, covered=self.driven())
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)
         return route, lms
@@ -945,9 +952,8 @@ class Sortie:
         k0 = 0
         while k0 < len(lanes):
             self.blocks_used[-1]["lane_end"] = lane0 + k0
-            pts = [self.believed()] + [np.array(p) for a, z in lanes[k0:] for p in (a, z)]
             try:
-                self.follow(self.lane_route(pts), "survey")
+                self.follow(self.lane_route(lanes[k0:]), "survey")
                 return
             except Stuck as e:
                 b = self.believed()
@@ -961,14 +967,16 @@ class Sortie:
                 self.blocks_used[-1]["lane_end"] = lane0 + k
                 raise
 
-    def lane_route(self, pts):
-        """A route through lane end points, each leg planned on the orbital map."""
-        out = [np.asarray(pts[0], np.float64)]
-        for a, z in zip(pts[:-1], pts[1:]):
-            leg = self.know.route(out[-1], z, margin_m=60.0)
-            if leg is None:
-                continue
-            out.extend(leg[1:])
+    def lane_route(self, lanes):
+        """One route along the lanes from here: each lane by Knowledge.lane_leg,
+        and from one lane's end to the next lane's start planned on the
+        orbital map."""
+        out = [self.believed()]
+        for a, z in lanes:
+            leg = self.know.route(out[-1], np.asarray(a, np.float64), margin_m=60.0)
+            if leg is not None:
+                out.extend(leg[1:])
+            out.extend(self.know.lane_leg(out[-1], z)[1:])
         return np.array(out)
 
 

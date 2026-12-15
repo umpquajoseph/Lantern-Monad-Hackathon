@@ -130,6 +130,41 @@ class Knowledge:
                 return xy
         return None
 
+    def lane_leg(self, a, z, margin_m=30.0):
+        """A survey lane from a to z: straight over open ground, and round each
+        stretch of no-go ground on it by the shortest way from the open ground
+        just before the stretch to just after it, so the lane leaves its line
+        only where it must (a route planned from a to z in one piece cuts
+        diagonally across the neighbouring lanes)."""
+        g = self.geom
+        a, z = np.asarray(a, np.float64), np.asarray(z, np.float64)
+        n = max(int(math.ceil(float(np.hypot(*(z - a))) / g.cell)), 1)
+        pts = a + np.linspace(0.0, 1.0, n + 1)[:, None] * (z - a)
+        blk = np.array([self.blocked[g.cell_of(*p)] for p in pts])
+        if not blk.any():
+            return np.array([a, z])
+        idx = np.flatnonzero(blk)
+        runs = [[int(r[0]), int(r[-1])] for r in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)]
+        pad = 2                         # cells of open ground either side of a stretch
+        merged = [runs[0]]
+        for r in runs[1:]:
+            if r[0] - pad <= merged[-1][1] + pad:
+                merged[-1][1] = r[1]
+            else:
+                merged.append(r)
+        out = [a]
+        for k0, k1 in merged:
+            p0, p1 = pts[max(k0 - pad, 0)], pts[min(k1 + pad, n)]
+            det = self.route(p0, p1, margin_m=margin_m)
+            if det is None:
+                continue                # no way round on the map: the lane stays on its line here
+            for q in (p0, *det[1:]):
+                if float(np.hypot(*(q - out[-1]))) > 1e-6:
+                    out.append(np.asarray(q, np.float64))
+        if float(np.hypot(*(z - out[-1]))) > 1e-6:
+            out.append(z)
+        return np.array(out)
+
     def home_field(self, dock_xy):
         """Driving distance (m) to the believed dock from every cell, on the
         orbital map alone."""
@@ -309,7 +344,7 @@ def half_circle(c, r, entry, step_m=2.0, sign=1):
 
 
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
-                     detour=1.0, cover_m=2.5, blocked=None, geom=None):
+                     detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None):
     """Plan a route through its fix landmarks (docs/spec.md step 4: the
     landmark is chosen when the route is planned, and the route passes it).
 
@@ -335,8 +370,10 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     candidates whose entry comes before the fix falls due, those within
     r + max_off_m of the route are preferred, and of them the one that
     wastes least driving, in metres: its two legs; the ground of the half
-    circle and legs within cover_m of the route elsewhere (ground the route
-    surveys anyway, before or after); its half circle on `blocked` ground
+    circle and legs within cover_m of ground covered elsewhere: the route
+    outside the stretch replaced (ground it surveys anyway, before or after),
+    `covered` (the believed track driven so far), and the fixes chosen
+    before it on this route; its half circle on `blocked` ground
     (geom's grid), which the Scout drives round; and how early it comes,
     spacing_m less the distance at the entry, since every later fix comes
     that much sooner. Each candidate is driven round the side that wastes less. A
@@ -386,12 +423,15 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         n = max(int(math.ceil(float(np.hypot(*(b - a))))), 1)
         return a + np.linspace(0.0, 1.0, n + 1)[:, None] * (b - a)
 
+    cov_tree = cKDTree(covered) if covered is not None and len(covered) else None
+
     def waste_of(path, s_a, s_b):
-        """Metres of path (1 m points) over ground the route covers outside
-        [s_a, s_b], and metres on blocked ground."""
+        """Metres of path (1 m points) over ground covered elsewhere (the route
+        outside [s_a, s_b], or `covered`), and metres on blocked ground."""
         over = blk = 0
-        for p, nb in zip(path, tree.query_ball_point(path, cover_m)):
-            if nb and ((s_pts[nb] < s_a - cover_m) | (s_pts[nb] > s_b + cover_m)).any():
+        near_cov = cov_tree.query_ball_point(path, cover_m) if cov_tree is not None else [[]] * len(path)
+        for p, nb, nc in zip(path, tree.query_ball_point(path, cover_m), near_cov):
+            if nc or (nb and ((s_pts[nb] < s_a - cover_m) | (s_pts[nb] > s_b + cover_m)).any()):
                 over += 1
             elif blocked is not None and blocked[geom.cell_of(*p)]:
                 blk += 1
@@ -416,41 +456,58 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             continue                    # the route turns back within the stretch
         entry, exit_ = c - r * u, c + r * u
         pa, pb = point_at(route, s_cum, s_a), point_at(route, s_cum, s_b)
-        leg_a, leg_b = float(np.hypot(*(entry - pa))), float(np.hypot(*(exit_ - pb)))
         legs = np.vstack([line(pa, entry), line(exit_, pb)])
-        sides = []
+        sides = {}
         for sg in (1, -1):
-            over, blk = waste_of(np.vstack([legs, half_circle(c, r, entry, 1.0, sg)]), s_a, s_b)
-            sides.append((over + blk, sg, over))
-        side = min(sides)
-        cand.append((s_a, s_b, leg_a, leg_b, int(mid), float(x), float(y), float(d), r, entry, exit_,
-                     bool(dd <= r + max_off_m), side[0], side[1], side[2]))
-    cand.sort(key=lambda c: c[0])
+            path = np.vstack([legs, half_circle(c, r, entry, 1.0, sg)])
+            over, blk = waste_of(path, s_a, s_b)
+            sides[sg] = (path, over, blk)
+        cand.append({"s_a": s_a, "s_b": s_b, "legs": (float(np.hypot(*(entry - pa))), float(np.hypot(*(exit_ - pb)))),
+                     "mid": int(mid), "x": float(x), "y": float(y), "d": float(d), "r": r, "entry": entry,
+                     "near": bool(dd <= r + max_off_m), "sides": sides})
+    cand.sort(key=lambda c: c["s_a"])
     chosen = []
+    chosen_tree = None                  # ground of the fixes chosen so far on this route
+
+    def side_waste(c):
+        """(waste, sign, metres over covered ground) of c's cheaper side."""
+        best = None
+        for sg, (path, over, blk) in c["sides"].items():
+            if chosen_tree is not None:
+                over += sum(1 for nb in chosen_tree.query_ball_point(path, cover_m) if nb)
+            w = (over + blk, sg, over)
+            best = w if best is None or w < best else best
+        return best
+
     prev = None
     cur = 0.0                           # route arc length the Scout is back on
     carry = d_since_fix + detour * rejoin_m     # driven since the last fix when it is back on the route
     while True:
-        ahead = [c for c in cand if c[0] > cur and c[4] != prev]
+        ahead = [c for c in cand if c["s_a"] > cur and c["mid"] != prev]
         if not ahead or carry + detour * (s_cum[-1] - cur) <= spacing_m:
             break                       # none left, or the route ends before a fix falls due
-        cost = [carry + detour * ((c[0] - cur) + c[2]) for c in ahead]
+        cost = [carry + detour * ((c["s_a"] - cur) + c["legs"][0]) for c in ahead]
         # a landmark off the route (beyond r + max_off_m) only where its legs and
-        # half circle cross no ground the route covers elsewhere (no trip across lanes)
-        usable = [(c, v) for c, v in zip(ahead, cost) if c[11] or c[14] == 0]
-        fit = [cv for cv in usable if cv[1] <= spacing_m]
+        # half circle cross no ground covered elsewhere (no trip across lanes)
+        fit = [(c, v, side_waste(c)) for c, v in zip(ahead, cost) if v <= spacing_m]
+        fit = [row for row in fit if row[0]["near"] or row[2][2] == 0]
         late = not fit
         if fit:
-            pool = [cv for cv in fit if cv[0][11]] or fit
-            c = min(pool, key=lambda cv: cv[0][2] + cv[0][3] + cv[0][12] + (spacing_m - cv[1]))[0]
+            pool = [row for row in fit if row[0]["near"]] or fit
+            c, _, sw = min(pool, key=lambda row: sum(row[0]["legs"]) + row[2][0] + (spacing_m - row[1]))
         else:
-            # none before due: the first usable one after, near the route if any
-            pool = [cv for cv in usable if cv[0][11]] or usable or list(zip(ahead, cost))
-            c = min(pool, key=lambda cv: cv[1])[0]
-        chosen.append((c, late))
-        prev = c[4]
-        cur = c[1]
-        carry = detour * c[3]
+            # none before due: the first after it near the route, else the first
+            # usable, else the first
+            order = sorted(zip(ahead, cost), key=lambda cv: cv[1])
+            pick = next((c for c, _ in order if c["near"]), None)
+            pick = pick or next((c for c, _ in order if side_waste(c)[2] == 0), None) or order[0][0]
+            c, sw = pick, side_waste(pick)
+        chosen.append((c, late, sw[1]))
+        pts_ch = np.vstack([cc["sides"][sg][0] for cc, _, sg in chosen])
+        chosen_tree = cKDTree(pts_ch)
+        prev = c["mid"]
+        cur = c["s_b"]
+        carry = detour * c["legs"][1]
     # build the route: the line up to each leg out, the half circle, the leg back
     out = [route[0]]
     L = 0.0
@@ -471,16 +528,16 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         add(point_at(route, s_cum, b))
 
     s_from = 0.0
-    for (s_a, s_b, leg_a, leg_b, mid, x, y, d, r, entry, exit_, _, _, sign, _), late in chosen:
-        stretch(s_from, s_a)
-        arc = half_circle(np.array([x, y]), r, entry, sign=sign)
+    for c, late, sign in chosen:
+        stretch(s_from, c["s_a"])
+        arc = half_circle(np.array([c["x"], c["y"]]), c["r"], c["entry"], sign=sign)
         add(arc[0])
         s_entry = L
         for p in arc[1:]:
             add(p)
-        lms.append({"map_id": mid, "x": x, "y": y, "d": d, "r": r, "s": s_entry, "s_exit": L, "late": late,
-                    "legs": [float(leg_a), float(leg_b)], "sign": int(sign)})
-        add(point_at(route, s_cum, s_b))
-        s_from = s_b
+        lms.append({"map_id": c["mid"], "x": c["x"], "y": c["y"], "d": c["d"], "r": c["r"], "s": s_entry,
+                    "s_exit": L, "late": late, "legs": list(c["legs"]), "sign": int(sign)})
+        add(point_at(route, s_cum, c["s_b"]))
+        s_from = c["s_b"]
     stretch(s_from, s_cum[-1])
     return np.array(out), lms

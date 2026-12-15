@@ -352,7 +352,11 @@ class Sortie:
                 # can end against a crater's margin): step out to the nearest
                 # cell, within Settings.pocket_escape_m, joined to the target
                 lab, _ = ndimage.label(~blk)     # 4-connected: the planner never cuts a corner
-                if lab[sz] and lab[sz] != lab[sa]:
+                # only out of a pocket, never into one: the start's piece of free
+                # ground must be the smaller, or the step would strand the Scout
+                small = lab[sa] and lab[sz] and (np.count_nonzero(lab == lab[sa])
+                                                 < np.count_nonzero(lab == lab[sz]))
+                if small and lab[sz] != lab[sa]:
                     ii, jj = np.nonzero(lab == lab[sz])
                     d2 = (ii - sa[0]) ** 2 + (jj - sa[1]) ** 2
                     k = int(np.argmin(d2))
@@ -369,6 +373,20 @@ class Sortie:
                 break
         self.timing["plan"] += time.perf_counter() - tp
         return out
+
+    def cuts_corner(self, p):
+        """A one-cell diagonal step from here to p passes a no-go cell at the
+        corner. The planner never makes that move (sim/grid_plan.py: no
+        corner cutting past a blocked cell), since the Scout's footprint
+        would overlap the no-go cell; a step it would not plan is not driven."""
+        geom = self.W.geom
+        a = geom.cell_of(*self.believed())
+        z = geom.cell_of(*p)
+        if abs(a[0] - z[0]) != 1 or abs(a[1] - z[1]) != 1:
+            return False
+        lo = (min(a[0], z[0]), min(a[1], z[1]))
+        b, _ = self.blocked_window((lo[0], lo[1], lo[0] + 2, lo[1] + 2))
+        return bool(b[a[0] - lo[0], z[1] - lo[1]] or b[z[0] - lo[0], a[1] - lo[1]])
 
     def path_clear(self, path, k, ahead_m):
         """The next ahead_m of `path` from vertex k crosses no known hazard."""
@@ -581,7 +599,7 @@ class Sortie:
             i, j = self.W.geom.cell_of(*p)
             if self.know.blocked[i, j] or self.lidar.blocked_window((i, j, i + 1, j + 1), self.corr)[0, 0]:
                 continue        # this arc point is known no-go; carry on to the next
-            if float(np.hypot(*(p - self.believed()))) > 1.5 * self.s.step_m:
+            if float(np.hypot(*(p - self.believed()))) > 1.5 * self.s.step_m or self.cuts_corner(p):
                 if self.goto(p, tol=0.5, face=None, max_m=6 * r) != "arrived":
                     continue
             else:

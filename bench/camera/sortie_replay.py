@@ -78,11 +78,11 @@ def main():
 
     st = Settings()
     for p in a.set:
-        k, v = p.split("=", 1)
-        cur = getattr(st, k)
+        name, v = p.split("=", 1)
+        cur = getattr(st, name)
         v = v.lower() in ("1", "true", "on") if isinstance(cur, bool) else type(cur)(float(v))
-        st = dataclasses.replace(st, **{k: v})
-        print(f"{k} -> {v}", flush=True)
+        st = dataclasses.replace(st, **{name: v})
+        print(f"{name} -> {v}", flush=True)
     C = Campaign(a.ground or rec["ground"], rec["seed"], st, rec["nav"], a.id, rec["n_scouts"],
                  rec["sorties_per_scout"], rec["refine"], 0)
     for s in before:

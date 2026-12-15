@@ -440,7 +440,9 @@ class Sortie:
     # ------------------------------------------------------------ routes
     def follow(self, route, kind, carrot=None, replanned=False, thread=True):
         """Follow a believed-frame route to its end, fixing on schedule.
-        thread=False drives the route as given, with no landmarks in it."""
+        thread=False drives the route as given, with no landmarks in it; a
+        fix that falls due on it is made at the nearest landmark, and the
+        route resumes where the Scout left it."""
         carrot = carrot or self.s.carrot_m
         if route is None or len(route) < 2:
             return
@@ -471,6 +473,14 @@ class Sortie:
             self.route_s = s
             if s_cum[-1] - s < 1.0 and float(np.hypot(*(route[-1] - b))) < 1.5:
                 return
+            if not thread and self.since_fix >= self.s.fix_spacing_m:
+                lm = self.nearest_landmark()
+                if lm is not None:
+                    odo0 = self.odo
+                    self.fix(lm, route, s_cum, s)
+                    self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * lm["r"])
+                    odo_progress += self.odo - odo0     # the fix and the way back are not a stall
+                    continue    # s is unchanged: the route resumes where it was left
             # a fix starts where the route meets the landmark's circle, or at the
             # route point nearest the landmark when the route stays outside it
             if lms and (s >= lms[0]["s"] - 2.0
@@ -508,6 +518,12 @@ class Sortie:
                     break
                 aim += 5.0
                 target = point_at(route, s_cum, aim)
+            # on a tight curve (the inside of a search spiral) the carrot can lie
+            # within the arrival tolerance: move it on until driving to it moves the Scout
+            tol = min(2.0, carrot / 2)
+            while float(np.hypot(*(target - b))) <= tol and aim < s_cum[-1]:
+                aim += 1.0
+                target = point_at(route, s_cum, aim)
             capped = bool(lms) and lms[0]["s"] <= aim
             if capped:
                 target = point_at(route, s_cum, lms[0]["s"])
@@ -515,7 +531,7 @@ class Sortie:
                 lms[0]["s"] = min(lms[0]["s"], s)        # at the landmark's point: fix now
                 continue
             stalled = self.odo - odo_progress > self.s.stall_m
-            if self.goto(target, tol=min(2.0, carrot / 2), max_m=10.0) == "nopath" or stalled:
+            if self.goto(target, tol=tol, max_m=10.0) == "nopath" or stalled:
                 if capped and not stalled:
                     lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
                     continue
@@ -549,6 +565,21 @@ class Sortie:
         return route, lms
 
     # ------------------------------------------------------------ fixes
+    def nearest_landmark(self):
+        """The mapped crater in the landmark size range whose circle (d/2 +
+        fix_survey_offset_m) is nearest the believed position, other than the
+        last landmark; None if there is none."""
+        cm = np.asarray(self.crater_map, np.float64)
+        lo, hi = self.s.fix_crater_d_m
+        ok = [k for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi)) if int(k) != self.last_landmark]
+        if not ok:
+            return None
+        b = self.believed()
+        r = cm[ok, 2] / 2 + self.s.fix_survey_offset_m
+        k = ok[int(np.argmin(np.abs(np.hypot(cm[ok, 0] - b[0], cm[ok, 1] - b[1]) - r)))]
+        x, y, d = (float(v) for v in cm[k, :3])
+        return {"map_id": int(k), "x": x, "y": y, "d": d, "r": d / 2 + self.s.fix_survey_offset_m, "late": True}
+
     def fix(self, lm, route, s_cum, s_now):
         """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark
         (plus the 95% bound if Settings.fix_offset_adds_r95),

@@ -170,12 +170,31 @@ class Campaign:
 
     # ------------------------------------------------------------ the campaign
     def run(self):
-        q = [(0.0, k, name) for k, name in enumerate(self.scouts)]
+        """Launches and docks in sim time order. A sortie is simulated whole
+        at its launch; its dock (finds reported, map merged, survey lanes,
+        checks assigned) is applied at its end time, so a sortie launched
+        earlier sees none of it (docs/spec.md steps 8-9: at the dock)."""
+        q = [(0.0, 1, k, name) for k, name in enumerate(self.scouts)]       # (t, 0 dock / 1 launch, ...)
         heapq.heapify(q)
+        held = {}
         out = []
         while q:
-            t, _, name = heapq.heappop(q)
+            t, kind, k, name = heapq.heappop(q)
             sc = self.scouts[name]
+            if kind == 0:
+                so, summ = held.pop(name)
+                self.dock(summ["t_end"], name, so, summ)
+                sc["energy"] = so.energy
+                if summ["outcome"] in ("lost", "stuck"):
+                    continue
+                if sc["n"] < self.n_sorties:
+                    start = max(summ["t_end"], self.dock_free)
+                    need = self.s.battery_kwh * 1000.0 - sc["energy"]
+                    ready = start + need / (self.s.dock_power_kw * 1000.0) * 3600.0
+                    self.dock_free = ready
+                    sc["energy"] = self.s.battery_kwh * 1000.0
+                    heapq.heappush(q, (ready, 1, k, name))
+                continue
             sc["n"] += 1
             sid = f"{name}-{sc['n']:02d}"
             rng = np.random.default_rng(np.random.SeedSequence([self.W.seed, self.rng_seed, int(name[1:]), sc["n"]]))
@@ -186,17 +205,8 @@ class Campaign:
             print(f"  {sid}: {summ['outcome']}, {summ['odo_m'] / 1000:.2f} km, {summ['fixes']} fixes, "
                   f"{len(summ['finds'])} finds, {summ['sightings']} sightings, tasks {len(tasks)}, "
                   f"{summ['wall_s']:.0f} s", flush=True)
-            self.dock(summ["t_end"], name, so, summ)
-            sc["energy"] = so.energy
-            if summ["outcome"] in ("lost", "stuck"):
-                continue
-            if sc["n"] < self.n_sorties:
-                start = max(summ["t_end"], self.dock_free)
-                need = self.s.battery_kwh * 1000.0 - sc["energy"]
-                ready = start + need / (self.s.dock_power_kw * 1000.0) * 3600.0
-                self.dock_free = ready
-                sc["energy"] = self.s.battery_kwh * 1000.0
-                heapq.heappush(q, (ready, int(name[1:]), name))
+            held[name] = (so, summ)
+            heapq.heappush(q, (summ["t_end"], 0, k, name))
         self.W.rec.extra["finds"] = list(self.finds.values())
         self.W.rec.extra["crater_map_end"] = self.W.crater_map
         self.W.rec.extra["pool_end"] = [{k: p[k] for k in ("x", "y", "d", "sorties")} for p in self.pool]

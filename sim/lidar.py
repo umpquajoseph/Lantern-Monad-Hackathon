@@ -73,9 +73,13 @@ class Lidar:
         Returns the cells seen (ti, tj) and each one's code: 0 clear, 1
         padding, 2 core hazard."""
         g = self.g
-        a = (self.off_ang - heading + math.pi) % (2 * math.pi) - math.pi
-        m = np.abs(a) <= self.half_fov
         i0, j0 = g.ij(*true_xy)
+        # each cell's bearing from the Scout's true position, not its cell's centre
+        cx, cy = g.xy(i0, j0)
+        fx, fy = (true_xy[0] - cx) / g.cell, (true_xy[1] - cy) / g.cell
+        ang = np.arctan2(self.off_i - fy, self.off_j - fx)
+        a = (ang - heading + math.pi) % (2 * math.pi) - math.pi
+        m = np.abs(a) <= self.half_fov
         ti = i0 + self.off_i[m]
         tj = j0 + self.off_j[m]
         ok = (ti >= 0) & (tj >= 0) & (ti < g.shape[0]) & (tj < g.shape[1])
@@ -126,9 +130,10 @@ class Lidar:
         """What this spot's scans saw of the ground along one commanded move
         (move_xy) from the Scout: "core" (a core hazard on any cell the move
         crosses), "clear" (padding or clear) or "unseen" (a crossed cell not
-        in a scan from here). Every cell on the way is tested, since wheel
-        slip can stop the Scout short of the commanded end. The lidar
-        measures relative to the Scout, so no frame enters."""
+        in a scan from here; self.unseen_bearing is then the bearing of the
+        first such cell). Every cell on the way is tested, since wheel slip
+        can stop the Scout short of the commanded end. The lidar measures
+        relative to the Scout, so no frame enters."""
         i0, j0 = self.g.ij(*true_xy)
         n = max(int(math.ceil(4 * math.hypot(*move_xy) / self.g.cell)), 1)
         cells = []
@@ -150,6 +155,9 @@ class Lidar:
         if any(c == 2 for c in codes):
             return "core"
         if any(c is None for c in codes):
+            i, j = cells[codes.index(None)]
+            cx, cy = self.g.xy(i, j)
+            self.unseen_bearing = math.atan2(cy - true_xy[1], cx - true_xy[0])
             return "unseen"
         return "clear"
 

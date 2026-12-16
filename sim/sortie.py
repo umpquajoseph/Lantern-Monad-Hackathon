@@ -246,7 +246,7 @@ class Sortie:
         faces `face` if given (crabbing during a fix), else the motion. On a
         new heading the lidar looks first; a step onto ground no scan from
         here has seen (crabbing outside the field of view) waits for a scan
-        toward the step;
+        toward the step, and is refused if that leaves any of it unseen;
         a step onto ground seen as a core hazard (docs/spec.md step 2) is
         refused: returns 0."""
         t0 = time.perf_counter()
@@ -265,7 +265,12 @@ class Sortie:
         if seen == "unseen":
             self.look(math.atan2(u[1], u[0]))
             seen = self.lidar.ahead(self.true, u * d)
-        if seen == "core":
+        for _ in range(3):
+            if seen != "unseen":
+                break
+            self.look(self.lidar.unseen_bearing)     # a cell the step clips at its corner: look straight at it
+            seen = self.lidar.ahead(self.true, u * d)
+        if seen != "clear":             # a core hazard, or ground no scan has seen
             self.lidar.refused(b, u * d, self.corr, self.odo)
             return 0.0
         # truth: heading exact, distance short of what odometry counts by the slip

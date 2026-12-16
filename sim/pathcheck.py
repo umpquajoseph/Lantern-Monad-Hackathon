@@ -17,7 +17,10 @@ not a result):
              within REDRIVE_HEADING_DEG of the earlier track's, either way.
              Crossing an earlier track at an angle is not re-driving. Survey
              lanes sit 5 m apart, so neighbouring lanes are not counted.
-  revisits   fixes at a landmark this sortie had already fixed at.
+  revisits   fixes at a landmark this sortie had already fixed at, counted
+             only where an unused landmark was no dearer to reach when the
+             fix was chosen (the fix_start event's waste_m and
+             unused_waste_m); runs without those fields count every repeat.
   fix share  distance driven on fixes, as a share of each phase (out,
              survey). A survey's fixes should cost no more than the drive
              out's.
@@ -119,9 +122,16 @@ def check(L: Look, sid: str):
     per = Counter(e["map_id"] for e in starts)
     worst = per.most_common(3)
     repeats = sum(n - 1 for n in per.values())
-    row("revisits", all(n - 1 <= REVISIT_MAX for n in per.values()),
-        f"{len(starts)} fixes at {len(per)} landmarks; {repeats} repeats; most used "
-        + ", ".join(f"#{k} x{n}" for k, n in worst))
+    seen, avoid = set(), Counter()      # repeats an unused landmark no dearer could have replaced
+    for e in starts:
+        if e["map_id"] in seen:
+            w, uw = e.get("waste_m"), e.get("unused_waste_m")
+            if w is None or (uw is not None and uw <= w):
+                avoid[e["map_id"]] += 1
+        seen.add(e["map_id"])
+    row("revisits", all(n <= REVISIT_MAX for n in avoid.values()),
+        f"{len(starts)} fixes at {len(per)} landmarks; {repeats} repeats, {sum(avoid.values())} with an unused "
+        f"landmark no dearer; most used " + ", ".join(f"#{k} x{n}" for k, n in worst))
 
     # fix share by the phase each fix interrupted
     phase_of = []

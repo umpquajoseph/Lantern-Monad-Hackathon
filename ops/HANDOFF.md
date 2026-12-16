@@ -25,7 +25,16 @@ map's landmark error. Widening the stand-off by the bound and a
 bound-triggered fix both made fixes worse and are off. Best run to watch:
 `rimfix-s2-f348`.
 
-Path problems still open: `rimfix-s2-f348` re-drives a whole survey lane
+**Survey is VIPER-density crossing tracks by default** (9aed51f): tracks
+22.7 m apart in x and y (VIPER PIP sec. 5.1). Per km it reads about 70%
+more deposits than 5 m lanes, but misses more small ones (3-6 m radius:
+44 of 103 read, lanes 84). Lanes stay selectable. Viper's runs:
+`viper-*-v2`.
+
+Next before the batch: viper is testing 3 Scouts over 2 sorties (map
+refinement on and off), densities 106 and 1,540, and the 108 m knot.
+
+Path problems still open (older runs): `rimfix-s2-f348` re-drives a whole survey lane
 (about 400 m); `rimfix-s3-f108` knots at the site (one landmark used 9
 times, 31% churn); `rimfix-s3-f348` fails rule 4e once, waiting on passes
 that never count.

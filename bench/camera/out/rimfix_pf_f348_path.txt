@@ -1,0 +1,7 @@
+FLAG  redriven   1974 m of 13352 m away from home re-driven (15%); drive home 5% on earlier ground; by activity: out 58 m, survey 1847 m, fix 69 m, search 0 m
+PASS  revisits   22 fixes at 18 landmarks; 4 repeats, 0 with an unused landmark no dearer; most used #1115 x2, #143 x2, #632 x2
+PASS  fix share  fixes take 14% of the drive out, 12% of the survey
+PASS  dwell      longest stay within 50 m of one spot: 1.0 h at (23052, -21015)
+FLAG  churn      787 m (5%) in 150 m windows less than 25% on new ground
+PASS  jumps      0 steps over 5 m between poses
+INFO  belief     true position inside the 95% bound 31% of the time; largest error 48.9 m; at the end 25.6 m

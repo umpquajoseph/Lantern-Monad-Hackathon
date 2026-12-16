@@ -24,6 +24,7 @@ from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings, WorldRanges
+from sim.orbital_map import landmark_r95_m
 from sim.terrain_display import build_for_ground
 
 class CameraNav:
@@ -38,6 +39,10 @@ class CameraNav:
                                  self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
         self.map = np.zeros((0, 3))
         self._tree = None
+        # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
+        # to a mapped landmark
+        self.map_r95 = landmark_r95_m()
+        self.tied = False
         self.last: dict = {}
         # sizes a sighting may report: the craters a world holds (WorldRanges.crater_d_m, A24 sec. V-B), all of
         # which the orbital map can miss (below its orbital_map_min_d_m cut, or above it with missing_share_large)
@@ -48,13 +53,21 @@ class CameraNav:
         self.map = np.asarray(crater_map, float).reshape(-1, 3)
         self._tree = cKDTree(self.map[:, :2]) if len(self.map) else None
         self.pf.start(est_xy, float(sigma_m))
+        self.tied = False
 
     def move(self, dx, dy):
         self.pf.move(float(dx), float(dy))
 
     def estimate(self):
+        """Believed (x, y) and the 95% bound: the filter's own, and after a fix also the mapped
+        landmark's error (map_r95), in quadrature. The filter places the Scout against the mapped arc,
+        so its spread cannot hold the map's error."""
         m = self.pf.mean()
-        return float(m[0]), float(m[1]), self.pf.r95()
+        return float(m[0]), float(m[1]), self.bound()
+
+    def bound(self) -> float:
+        r = self.pf.r95()
+        return float(np.hypot(r, self.map_r95)) if self.tied else float(r)
 
     def fix_image(self, pose_true, landmark: int | None = None) -> dict:
         """One fix exposure. With landmark (a crater_map row), only that crater's front arc is scored:
@@ -71,7 +84,7 @@ class CameraNav:
         if rs.n and len(view):
             arcs = front_arcs(self.map[view], hdg)
             upd = self.pf.update(rs.rover[:, :2], hdg, arcs)
-            used = True
+            used = self.tied = True
             post = rover_to_world_xy(rs.rover[:, :2], self.pf.mean(), hdg)
             _, k = arc_distance(post, arcs)
             matched = sorted({int(view[i]) for i in np.unique(k)})
@@ -124,7 +137,7 @@ class CameraNav:
         if rs.n == 0:
             return []
         mean = self.pf.mean()
-        r95 = self.pf.r95()
+        r95 = self.bound()
         pts = rover_to_world_xy(rs.rover[:, :2], mean, heading)
         tol = max(self.cm.sight_match_m, r95)
         near = self.map[self._tree.query_ball_point(mean, 80.0)] if self._tree is not None else np.zeros((0, 3))

@@ -55,16 +55,23 @@ class Settings:
     fix_landmark_off_m: float = S(10.0, ASSUMED + "; a landmark's centre lies at most its circle radius plus "
                                         "this from the route; mirrors fix_survey_offset_m")
     fix_offset_adds_r95: bool = S(False, ASSUMED + "; the paper's offset is fix_survey_offset_m (draft 4.1). "
-                                    "True widens the half circle by the Scout's 95% position bound at the start "
-                                    "of the fix")
+                                   "True widens it by the Scout's 95% position bound, for half circles from the "
+                                   "fix's start and for passes from the pass's start, so the true path stays "
+                                   "outside A24 sec. V-B1's 7-13 m band's inner edge while the belief is within "
+                                   "its bound")
+    fix_on_bound: bool = S(False, "a fix also falls due when the 95% bound reaches the room the widened stand-off "
+                                 "has inside the gate (Sortie.bound_limit): draft Table 1's rule, spacing = (limit "
+                                 "- e_fix) / drift, applied to the live bound. When a fix leaves the bound at or "
+                                 "above that limit (Table 1's 'not achievable'), the next one falls due at "
+                                 "fix_spacing_m")
     fix_gate_margin_m: float = S(2.0, ASSUMED + "; with fix_offset_adds_r95, the widened offset stays this far "
                                   "inside CameraModel.gate_m (A24 sec. III-E2: the filter runs only with a mapped "
                                   "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
     fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "
-                                    "pass is a stretch of route within this of fix_survey_offset_m outside a "
-                                    "landmark's rim")
+                                    "pass is a stretch of route within this of the stand-off (fix_survey_offset_m, "
+                                    "widened as fix_offset_adds_r95 says) outside a landmark's rim")
     fix_pass_min_arc_deg: float = S(60.0, ASSUMED + "; a pass counts as a fix once its images span this arc round "
                                           "the landmark. A24 sec. V-B1's straight trajectory, 10 m from the rim, "
                                           "sees 59 to 70 deg of a 7.5 to 20 m crater from 7 to 13 m out. A24 "

@@ -76,6 +76,10 @@ def main():
     ap.add_argument("--clean", action="store_true",
                     help="diagnosis: keep only rim points within 1 m of the landmark's true front arc")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--plan-belief", action="store_true",
+                    help="plan the half circle about the believed position, as a sortie does: the true path is "
+                         "the planned one shifted by the starting error (A24 replays a true path at 7-13 m)")
+    ap.add_argument("--slip", type=float, default=SLIP, help="odometry over-count along track")
     ap.add_argument("--cm", nargs="*", default=[], metavar="KEY=VALUE",
                     help="CameraModel overrides, e.g. srgb=False fp_reject=True")
     ap.add_argument("--picture", type=int, default=0, help="landmark index whose e=5 m case is drawn")
@@ -136,36 +140,39 @@ def main():
                 t = 2 * np.pi * j / DIRS
                 off = e * np.array([np.cos(t), np.sin(t)])
                 nav.pf.rng = np.random.default_rng(1000 * li + 10 * j + int(e))
-                nav.start(np.array(poses[0][:2]) + off, SIGMA0, cmap)
+                pz = [(x - off[0], y - off[1], h) for x, y, h in poses] if a.plan_belief else poses
+                nav.start(np.array(pz[0][:2]) + off, SIGMA0, cmap)
                 before = np.array(nav.estimate())
                 cloud0 = nav.pf.b.copy()
                 used = 0
-                for q, p in enumerate(poses):
+                for q, p in enumerate(pz):
                     if q:
-                        step = np.array(p[:2]) - np.array(poses[q - 1][:2])
-                        nav.move(*(step * (1 + SLIP)))
+                        step = np.array(p[:2]) - np.array(pz[q - 1][:2])
+                        nav.move(*(step * (1 + a.slip)))
                     used += int(nav.fix_image(p, landmark=row)["used"])
                 after = np.array(nav.estimate())
-                eb = float(np.hypot(*(before[:2] - poses[0][:2])))
-                ea = float(np.hypot(*(after[:2] - poses[-1][:2])))
+                eb = float(np.hypot(*(before[:2] - pz[0][:2])))
+                ea = float(np.hypot(*(after[:2] - pz[-1][:2])))
                 out["cases"].append(dict(lm=li, e=e, dir=j, err_before=eb, err_after=ea, r95_before=float(before[2]),
                                          r95_after=float(after[2]), used=used, images=len(poses)))
                 if li == a.picture and e == 5.0 and j == 0:
                     pic = dict(c=c, poses=poses, cloud0=cloud0, w0=np.ones(len(cloud0)), cloud1=nav.pf.b.copy(),
                                w1=nav.pf.weights(), before=before, after=after, o=o, tot=tot, rims=frs)
         nav._perceive = real_perceive.__get__(nav)
-    print(f"\n{a.ground}, {cm.n_particles} particles, sigma0 {SIGMA0} m, slip {SLIP:.0%}, {len(lms)} landmarks x {DIRS} directions")
+    print(f"\n{a.ground}, {cm.n_particles} particles, sigma0 {SIGMA0} m, slip {a.slip:.1%}, {len(lms)} landmarks x {DIRS} directions, "
+          f"path {'planned about the belief' if a.plan_belief else 'at the ideal stand-off'}")
     md = [x for L in out["landscape"] for x in L["mean_d"] if x is not None]
     print(f"mean distance of rim points to the landmark's front arc at the true pose, per image: median {np.median(md):.2f} m, "
           f"quartiles {np.percentile(md, 25):.2f}-{np.percentile(md, 75):.2f} m, {len(md)} images with rims "
           f"(A24 sec. V-B p. 9-10: Q >= 0.4, 'within 2 m')")
-    print("start error | error after, median / 90th pct | share closer | r95 after, median | images used")
+    print("start error | error after, median / 90th pct | share closer | r95 after, median | inside r95 after | images used")
     for e in ERRORS:
         k = [x for x in out["cases"] if x["e"] == e]
         ea = np.array([x["err_after"] for x in k])
         eb = np.array([x["err_before"] for x in k])
         print(f"  {e:4.0f} m ({np.median(eb):.1f}) | {np.median(ea):5.1f} / {np.percentile(ea, 90):5.1f} m | "
               f"{np.mean(ea < eb):4.0%} | {np.median([x['r95_after'] for x in k]):5.1f} m | "
+              f"{np.mean([x['err_after'] <= x['r95_after'] for x in k]):4.0%} | "
               f"{sum(x['used'] for x in k)}/{sum(x['images'] for x in k)}")
     (OUT / f"half_survey{a.tag}.json").write_text(json.dumps(out, indent=1))
     if "pic" in locals():

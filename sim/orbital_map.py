@@ -55,6 +55,27 @@ def orbital_map(craters, rng: np.random.Generator, ranges: WorldRanges | None = 
     return m, mask, share
 
 
+RAYLEIGH_95 = float(np.sqrt(-2 * np.log(0.05)))   # a 2D Gaussian's 95th-percentile radius over its sigma
+
+
+def landmark_sigma_m(ranges: WorldRanges | None = None) -> float:
+    """1-sigma per axis of where a mapped landmark puts a fixed Scout, from the
+    errors orbital_map() draws: the centre's error per axis and half the
+    diameter's (the front arc's radius) in quadrature, plus ShadowCam's shared
+    geolocation error when the map is made from ShadowCam images."""
+    r = ranges or WorldRanges()
+    px = r.orbital_dem_px_m
+    s2 = (r.orbital_pos_err_px * px) ** 2 + (r.orbital_diam_err_px * px / 2) ** 2
+    if r.orbital_map_min_d_m >= r.shadowcam_map_from_cut_m:
+        s2 += r.shadowcam_geoloc_m ** 2
+    return float(np.sqrt(s2))
+
+
+def landmark_r95_m(ranges: WorldRanges | None = None) -> float:
+    """95th-percentile radius of landmark_sigma_m: the map's share of a fixed Scout's 95% bound."""
+    return RAYLEIGH_95 * landmark_sigma_m(ranges)
+
+
 def shadowcam_offsets(xy, rng: np.random.Generator, ranges: WorldRanges) -> np.ndarray:
     """(M, 2) geolocation offset of each mapped crater in a map made from
     ShadowCam images: the ground is cut into square patches of

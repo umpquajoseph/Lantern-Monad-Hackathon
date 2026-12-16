@@ -12,7 +12,9 @@ knows, never on the truth.
 - Survey blocks and lanes: square blocks over the region, ordered by
   driving distance from the dock, each swept by east-west lanes
   Settings.survey_line_spacing_m apart, east-west or north-south, cell by
-  cell (`Knowledge.lanes`).
+  cell (`Knowledge.lanes`); or, with Settings.survey_pattern 'viper',
+  tracks in both directions Settings.survey_viper_spacing_m apart
+  (`Knowledge.tracks`).
 - Routes: A* on the 1 m grid, shortened to straight segments (docs/spec.md:
   straight segments at top speed).
 - Fix landmarks (`thread_landmarks`): for each fix, a mapped crater 7.5 to
@@ -219,6 +221,28 @@ class Knowledge:
         for axis in (1, 0):             # 1: lines are rows (east-west lanes); 0: columns (north-south)
             out = self._sweep(block, self._lines(win, axis, spacing_m, min_len_m), axis, start_xy)
             between = sum(math.hypot(b[0][0] - a[1][0], b[0][1] - a[1][1]) for a, b in zip(out[:-1], out[1:]))
+            if best is None or between < best[0]:
+                best = (between, out)
+        return best[1]
+
+    def tracks(self, block, spacing_m, start_xy, min_len_m=10.0):
+        """VIPER-style survey tracks inside one block, as lanes() gives them:
+        east-west tracks and north-south tracks, each set spacing_m apart, so
+        the block is read on a grid of spacing_m cells (VIPER PIP sec. 5.1:
+        tracks in both x and y, scales of 10-100 m). One set is swept back
+        and forth over the whole block (Knowledge._sweep), then the other
+        from where the first ends; the order is the one with less driving
+        between tracks. A sortie that ends part-way leaves the rest to a later
+        one (sec. 5.1: coverage may accumulate over separate visits)."""
+        i0, j0, nb = block["cells"]
+        win = (self.region & ~self.blocked)[i0:i0 + nb, j0:j0 + nb]
+        lines = {axis: self._lines(win, axis, spacing_m, min_len_m) for axis in (1, 0)}
+        best = None
+        for first, second in ((1, 0), (0, 1)):
+            a = self._sweep(block, lines[first], first, start_xy)
+            b = self._sweep(block, lines[second], second, a[-1][1] if a else start_xy)
+            out = a + b
+            between = sum(math.hypot(q[0][0] - p[1][0], q[0][1] - p[1][1]) for p, q in zip(out[:-1], out[1:]))
             if best is None or between < best[0]:
                 best = (between, out)
         return best[1]

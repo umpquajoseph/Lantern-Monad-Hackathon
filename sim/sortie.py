@@ -80,6 +80,8 @@ class World:
         self.home = self.know.home_field(self.dock_map)
         self.blocks = self.know.blocks(self.home, settings.survey_block_m)
         self.block_state = {b["id"]: {"done": False, "lane": 0} for b in self.blocks}
+        self.block_read = {}            # block id -> open cells read so far, all sorties (Sortie.block_reads)
+        self.block_share = {}           # block id -> share of its open cells read so far
         self.finds = []
         self.rec = Recorder(run_id, {
             "ground": ground_name, "site": g.meta["site"], "seed": seed, "nav": nav_kind,
@@ -1130,7 +1132,12 @@ class Sortie:
                     # a block's lane plan is made when it is first taken, from where the
                     # Scout is then, and kept for the sorties that resume it
                     if "lane_plan" not in blk:
-                        blk["lane_plan"] = self.know.lanes(blk, self.s.survey_line_spacing_m, self.believed())
+                        if self.s.survey_pattern == "viper":
+                            blk["lane_plan"] = self.know.tracks(blk, self.s.survey_viper_spacing_m, self.believed())
+                        elif self.s.survey_pattern == "lanes":
+                            blk["lane_plan"] = self.know.lanes(blk, self.s.survey_line_spacing_m, self.believed())
+                        else:
+                            raise ValueError(f"survey_pattern {self.s.survey_pattern!r}")
                     lanes = blk["lane_plan"][lane0:]
                     self.blocks_used.append({"id": blk["id"], "lane0": lane0, "lanes": len(lanes) + lane0, "lane_end": lane0})
                     if not lanes:
@@ -1170,6 +1177,7 @@ class Sortie:
             self.ev("stuck", reason=str(e), believed=self.believed(), true=self.true)
         self.activity = DOCKED
         self.pose_row()
+        self.block_reads()
         W.rec.poses[self.id] = self.poses
         W.rec.readings[self.id] = self.readings
         summary = {"sortie_id": self.id, "scout": self.scout, "t_start": self.poses[0][0], "t_end": self.t,
@@ -1180,6 +1188,36 @@ class Sortie:
                    "sightings": len(self.sightings), "max_gap_m": self.max_gap}
         W.rec.sorties.append(summary)
         return summary
+
+    def block_reads(self):
+        """What each block this sortie surveyed has had: the share of its open
+        ground (survey region off no-go ground) within footprint_radius_m of a
+        reading's believed position, this sortie and over every sortie so far
+        (World.block_read). Written into the sortie's blocks entries."""
+        if not self.blocks_used or not self.readings:
+            return
+        R = np.asarray(self.readings, np.float64)
+        tree = cKDTree(R[:, 4:6])
+        g = self.W.geom
+        for bu in self.blocks_used:
+            i0, j0, nb = next(b["cells"] for b in self.W.blocks if b["id"] == bu["id"])
+            H, Wd = g.shape
+            i1, j1 = min(i0 + nb, H), min(j0 + nb, Wd)
+            open_ = (self.know.region & ~self.know.blocked)[i0:i1, j0:j1]
+            ii, jj = np.mgrid[i0:i1, j0:j1]
+            xy = np.column_stack([g.x0 + jj.ravel() * g.cell, g.y0 + ii.ravel() * g.cell])
+            d, _ = tree.query(xy, distance_upper_bound=self.s.footprint_radius_m)
+            read = (np.isfinite(d).reshape(open_.shape)) & open_
+            had = self.W.block_read.get(bu["id"])
+            had = read if had is None else (had | read)
+            self.W.block_read[bu["id"]] = had
+            n = max(int(open_.sum()), 1)
+            bu.update(pattern=self.s.survey_pattern, read_share_sortie=float(read.sum()) / n,
+                      read_share=float(had.sum()) / n, open_m2=float(n) * g.cell ** 2)
+            self.W.block_share[bu["id"]] = bu["read_share"]
+            self.ev("block_read", block=bu["id"], pattern=self.s.survey_pattern, lane0=bu["lane0"],
+                    lane_end=bu["lane_end"], lanes=bu["lanes"], read_share_sortie=bu["read_share_sortie"],
+                    read_share=bu["read_share"])
 
     def survey_lanes(self, blk_id, lanes, lane0):
         """A block's lanes, in their boustrophedon order, driven as one route

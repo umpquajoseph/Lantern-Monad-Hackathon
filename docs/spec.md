@@ -32,7 +32,9 @@ it is, so its position error changes what its camera and lidar see.
    passed, the Scout leaves its route for the cheapest landmark, drives a
    half circle 10 m outside its rim, and returns to the route where it
    left. If no rim is seen, it completes the circle once. If that sees
-   none either, it fixes at the next landmark. How much of a landmark a
+   none either, it fixes at the next landmark. A landmark whose drive back
+   to the route is itself the spacing or more is skipped; the Scout drives
+   on and fixes late at the first landmark in reach. How much of a landmark a
    pass must see to count is a named parameter marked `assumed`.
 5. **Crater sightings.** The camera runs throughout the sortie and logs
    every rim the map lacks, with its estimated position and size.

@@ -21,6 +21,8 @@ in `sim/settings.py`.
 - **Rezich et al. 2025**, "Investigating the Geotechnical Properties of the Lunar South Pole with NASA VIPER's Mobility System", PSJ 6:169, doi:10.3847/PSJ/add13f. No copy yet.
 - **Fong**, VIPER slides, 24 Apr 2025 and 29 Apr 2026, NTRS 20250004148 and 20260002876. `VIPER-Fong-2025-04-24.pdf`, `VIPER-Fong-2026-04-29.pdf`.
 - **Ennico-Smith et al. 2023**, "VIPER Mission Traverse Planning", NTRS 20230004239, and **Shirley and Balaban 2022**, VIPER planning slides, NTRS 20220008301. `VIPER-Ennico-Smith-2023-traverse-planning.pdf`, `VIPER-Shirley-Balaban-2022-planning.pdf`.
+- **Shirley et al. 2022**, "VIPER Traverse Planning", LPSC 53, abstract 2874. A science station: at least 3800 m², 224-335 m driven, length scales 5-1000 m, repeats 100 m apart. `VIPER-Shirley-LPSC-2022-2874-traverse-planning.pdf`.
+- **Colaprete 2020**, "VIPER Overview", NASA Planetary Advisory Committee, 17 Aug 2020. Slide 6: kriging of a simulated traverse; slide 8: >10% areal density over 3800 m², 225 m driven at a 1.7 m sampling width. `VIPER-Colaprete-2020-PAC-overview.pdf`.
 
 ## Terrain (see `docs/terrain/position.md`)
 

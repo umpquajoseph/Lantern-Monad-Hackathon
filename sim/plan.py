@@ -397,7 +397,8 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
     the next pass (pass_marks), it leaves the route for the landmark whose
     circle is nearest and returns where it left. Distance along the route is
     scaled by `detour` (lidar detours). Returns [{s, map_id, cost}], cost the
-    metres out to the circle, round the half circle and back."""
+    metres out to the circle, round the half circle and back. The way back
+    counts toward the next fix, as the Scout's odometer counts it."""
     if route is None or len(route) < 2:
         return []
     route = np.asarray(route, np.float64)
@@ -424,7 +425,7 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
         cost = np.abs(D - r) + math.pi * r + D + r
         j = int(np.argmin(np.abs(D - r)))
         out.append({"s": float(due), "map_id": int(ok[j]), "cost": float(cost[j])})
-        s, since = due, 0.0
+        s, since = due, float(D[j] + r[j])        # the way back to the route counts toward the next fix
 
 
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
@@ -478,8 +479,10 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     landmarks); the stretch replaced is the arc's chord. free_marks: arc
     lengths where the route already passes a landmark well enough to count
     (pass_marks); the distance since the last fix restarts there. With
-    arc_deg no arc is planned past due: the Scout leaves the route for a
-    half circle there, and the plan goes on from that point.
+    arc_deg no arc is planned past due, nor one whose waste is no less than
+    the half circle from the due point to the landmark whose circle is
+    nearest it (out, round and back): the Scout drives that half circle
+    there instead, and the plan goes on from that point.
 
     Returns (route with the half circles in it, landmarks): each landmark is
     {map_id, x, y, d, r, s, s_exit, late, legs, sign, rejoin, waste_m,
@@ -644,6 +647,17 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         if unused and unused[0][0] <= best[0] + reuse_slack_m:
             best = unused[0]
         w, c, sw = best
+        if arc_deg is not None and not late:
+            # an arc is planned only where it costs less than the half circle the
+            # Scout would drive when the fix falls due (docs/spec.md step 4: routes
+            # pass landmarks where that costs little)
+            p_due = point_at(route, s_cum, min(due_s, float(s_cum[-1])))
+            D = np.hypot(cm[ok, 0] - p_due[0], cm[ok, 1] - p_due[1])
+            rr = cm[ok, 2] / 2 + offset_m
+            j = int(np.argmin(np.abs(D - rr)))
+            if w >= abs(D[j] - rr[j]) + math.pi * rr[j] + D[j] + rr[j]:
+                cur, carry, prev = due_s, 0.0, None
+                continue
         un = unused[0] if unused else None
         chosen.append((c, late, sw[1], w, int(un[1]["mid"]) if un else -1, float(un[0]) if un else None))
         used_now.add(c["mid"])

@@ -70,6 +70,9 @@ Test on single sorties until the basics work. The machine has 16 GB of RAM.
   fixes take about 59% of a sortie at 80-108 m, and 57-59% at 348-358 m.
 - **Table 1 assumes 2% drift.** Draft 4.6 allows 1-4%. At 4% the same
   formula gives about 180 m (10 m limit) and 55 m (5 m limit).
+- **Ice sensor footprint 5 m** (Joseph approved 16 Dec). No source gives
+  the neutron spectrometer's measured footprint: 5 m is VIPER's resolution
+  requirement (PIP L2-SPL-5); VIPER counts coverage with a 1.7 m width.
 - **Camera texture.** Raised 2.5x to match A24 Table 1's 0-10 m stereo
   (Joseph approved 15 Dec). A fit to A24, not a lunar measurement.
 

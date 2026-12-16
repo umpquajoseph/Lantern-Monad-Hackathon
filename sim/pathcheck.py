@@ -12,8 +12,11 @@ not a result):
 
   redriven   distance driven within REDRIVE_M of ground the Scout had
              already driven at least REDRIVE_GAP_M earlier, as a share of
-             the sortie's distance, outside the drive home. Survey lanes sit
-             5 m apart, so neighbouring lanes are not counted.
+             the sortie's distance, outside the drive home, counted only
+             where the Scout drives along that earlier track: its heading
+             within REDRIVE_HEADING_DEG of the earlier track's, either way.
+             Crossing an earlier track at an angle is not re-driving. Survey
+             lanes sit 5 m apart, so neighbouring lanes are not counted.
   revisits   fixes at a landmark this sortie had already fixed at.
   fix share  distance driven on fixes, as a share of each phase (out,
              survey). A survey's fixes should cost no more than the drive
@@ -53,6 +56,7 @@ from sim.record import ACTIVITIES  # noqa: E402
 REDRIVE_M = 2.0        # assumed; under half the 5 m lane spacing
 REDRIVE_GAP_M = 30.0   # assumed; driving this far back along the track is not a revisit
 REDRIVE_MAX = 0.10     # assumed; flag above this share of distance re-driven
+REDRIVE_HEADING_DEG = 30.0   # assumed; tracks within this of parallel (either way) run along each other
 REVISIT_MAX = 1        # assumed; flag more than this many repeat fixes at one landmark
 FIX_SHARE_SLACK = 0.10  # assumed; survey fix share may exceed the drive out's by this much
 DWELL_R_M = 50.0       # assumed
@@ -82,9 +86,23 @@ def check(L: Look, sid: str):
     # re-driven ground, outside the drive home
     xy = np.c_[x, y]
     tree = cKDTree(xy)
-    red = np.zeros(len(P), bool)
+    # direction of travel at each pose, over the poses 2 either side (the body
+    # faces the landmark while crabbing round a fix, so not the body heading)
+    k2 = np.clip(np.arange(len(P)) + 2, 0, len(P) - 1)
+    k0 = np.clip(np.arange(len(P)) - 2, 0, len(P) - 1)
+    hd = np.arctan2(y[k2] - y[k0], x[k2] - x[k0])
+    moving = np.hypot(y[k2] - y[k0], x[k2] - x[k0]) > 1e-6
+    cos_lim = np.cos(np.radians(REDRIVE_HEADING_DEG))
+    old = np.zeros(len(P), bool)        # within REDRIVE_M of track driven REDRIVE_GAP_M earlier
+    red = np.zeros(len(P), bool)        # and driving along it
     for i, nb in enumerate(tree.query_ball_point(xy, REDRIVE_M)):
-        if nb and s[i] - s[min(nb)] > REDRIVE_GAP_M:
+        nb = np.asarray(nb, int)
+        nb = nb[s[i] - s[nb] > REDRIVE_GAP_M] if len(nb) else nb
+        if not len(nb):
+            continue
+        old[i] = True
+        nb = nb[moving[nb]]
+        if moving[i] and len(nb) and (np.abs(np.cos(hd[nb] - hd[i])) >= cos_lim).any():
             red[i] = True
     away = act != A["home"]
     red_m = step[red & away].sum()

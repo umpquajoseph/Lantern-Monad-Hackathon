@@ -4,34 +4,36 @@ Lantern is rebuilt on `lantern-rebuild` against `docs/spec.md`. The workflow
 runs end to end on camera navigation, and `sim/rules.py` runs after every
 sortie.
 
-**Pathfinding is broken.** Scouts re-drive old ground and fix on the same
-landmarks over and over. `python -m sim.pathcheck <run>` measures this and
-draws `look/<sortie>_path.png`. Before picture:
-`cam-check-c336-n2-f108-on-r0`, both sorties: 34-45% of the ground away
-from home re-driven, 53-54 repeat fixes, one landmark used 13 times.
-`blind1-f348` and `lanes0-sb` show the same.
+**Pathfinding is fixed; the camera filter is the open fault.** Survey's new
+fix rule (spec step 4) is merged at 4175833. On seed 1, ground c336, single
+sorties at 108 and 348 m, stand-in and camera: every rule passes; re-driven
+ground is 15-25% (was 34-45%); the most-used landmark is fixed 6-7 times at
+108 m and twice at 348 m (was 13). At 348 m Scouts drive out, survey in
+lanes and drive home. At 108 m the drive out is a string of half circles:
+in 65 of 93 route plans no landmark could be passed before the fix fell
+due. That is the spacing's cost on this ground, a Figure 1a finding.
+Runs: `pass-l-std-f108`, `pass-l-std-f348`, `pass-l-cam-f108`,
+`pass-l-cam-f348`. Before: `cam-check-c336-n2-f108-on-r0`.
 
-The fix rule in `docs/spec.md` step 4 changed: any landmark the route passes
-is a fix, and a half-circle detour happens only when none is passed within
-the spacing. Joseph's direction: change the workflow until it works, then
-bring the paper in line with the sim.
+Both camera sorties end lost (42 m and 26 m off). The filter's claimed 95%
+bound had a median of 7-9 m while the true error's median was 45 m and
+21 m; every fix still reports all images used.
 
 - **Leader** (`lantern-rebuild`, folder `.claude/worktrees/rebuild`):
   merges worker branches, checks every report itself, keeps this note.
-- **survey** (`claude/lantern-survey-3f78ff`): fixes the pathfinding. Done
-  when pathcheck shows no flags and every rule passes on seed 1 at spacings
-  108 and 348, stand-in and camera, with each path picture opened.
-- **rimfix** (`claude/lantern-rimfix-cfdb33`): makes rim detection as
-  accurate as ShadowNav's. Done when the mean rim-point distance at the
-  true position is within 2 m (A24 sec. V-B), the half-survey error table
-  is compared with A24 Table 2, and one camera sortie passes pathcheck.
+- **rimfix** (`claude/lantern-rimfix-cfdb33`): rim detection done (merged
+  at d7739f2: rim points 0.48 m from the rim, A24 reports within 2 m). Now
+  on the camera filter's confidence: fault or A24's real behaviour.
+- **survey** (`claude/lantern-survey-3f78ff`): done and merged; idle.
+  Re-driven ground at 108 m has 1.1 km of survey and transit it could not
+  explain.
 
-Workers' tasks are in their first prompts; there are no brief files for
-them. `lantern-figures` and `lantern-rims` are stopped and not merged.
+Joseph has not yet approved two of rimfix's readings of A24: marking only a
+crater's near rim, and linear sensor images.
 
 ## Next
 
-1. Merge survey and rimfix once each is checked: a single sortie run, its
+1. Merge rimfix's filter work once checked: a single sortie run, its
    pathcheck read, its path picture looked at.
 2. The leader watches a sortie in Mission Control (`python web/serve.py
    8071`, then `run.html?run=<run id>&sortie=S1-01`), then Joseph does.
@@ -43,7 +45,8 @@ Test on single sorties until the basics work. The machine has 16 GB of RAM.
 
 ## Findings for the paper
 
-- **Camera Scouts get lost, and it is not a bug.** A fix's half circle is
+- **Camera Scouts get lost, and it is not a bug** (under review: rimfix is
+  checking the filter's confidence against A24). A fix's half circle is
   planned 10 m outside the rim around the believed position. When the
   error points toward the landmark, the true path passes within about 9 m
   of the rim, where a 1.6 m mast sees no near-rim discontinuity (A24 sec.

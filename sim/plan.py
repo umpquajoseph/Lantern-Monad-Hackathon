@@ -11,7 +11,8 @@ knows, never on the truth.
   row 10).
 - Survey blocks and lanes: square blocks over the region, ordered by
   driving distance from the dock, each swept by east-west lanes
-  Settings.survey_line_spacing_m apart.
+  Settings.survey_line_spacing_m apart, east-west or north-south, cell by
+  cell (`Knowledge.lanes`).
 - Routes: A* on the 1 m grid, shortened to straight segments (docs/spec.md:
   straight segments at top speed).
 - Fix landmarks (`thread_landmarks`): for each fix, a mapped crater 7.5 to
@@ -129,6 +130,41 @@ class Knowledge:
                 return xy
         return None
 
+    def lane_leg(self, a, z, margin_m=30.0):
+        """A survey lane from a to z: straight over open ground, and round each
+        stretch of no-go ground on it by the shortest way from the open ground
+        just before the stretch to just after it, so the lane leaves its line
+        only where it must (a route planned from a to z in one piece cuts
+        diagonally across the neighbouring lanes)."""
+        g = self.geom
+        a, z = np.asarray(a, np.float64), np.asarray(z, np.float64)
+        n = max(int(math.ceil(float(np.hypot(*(z - a))) / g.cell)), 1)
+        pts = a + np.linspace(0.0, 1.0, n + 1)[:, None] * (z - a)
+        blk = np.array([self.blocked[g.cell_of(*p)] for p in pts])
+        if not blk.any():
+            return np.array([a, z])
+        idx = np.flatnonzero(blk)
+        runs = [[int(r[0]), int(r[-1])] for r in np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)]
+        pad = 2                         # cells of open ground either side of a stretch
+        merged = [runs[0]]
+        for r in runs[1:]:
+            if r[0] - pad <= merged[-1][1] + pad:
+                merged[-1][1] = r[1]
+            else:
+                merged.append(r)
+        out = [a]
+        for k0, k1 in merged:
+            p0, p1 = pts[max(k0 - pad, 0)], pts[min(k1 + pad, n)]
+            det = self.route(p0, p1, margin_m=margin_m)
+            if det is None:
+                continue                # no way round on the map: the lane stays on its line here
+            for q in (p0, *det[1:]):
+                if float(np.hypot(*(q - out[-1]))) > 1e-6:
+                    out.append(np.asarray(q, np.float64))
+        if float(np.hypot(*(z - out[-1]))) > 1e-6:
+            out.append(z)
+        return np.array(out)
+
     def home_field(self, dock_xy):
         """Driving distance (m) to the believed dock from every cell, on the
         orbital map alone."""
@@ -163,33 +199,100 @@ class Knowledge:
             b["id"] = k
         return out
 
-    def lanes(self, block, spacing_m, min_len_m=10.0):
-        """East-west lane segments [(x_a, y), (x_b, y)] inside one block, where
-        the region is open, in boustrophedon order from the south."""
-        g = self.geom
+    def lanes(self, block, spacing_m, start_xy, min_len_m=10.0):
+        """Lane segments [(a, z)] inside one block where the region is open,
+        in the order they are driven.
+
+        Lanes run east-west or north-south, whichever joins its lanes with
+        less driving between them (fewer turns, less sidestep from one lane's
+        end to the next lane's start). Each line's open
+        stretches are joined across gaps of 30 m or less (the route skirts a
+        crater there). The block is then split into cells: runs of
+        neighbouring lines whose stretches overlap one to one (a
+        boustrophedon decomposition). Each cell is swept back and forth from
+        one corner to the opposite side, so the Scout enters each cell once
+        and never drives back over a cell's lanes. Cells are taken nearest
+        corner first, starting from start_xy."""
         i0, j0, nb = block["cells"]
-        step = max(1, int(round(spacing_m / g.cell)))
-        ok = self.region & ~self.blocked
-        segs = []
-        for k, i in enumerate(range(i0 + step // 2, min(i0 + nb, g.shape[0]), step)):
-            row = ok[i, j0:j0 + nb]
-            if not row.any():
-                continue
-            # runs of open cells, joined across short gaps the local planner can skirt
-            idx = np.flatnonzero(row)
-            runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
-            joined = [runs[0]]
-            for r in runs[1:]:
-                if r[0] - joined[-1][-1] <= int(30 / g.cell):
-                    joined[-1] = np.concatenate([joined[-1], r])
+        win = (self.region & ~self.blocked)[i0:i0 + nb, j0:j0 + nb]
+        best = None
+        for axis in (1, 0):             # 1: lines are rows (east-west lanes); 0: columns (north-south)
+            out = self._sweep(block, self._lines(win, axis, spacing_m, min_len_m), axis, start_xy)
+            between = sum(math.hypot(b[0][0] - a[1][0], b[0][1] - a[1][1]) for a, b in zip(out[:-1], out[1:]))
+            if best is None or between < best[0]:
+                best = (between, out)
+        return best[1]
+
+    def _sweep(self, block, lines, axis, start_xy):
+        """The lanes of `lines` (Knowledge._lines) in driving order: cells,
+        each swept back and forth, nearest corner first from start_xy."""
+        g = self.geom
+        i0, j0, _ = block["cells"]
+        x0, y0 = g.xy_of(i0, j0)
+        o_line, o_along = (y0, x0) if axis == 1 else (x0, y0)
+        to_xy = (lambda c, v: (o_along + v, o_line + c)) if axis == 1 else (lambda c, v: (o_line + c, o_along + v))
+        # cells: a stretch continues the cell of the one stretch on the line
+        # before that it overlaps, when that one overlaps no other stretch of this line
+        cells, prev, prev_cell = [], [], []
+        over = lambda a, b: min(a[1], b[1]) - max(a[0], b[0]) > 0
+        for c, segs in lines:
+            cur_cell = []
+            for sg in segs:
+                below = [k for k, p in enumerate(prev) if over(sg, p)]
+                if len(below) == 1 and sum(over(t, prev[below[0]]) for t in segs) == 1:
+                    k = prev_cell[below[0]]
                 else:
-                    joined.append(r)
-            row_segs = [(g.xy_of(i, j0 + r[0]), g.xy_of(i, j0 + r[-1])) for r in joined
-                        if (r[-1] - r[0]) * g.cell >= min_len_m]
-            if k % 2:
-                row_segs = [(b, a) for a, b in row_segs[::-1]]
-            segs.extend(row_segs)
-        return segs
+                    k = len(cells)
+                    cells.append([])
+                cells[k].append((c, sg[0], sg[1]))
+                cur_cell.append(k)
+            prev, prev_cell = segs, cur_cell
+        # sweep the cells, nearest corner first
+        out = []
+        p = np.asarray(start_xy, np.float64)
+        left = list(range(len(cells)))
+        while left:
+            pick = None
+            for k in left:
+                for rev in (False, True):
+                    c, lo, hi = cells[k][-1 if rev else 0]
+                    for hi_end in (False, True):
+                        q = to_xy(c, hi if hi_end else lo)
+                        d = math.hypot(q[0] - p[0], q[1] - p[1])
+                        if pick is None or d < pick[0]:
+                            pick = (d, k, rev, hi_end)
+            _, k, rev, hi_end = pick
+            left.remove(k)
+            for c, lo, hi in (cells[k][::-1] if rev else cells[k]):
+                ends = (to_xy(c, hi), to_xy(c, lo)) if hi_end else (to_xy(c, lo), to_xy(c, hi))
+                out.append(ends)
+                hi_end = not hi_end
+            p = np.asarray(out[-1][1], np.float64)
+        return out
+
+    def _lines(self, win, axis, spacing_m, min_len_m):
+        """Survey lines across a block's open-ground window: rows (axis 1) or
+        columns (axis 0) every spacing_m, each as (offset of the line, open
+        stretches [(start, end)] along it), in metres from the window's corner."""
+        cell = self.geom.cell
+        step = max(1, int(round(spacing_m / cell)))
+        grid = win if axis == 1 else win.T
+        lines = []
+        for i in range(step // 2, grid.shape[0], step):
+            row = grid[i]
+            segs = []
+            if row.any():
+                idx = np.flatnonzero(row)
+                runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+                joined = [runs[0]]
+                for r in runs[1:]:
+                    if r[0] - joined[-1][-1] <= int(30 / cell):
+                        joined[-1] = np.concatenate([joined[-1], r])
+                    else:
+                        joined.append(r)
+                segs = [(r[0] * cell, r[-1] * cell) for r in joined if (r[-1] - r[0]) * cell >= min_len_m]
+            lines.append((i * cell, segs))
+        return lines
 
 
 def polyline_s(xy):
@@ -230,106 +333,359 @@ def densify(xy, step):
     return np.array([point_at(xy, s, v) for v in np.linspace(0, s[-1], n + 1)])
 
 
-def half_circle(c, r, entry, step_m=2.0):
-    """Points on the half circle of centre c and radius r from `entry`
-    counter-clockwise to the opposite point, about step_m apart (ends kept).
-    Counter-clockwise is the way Sortie.fix drives it."""
+def half_circle(c, r, entry, step_m=2.0, sign=1):
+    """Points on the half circle of centre c and radius r from `entry` to the
+    opposite point, counter-clockwise (sign 1) or clockwise (sign -1), about
+    step_m apart (ends kept)."""
     th0 = math.atan2(entry[1] - c[1], entry[0] - c[0])
     n = max(int(math.ceil(math.pi * r / step_m)), 2)
-    th = th0 + np.linspace(0.0, math.pi, n + 1)
+    th = th0 + sign * np.linspace(0.0, math.pi, n + 1)
     return np.column_stack([c[0] + r * np.cos(th), c[1] + r * np.sin(th)])
 
 
+def sharp_turns(route, s_cum, angle=math.pi / 4):
+    """Arc lengths of the route's vertices where it turns by more than `angle`."""
+    v = np.diff(np.asarray(route, np.float64), axis=0)
+    n = np.hypot(*v.T)
+    ok = n > 1e-9
+    h = np.arctan2(v[:, 1], v[:, 0])
+    k = np.flatnonzero(ok[:-1] & ok[1:])
+    turn = np.abs((h[k + 1] - h[k] + math.pi) % (2 * math.pi) - math.pi)
+    return s_cum[k[turn > angle] + 1]
+
+
+def pass_marks(route, crater_map, d_range, offset_m, band_m, min_arc_deg):
+    """Arc lengths along a route where a landmark pass would count as a fix
+    (docs/spec.md step 4, as Sortie.pass_step judges it): each stretch within
+    band_m of offset_m outside a mapped landmark's rim, at the metre where its
+    points span min_arc_deg round the landmark. Sorted."""
+    if route is None or len(route) < 2 or not len(crater_map):
+        return []
+    route = np.asarray(route, np.float64)
+    s_cum = polyline_s(route)
+    pts = densify(route, 1.0)
+    s_pts = np.linspace(0.0, s_cum[-1], len(pts))
+    cm = np.asarray(crater_map, np.float64)
+    lo, hi = d_range
+    ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+    if not len(ok):
+        return []
+    tree = cKDTree(pts)
+    need = math.radians(min_arc_deg)
+    marks = []
+    for k, idx in zip(ok, tree.query_ball_point(cm[ok, :2], cm[ok, 2] / 2 + offset_m + band_m)):
+        if not idx:
+            continue
+        x, y, d = cm[k]
+        idx = np.sort(np.asarray(idx))
+        dist = np.hypot(pts[idx, 0] - x, pts[idx, 1] - y)
+        inb = idx[np.abs(dist - (d / 2 + offset_m)) <= band_m]
+        for run in np.split(inb, np.flatnonzero(np.diff(inb) > 1) + 1):
+            if len(run) < 2:
+                continue
+            th = np.unwrap(np.arctan2(pts[run, 1] - y, pts[run, 0] - x))
+            span = np.maximum.accumulate(th) - np.minimum.accumulate(th)
+            q = np.flatnonzero(span >= need)
+            if len(q):
+                marks.append(float(s_pts[run[q[0]]]))
+    return sorted(marks)
+
+
+def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, band_m, min_arc_deg, detour=1.0,
+                check_m=2.0):
+    """The half circles a Scout would drive along a route under docs/spec.md
+    step 4: wherever the distance since the last fix reaches spacing_m before
+    the next pass (pass_marks), it leaves the route for the landmark whose
+    circle is nearest and returns where it left. Distance along the route is
+    scaled by `detour` (lidar detours). Returns [{s, map_id, cost}], cost the
+    metres out to the circle, round the half circle and back. The way back
+    counts toward the next fix, as the Scout's odometer counts it; the last
+    half circle's landmark is not taken again, nor one whose way back alone
+    is the spacing (Sortie.nearest_landmark), and past due the next half
+    circle comes check_m on at the soonest (the Scout's due check)."""
+    if route is None or len(route) < 2:
+        return []
+    route = np.asarray(route, np.float64)
+    s_cum = polyline_s(route)
+    marks = pass_marks(route, crater_map, d_range, offset_m, band_m, min_arc_deg)
+    cm = np.asarray(crater_map, np.float64)
+    lo, hi = d_range
+    ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+    out = []
+    s, since, m = 0.0, float(d_since_fix), 0
+    last, min_due = None, 0.0
+    while True:
+        due = max(s + max(spacing_m - since, 0.0) / max(detour, 1e-6), min_due)
+        while m < len(marks) and marks[m] < s:
+            m += 1
+        if m < len(marks) and marks[m] <= due:
+            s, since = marks[m], 0.0
+            m += 1
+            continue
+        if due >= s_cum[-1] or not len(ok):
+            return out
+        p = point_at(route, s_cum, due)
+        D = np.hypot(cm[ok, 0] - p[0], cm[ok, 1] - p[1])
+        r = cm[ok, 2] / 2 + offset_m
+        cost = np.abs(D - r) + math.pi * r + D + r
+        gap = np.abs(D - r)
+        if last is not None:
+            gap[ok == last] = np.inf              # the Scout never takes the last half circle's landmark again
+        gap[D + r >= spacing_m] = np.inf          # nor one whose way back alone is the spacing
+        if not np.isfinite(gap).any():
+            # no landmark in reach here: the Scout drives on and fixes late at the first one
+            since += (min(due + check_m, float(s_cum[-1])) - s) * detour
+            s = min_due = min(due + check_m, float(s_cum[-1]))
+            if s >= s_cum[-1]:
+                return out
+            continue
+        j = int(np.argmin(gap))
+        out.append({"s": float(due), "map_id": int(ok[j]), "cost": float(cost[j])})
+        last = int(ok[j])
+        # the way back to the route counts toward the next fix; past due the
+        # Scout checks every check_m along the route
+        s, since = due, float(D[j] + r[j])
+        min_due = s + check_m
+
+
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
-                     pick="nearest", detour=1.0):
+                     detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None, used=(), reuse_slack_m=0.0,
+                     arc_deg=None, free_marks=()):
     """Plan a route through its fix landmarks (docs/spec.md step 4: the
     landmark is chosen when the route is planned, and the route passes it).
 
     route: (n, 2) believed xy, planned on the orbital map. A candidate is a
-    mapped crater with d in d_range. Its circle, radius r = d/2 + offset_m,
-    is driven as the half circle between two opposite points on the
-    diameter along the route's direction there: the entry behind, the exit
-    ahead. The route leaves its line where the entry projects onto it, runs
-    to the entry, drives the half circle, and goes from the exit to where the
-    exit projects onto the line; the half circle and these two legs replace
-    the stretch of route between. A route that passes through the circle has
-    short legs; one that passes off to the side bends out to it.
+    mapped crater with d in d_range, at one pass of the route by it: a run
+    of route points within r + max(spacing_m/2, max_off_m) of its centre,
+    so a route that passes a crater several times (survey lanes) offers it
+    once per pass. Its circle, radius r = d/2 + offset_m, is driven as the
+    half circle between two opposite points on the diameter along the
+    stretch of route it replaces (below): the entry behind, the exit ahead. The half circle and two straight legs, from the route to the
+    entry and from the exit back, replace the 2r of route centred on that
+    nearest point, shortened to stop at the route's sharp turns, so the
+    route is left and rejoined on the pass itself and no lane is skipped. A
+    pass at a sharp turn (a landmark beyond the lanes' ends) replaces the
+    turn: the legs leave one lane's end and rejoin at the next lane's start.
 
-    A candidate's centre lies within r + spacing_m/2 of the route. A fix is
-    placed only where one falls due (docs/spec.md step 4): while the
-    distance since the last fix plus the route left exceeds spacing_m. That
-    distance runs from the last exit, or for the first fix from d_since_fix
-    plus rejoin_m (from here to the route's start). Distance still to drive
-    is planned route length times `detour`, the sortie's measured driving
-    per metre of route (lidar detours). Among the candidates
-    whose entry comes before the fix falls due, those within r + max_off_m
-    of the line are preferred, and of them the one nearest the line
-    (shortest two legs); if none is that close, the nearest reached in time
-    beyond it. pick="furthest" takes the one that advances furthest net of
-    its legs instead. If none comes before, the one reached first, logged as
-    late. `exclude`: map ids not to use.
+    A fix is placed only where one falls due (docs/spec.md step 4): while
+    the distance since the last fix plus the route left exceeds spacing_m.
+    That distance runs from the last exit, or for the first fix from
+    d_since_fix plus rejoin_m (from here to the route's start). Distance
+    still to drive is planned route length times `detour`, the sortie's
+    measured driving per metre of route (lidar detours). Among the
+    candidates whose entry comes before the fix falls due, those within
+    r + max_off_m of the route are preferred, and of them the one that
+    wastes least driving, in metres: its two legs; the ground of the half
+    circle and legs within cover_m of ground covered elsewhere: the route
+    outside the stretch replaced (ground it surveys anyway, before or after),
+    `covered` (the believed track driven so far), and the fixes chosen
+    before it on this route; its half circle on `blocked` ground
+    (geom's grid), which the Scout drives round; and how early it comes,
+    spacing_m less the distance at the entry, since every later fix comes
+    that much sooner. Each candidate is driven round the side that wastes
+    less. A candidate further from the route than r + max_off_m is used
+    only when none nearer comes before the fix falls due, so survey lanes
+    are left only when no lane passes a landmark in time. Among candidates
+    whose waste is within reuse_slack_m of the least, one whose crater is not
+    in `used` (map ids fixed on this sortie) nor chosen earlier on this route
+    is taken. If none at all comes before the fix falls due, the one with
+    the least waste, counting the distance past due in place of how early,
+    near the route or not; logged as late. The crater
+    of the fix before is never taken again next. `exclude`: map ids not to use.
+
+    arc_deg: instead of a half circle, the route bends onto an arc of this
+    many degrees of the circle on the route's side, centred on the pass, for
+    a fix taken on the pass (docs/spec.md step 4: routes are planned to pass
+    landmarks); the stretch replaced is the arc's chord. free_marks: arc
+    lengths where the route already passes a landmark well enough to count
+    (pass_marks); the distance since the last fix restarts there. With
+    arc_deg no arc is planned past due, nor one whose waste is no less than
+    the half circle from the due point to the landmark whose circle is
+    nearest it (out, round and back): the Scout drives that half circle
+    there instead, and the plan goes on from that point.
 
     Returns (route with the half circles in it, landmarks): each landmark is
-    {map_id, x, y, d, r, s, s_exit, late}, s and s_exit the arc lengths of
-    its entry and exit on the returned route.
+    {map_id, x, y, d, r, s, s_exit, late, legs, sign, rejoin, waste_m,
+    unused_id, unused_waste_m}, s and s_exit the arc lengths of its entry
+    and exit on the returned route, legs the planned leg lengths, sign 1 for
+    counter-clockwise, rejoin the arc length on the given route where the leg
+    back rejoins it, waste_m the score it was chosen by (metres), unused_id and unused_waste_m the cheapest candidate in
+    the same choice not used before (-1 and None if there was none).
     """
     if route is None or len(route) < 2 or not len(crater_map):
         return route, []
     route = np.asarray(route, np.float64)
     s_cum = polyline_s(route)
     pts = densify(route, 1.0)
-    s_pts = polyline_s(pts)
+    s_pts = np.linspace(0.0, s_cum[-1], len(pts))    # route arc length of each point (evenly spaced along it)
+    tree = cKDTree(pts)
     lo, hi = d_range
     cm = np.asarray(crater_map, np.float64)
     ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
     ok = np.array([m for m in ok if m not in exclude], np.int64)
     if not len(ok):
         return route, []
-    # candidates within reach of the line: the legs out and back fit one spacing
-    dist, k_near = cKDTree(pts).query(cm[ok, :2])
     reach = cm[ok, 2] / 2 + offset_m + max(spacing_m / 2, max_off_m)
+    near = tree.query_ball_point(cm[ok, :2], reach)
+    passes = []
+    for mid, idx in zip(ok, near):
+        if not idx:
+            continue
+        idx = np.sort(np.asarray(idx))
+        dk = np.hypot(pts[idx, 0] - cm[mid, 0], pts[idx, 1] - cm[mid, 1])
+        for run in np.split(np.arange(len(idx)), np.flatnonzero(np.diff(idx) > 3) + 1):
+            # one pass per closest approach: survey lanes joined by turns inside
+            # the reach stay in one run, each lane with its own nearest point
+            v = dk[run]
+            w = 3
+            for q in range(len(run)):
+                if v[q] <= v[max(q - w, 0):q + w + 1].min() and (q == 0 or v[q] < v[q - 1]):
+                    passes.append((int(mid), float(v[q]), int(idx[run[q]])))
+
+    def line(a, b):
+        n = max(int(math.ceil(float(np.hypot(*(b - a))))), 1)
+        return a + np.linspace(0.0, 1.0, n + 1)[:, None] * (b - a)
+
+    cov_tree = cKDTree(covered) if covered is not None and len(covered) else None
+
+    def waste_of(path, s_a, s_b):
+        """Metres of path (1 m points) over ground covered elsewhere (the route
+        outside [s_a, s_b], or `covered`), and metres on blocked ground."""
+        over = blk = 0
+        near_cov = cov_tree.query_ball_point(path, cover_m) if cov_tree is not None else [[]] * len(path)
+        for p, nb, nc in zip(path, tree.query_ball_point(path, cover_m), near_cov):
+            if nc or (nb and ((s_pts[nb] < s_a - cover_m) | (s_pts[nb] > s_b + cover_m)).any()):
+                over += 1
+            elif blocked is not None and blocked[geom.cell_of(*p)]:
+                blk += 1
+        return float(over), float(blk)
+
     cand = []
-    for mid, dd, k in zip(ok[dist <= reach], dist[dist <= reach], k_near[dist <= reach]):
+    turns = sharp_turns(route, s_cum)
+    for mid, dd, k in passes:
         x, y, d = cm[mid]
         c = np.array([x, y])
         r = d / 2.0 + offset_m
         s_c = float(s_pts[k])
-        u = point_at(route, s_cum, s_c + 5.0) - point_at(route, s_cum, s_c - 5.0)
+        # the stretch replaced: 2r centred on the pass, kept short of the route's
+        # sharp turns so no lane is skipped; a pass at a turn (a landmark beyond
+        # the lanes' ends) replaces the turn itself, from one lane's end to the
+        # next lane's start
+        at = turns[np.abs(turns - s_c) <= 8.0]
+        if len(at) and float(np.min(np.abs(at - s_c))) <= 3.0:
+            s_a, s_b = float(at.min()), max(float(at.max()), float(at.min()) + 1.0)
+        else:
+            lo_t, hi_t = turns[turns < s_c], turns[turns > s_c]
+            h0 = r if arc_deg is None else r * math.sin(math.radians(arc_deg) / 2)
+            h = min(h0, s_c - float(lo_t.max()) if len(lo_t) else h0, float(hi_t.min()) - s_c if len(hi_t) else h0)
+            s_a, s_b = s_c - h, s_c + h
+        if s_a < 1.0 or s_b > s_cum[-1] or s_b - s_a < 1.0:
+            continue                    # at the route's ends
+        pa, pb = point_at(route, s_cum, s_a), point_at(route, s_cum, s_b)
+        u = pb - pa
         nu = float(np.hypot(*u))
         if nu < 1e-6:
             continue
         u /= nu
-        entry, exit_ = c - r * u, c + r * u
-        # project the ends onto the route near the landmark
-        k_lo = max(int(np.searchsorted(s_cum, s_c - 2 * r - dd, side="right")) - 1, 0)
-        k_hi = int(np.searchsorted(s_cum, s_c + 2 * r + dd)) + 1
-        s_a, leg_a = project(route, s_cum, entry, k_lo, k_hi)
-        s_b, leg_b = project(route, s_cum, exit_, k_lo, k_hi)
-        if s_a < 1.0 or s_b <= s_a:
-            continue                    # at the route's start, or not ahead
-        cand.append((s_a, s_b, leg_a, leg_b, int(mid), float(x), float(y), float(d), r, entry, exit_,
-                     bool(dd <= r + max_off_m)))
-    cand.sort(key=lambda c: c[0])
+        sides = {}
+        if arc_deg is None:
+            entry, exit_ = c - r * u, c + r * u
+            legs = np.vstack([line(pa, entry), line(exit_, pb)])
+            for sg in (1, -1):
+                arc = half_circle(c, r, entry, 1.0, sg)
+                path = np.vstack([legs, arc])
+                over, blk = waste_of(path, s_a, s_b)
+                sides[sg] = (path, over, blk, arc)
+        else:
+            # an arc of the circle on the route's side, centred on the pass,
+            # driven the way the route runs
+            q = point_at(route, s_cum, s_c) - c
+            phi0 = math.atan2(q[1], q[0]) if float(np.hypot(*q)) > 1e-6 else math.atan2(u[0], -u[1])
+            sg = 1 if -math.sin(phi0) * u[0] + math.cos(phi0) * u[1] >= 0 else -1
+            half = math.radians(arc_deg) / 2
+            n = max(int(math.ceil(2 * half * r)), 2)
+            th = phi0 + sg * np.linspace(-half, half, n + 1)
+            arc = np.column_stack([c[0] + r * np.cos(th), c[1] + r * np.sin(th)])
+            entry, exit_ = arc[0], arc[-1]
+            legs = np.vstack([line(pa, entry), line(exit_, pb)])
+            path = np.vstack([legs, arc])
+            over, blk = waste_of(path, s_a, s_b)
+            sides[sg] = (path, over, blk, arc)
+        cand.append({"s_a": s_a, "s_b": s_b, "legs": (float(np.hypot(*(entry - pa))), float(np.hypot(*(exit_ - pb)))),
+                     "mid": int(mid), "x": float(x), "y": float(y), "d": float(d), "r": r, "entry": entry,
+                     "near": bool(dd <= r + max_off_m), "sides": sides})
+    cand.sort(key=lambda c: c["s_a"])
     chosen = []
+    chosen_tree = None                  # ground of the fixes chosen so far on this route
+
+    def side_waste(c):
+        """(waste, sign, metres over covered ground) of c's cheaper side."""
+        best = None
+        for sg, (path, over, blk, _) in c["sides"].items():
+            if chosen_tree is not None:
+                over += sum(1 for nb in chosen_tree.query_ball_point(path, cover_m) if nb)
+            w = (over + blk, sg, over)
+            best = w if best is None or w < best else best
+        return best
+
+    prev = None
+    used_now = set(int(m) for m in used)    # craters fixed this sortie, and those chosen on this route
     cur = 0.0                           # route arc length the Scout is back on
     carry = d_since_fix + detour * rejoin_m     # driven since the last fix when it is back on the route
+    marks = sorted(free_marks)
     while True:
-        ahead = [c for c in cand if c[0] > cur]
+        due_s = cur + max(spacing_m - carry, 0.0) / max(detour, 1e-6)
+        free = [m for m in marks if cur < m <= due_s]
+        if free:
+            cur, carry = free[0], 0.0
+            continue
+        ahead = [c for c in cand if c["s_a"] > cur and c["mid"] != prev]
         if not ahead or carry + detour * (s_cum[-1] - cur) <= spacing_m:
             break                       # none left, or the route ends before a fix falls due
-        cost = [carry + detour * ((c[0] - cur) + c[2]) for c in ahead]
-        fit = [c for c, v in zip(ahead, cost) if v <= spacing_m]
+        cost = [carry + detour * ((c["s_a"] - cur) + c["legs"][0]) for c in ahead]
+        # docs/spec.md step 4: the route is planned through a landmark before the
+        # fix falls due; one off the route (beyond r + max_off_m) only when no
+        # landmark near it comes in time, its legs then counted as waste
+        fit = [(c, v, side_waste(c)) for c, v in zip(ahead, cost) if v <= spacing_m]
         late = not fit
-        if fit and pick == "nearest":
-            near = [c for c in fit if c[11]] or fit
-            c = min(near, key=lambda c: c[2] + c[3])
-        elif fit:
-            c = max(fit, key=lambda c: c[1] - c[2] - c[3])
+        if late and arc_deg is not None:
+            # no pass before due: the Scout drives a half circle off the route
+            # there (docs/spec.md step 4); plan on from that point
+            cur, carry, prev = due_s, 0.0, None
+            continue
+        if fit:
+            pool = [row for row in fit if row[0]["near"]] or fit
+            scored = [(sum(row[0]["legs"]) + row[2][0] + (spacing_m - row[1]), row[0], row[2]) for row in pool]
         else:
-            c = ahead[int(np.argmin(cost))]
-        chosen.append((c, late))
-        cur = c[1]
-        carry = detour * c[3]
+            # none before due: the least extra driving, scored as for one in
+            # time, with the metres past due in place of the metres early
+            scored = [(sum(c["legs"]) + sw[0] + (v - spacing_m), c, sw)
+                      for c, v, sw in ((c, v, side_waste(c)) for c, v in zip(ahead, cost))]
+        scored.sort(key=lambda row: (row[0], row[2][0]))
+        unused = [row for row in scored if row[1]["mid"] not in used_now]
+        best = scored[0]
+        if unused and unused[0][0] <= best[0] + reuse_slack_m:
+            best = unused[0]
+        w, c, sw = best
+        if arc_deg is not None and not late:
+            # an arc is planned only where it costs less than the half circle the
+            # Scout would drive when the fix falls due (docs/spec.md step 4: routes
+            # pass landmarks where that costs little)
+            p_due = point_at(route, s_cum, min(due_s, float(s_cum[-1])))
+            D = np.hypot(cm[ok, 0] - p_due[0], cm[ok, 1] - p_due[1])
+            rr = cm[ok, 2] / 2 + offset_m
+            j = int(np.argmin(np.abs(D - rr)))
+            if w >= abs(D[j] - rr[j]) + math.pi * rr[j] + D[j] + rr[j]:
+                cur, carry, prev = due_s, 0.0, None
+                continue
+        un = unused[0] if unused else None
+        chosen.append((c, late, sw[1], w, int(un[1]["mid"]) if un else -1, float(un[0]) if un else None))
+        used_now.add(c["mid"])
+        pts_ch = np.vstack([ch[0]["sides"][ch[2]][0] for ch in chosen])
+        chosen_tree = cKDTree(pts_ch)
+        prev = c["mid"]
+        cur = c["s_b"]
+        carry = detour * c["legs"][1]
     # build the route: the line up to each leg out, the half circle, the leg back
     out = [route[0]]
     L = 0.0
@@ -350,15 +706,18 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         add(point_at(route, s_cum, b))
 
     s_from = 0.0
-    for (s_a, s_b, leg_a, leg_b, mid, x, y, d, r, entry, exit_, _), late in chosen:
-        stretch(s_from, s_a)
-        arc = half_circle(np.array([x, y]), r, entry)
+    for c, late, sign, w, un_id, un_w in chosen:
+        stretch(s_from, c["s_a"])
+        arc = c["sides"][sign][3]
         add(arc[0])
         s_entry = L
         for p in arc[1:]:
             add(p)
-        lms.append({"map_id": mid, "x": x, "y": y, "d": d, "r": r, "s": s_entry, "s_exit": L, "late": late})
-        add(point_at(route, s_cum, s_b))
-        s_from = s_b
+        lms.append({"map_id": c["mid"], "x": c["x"], "y": c["y"], "d": c["d"], "r": c["r"], "s": s_entry,
+                    "s_exit": L, "late": late, "legs": list(c["legs"]), "sign": int(sign),
+                    "rejoin": float(c["s_b"]), "waste_m": float(w), "unused_id": un_id,
+                    "unused_waste_m": un_w, "pass": arc_deg is not None})
+        add(point_at(route, s_cum, c["s_b"]))
+        s_from = c["s_b"]
     stretch(s_from, s_cum[-1])
     return np.array(out), lms

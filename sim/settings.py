@@ -62,6 +62,22 @@ class Settings:
                                   "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
+    fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "
+                                    "pass is a stretch of route within this of fix_survey_offset_m outside a "
+                                    "landmark's rim")
+    fix_pass_min_arc_deg: float = S(60.0, ASSUMED + "; a pass counts as a fix once its images span this arc round "
+                                          "the landmark. A24 sec. V-B1's straight trajectory, 10 m from the rim, "
+                                          "sees 59 to 70 deg of a 7.5 to 20 m crater from 7 to 13 m out. A24 "
+                                          "Table 2: such a pass leaves over 5 m of error in 50 to 77% of runs, "
+                                          "a half survey in 7 to 30%; the camera filter carries that difference")
+    fix_pass_plan_arc_deg: float = S(75.0, ASSUMED + "; a route planned to pass a landmark bends onto this arc of "
+                                           "its circle, 15 deg more than fix_pass_min_arc_deg so a pass pushed "
+                                           "off the arc by lidar detours still counts")
+    fix_reuse_slack_m: float = S(10.0, ASSUMED + "; among landmarks whose planned waste is within this of the "
+                                         "least, one not yet used this sortie is taken; one image spacing")
+    fix_due_grace: float = S(0.2, ASSUMED + "; a fix planned at a landmark is kept when lidar detours bring "
+                                     "it due early, if the landmark is reached within this share of the "
+                                     "spacing past due; otherwise the Scout fixes at the nearest landmark")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
                                         "image spacing of draft 4.1 is used")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")

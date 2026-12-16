@@ -12,17 +12,24 @@ not a result):
 
   redriven   distance driven within REDRIVE_M of ground the Scout had
              already driven at least REDRIVE_GAP_M earlier, as a share of
-             the sortie's distance, outside the drive home. Survey lanes sit
-             5 m apart, so neighbouring lanes are not counted.
-  revisits   fixes at a landmark this sortie had already fixed at.
+             the sortie's distance, outside the drive home, counted only
+             where the Scout drives along that earlier track: its heading
+             within REDRIVE_HEADING_DEG of the earlier track's, either way.
+             Crossing an earlier track at an angle is not re-driving. Survey
+             lanes sit 5 m apart, so neighbouring lanes are not counted.
+  revisits   fixes at a landmark this sortie had already fixed at, counted
+             only where an unused landmark was no dearer to reach when the
+             fix was chosen (the fix_start event's waste_m and
+             unused_waste_m); runs without those fields count every repeat.
   fix share  distance driven on fixes, as a share of each phase (out,
              survey). A survey's fixes should cost no more than the drive
              out's.
   dwell      longest time the Scout stays inside one DWELL_R_M disc.
-  churn      distance driven in windows of CHURN_WIN_M that never get
-             farther than CHURN_NET of the window from where they began:
-             circling or dithering in one spot. A survey lane's U-turn goes
-             far out and back, so it does not count; nor do windows that are
+  churn      distance driven in windows of CHURN_WIN_M of which less than
+             CHURN_NET is new ground (not within REDRIVE_M of track driven
+             REDRIVE_GAP_M earlier, at any angle): circling or dithering
+             over ground already driven. Lanes packed in a small pocket
+             cover new ground, so they do not count; nor do windows that are
              mostly fix driving (a full circle after a missed fix is in the
              spec).
   jumps      steps between consecutive poses longer than JUMP_M.
@@ -53,12 +60,13 @@ from sim.record import ACTIVITIES  # noqa: E402
 REDRIVE_M = 2.0        # assumed; under half the 5 m lane spacing
 REDRIVE_GAP_M = 30.0   # assumed; driving this far back along the track is not a revisit
 REDRIVE_MAX = 0.10     # assumed; flag above this share of distance re-driven
+REDRIVE_HEADING_DEG = 30.0   # assumed; tracks within this of parallel (either way) run along each other
 REVISIT_MAX = 1        # assumed; flag more than this many repeat fixes at one landmark
 FIX_SHARE_SLACK = 0.10  # assumed; survey fix share may exceed the drive out's by this much
 DWELL_R_M = 50.0       # assumed
 DWELL_MAX_H = 2.0      # assumed
 CHURN_WIN_M = 150.0    # assumed; longer than a fix half circle (pi x 17 m = 53 m)
-CHURN_NET = 0.25       # assumed
+CHURN_NET = 0.25       # assumed; least share of a window on new ground
 CHURN_MAX = 0.05       # assumed; flag above this share of distance in churn windows
 JUMP_M = 5.0           # assumed; poses are logged about every metre
 
@@ -82,9 +90,23 @@ def check(L: Look, sid: str):
     # re-driven ground, outside the drive home
     xy = np.c_[x, y]
     tree = cKDTree(xy)
-    red = np.zeros(len(P), bool)
+    # direction of travel at each pose, over the poses 2 either side (the body
+    # faces the landmark while crabbing round a fix, so not the body heading)
+    k2 = np.clip(np.arange(len(P)) + 2, 0, len(P) - 1)
+    k0 = np.clip(np.arange(len(P)) - 2, 0, len(P) - 1)
+    hd = np.arctan2(y[k2] - y[k0], x[k2] - x[k0])
+    moving = np.hypot(y[k2] - y[k0], x[k2] - x[k0]) > 1e-6
+    cos_lim = np.cos(np.radians(REDRIVE_HEADING_DEG))
+    old = np.zeros(len(P), bool)        # within REDRIVE_M of track driven REDRIVE_GAP_M earlier
+    red = np.zeros(len(P), bool)        # and driving along it
     for i, nb in enumerate(tree.query_ball_point(xy, REDRIVE_M)):
-        if nb and s[i] - s[min(nb)] > REDRIVE_GAP_M:
+        nb = np.asarray(nb, int)
+        nb = nb[s[i] - s[nb] > REDRIVE_GAP_M] if len(nb) else nb
+        if not len(nb):
+            continue
+        old[i] = True
+        nb = nb[moving[nb]]
+        if moving[i] and len(nb) and (np.abs(np.cos(hd[nb] - hd[i])) >= cos_lim).any():
             red[i] = True
     away = act != A["home"]
     red_m = step[red & away].sum()
@@ -101,9 +123,16 @@ def check(L: Look, sid: str):
     per = Counter(e["map_id"] for e in starts)
     worst = per.most_common(3)
     repeats = sum(n - 1 for n in per.values())
-    row("revisits", all(n - 1 <= REVISIT_MAX for n in per.values()),
-        f"{len(starts)} fixes at {len(per)} landmarks; {repeats} repeats; most used "
-        + ", ".join(f"#{k} x{n}" for k, n in worst))
+    seen, avoid = set(), Counter()      # repeats an unused landmark no dearer could have replaced
+    for e in starts:
+        if e["map_id"] in seen:
+            w, uw = e.get("waste_m"), e.get("unused_waste_m")
+            if w is None or (uw is not None and uw <= w):
+                avoid[e["map_id"]] += 1
+        seen.add(e["map_id"])
+    row("revisits", all(n <= REVISIT_MAX for n in avoid.values()),
+        f"{len(starts)} fixes at {len(per)} landmarks; {repeats} repeats, {sum(avoid.values())} with an unused "
+        f"landmark no dearer; most used " + ", ".join(f"#{k} x{n}" for k, n in worst))
 
     # fix share by the phase each fix interrupted
     phase_of = []
@@ -145,13 +174,13 @@ def check(L: Look, sid: str):
             k += 1
         if s[k] - s[i] < CHURN_WIN_M:
             break
-        reach = np.hypot(x[i:k + 1] - x[i], y[i:k + 1] - y[i]).max()
+        new = step[i + 1:k + 1][~old[i + 1:k + 1]].sum()
         fixed = step[i:k + 1][act[i:k + 1] == A["fix"]].sum()
-        if reach < CHURN_NET * CHURN_WIN_M and fixed < 0.5 * (s[k] - s[i]):
+        if new < CHURN_NET * (s[k] - s[i]) and fixed < 0.5 * (s[k] - s[i]):
             churn[i:k + 1] = True
     churn_m = step[churn].sum()
     row("churn", churn_m <= CHURN_MAX * total, f"{churn_m:.0f} m ({churn_m / total:.0%}) in {CHURN_WIN_M:.0f} m "
-        f"windows that stay within {CHURN_NET * CHURN_WIN_M:.0f} m of where they began")
+        f"windows less than {CHURN_NET:.0%} on new ground")
 
     jumps = int((step > JUMP_M).sum())
     row("jumps", jumps == 0, f"{jumps} steps over {JUMP_M:.0f} m between poses")

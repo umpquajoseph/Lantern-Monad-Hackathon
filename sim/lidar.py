@@ -63,6 +63,7 @@ class Lidar:
         self.seen = np.zeros(ground.shape, np.uint8)
         self.seen_odo = np.zeros(ground.shape, np.float32)     # odometer when each cell was last seen
         self.driven_odo = np.full(ground.shape, -np.inf, np.float32)   # odometer when the Scout's centre was there
+        self.refused_odo = np.full(ground.shape, -np.inf, np.float32)  # odometer when a step across it was refused
         self.odo = 0.0
         self.memory_m = settings.hazard_pad_cells * ground.cell / settings.drift_frac
 
@@ -72,9 +73,13 @@ class Lidar:
         Returns the cells seen (ti, tj) and each one's code: 0 clear, 1
         padding, 2 core hazard."""
         g = self.g
-        a = (self.off_ang - heading + math.pi) % (2 * math.pi) - math.pi
-        m = np.abs(a) <= self.half_fov
         i0, j0 = g.ij(*true_xy)
+        # each cell's bearing from the Scout's true position, not its cell's centre
+        cx, cy = g.xy(i0, j0)
+        fx, fy = (true_xy[0] - cx) / g.cell, (true_xy[1] - cy) / g.cell
+        ang = np.arctan2(self.off_i - fy, self.off_j - fx)
+        a = (ang - heading + math.pi) % (2 * math.pi) - math.pi
+        m = np.abs(a) <= self.half_fov
         ti = i0 + self.off_i[m]
         tj = j0 + self.off_j[m]
         ok = (ti >= 0) & (tj >= 0) & (ti < g.shape[0]) & (tj < g.shape[1])
@@ -122,22 +127,56 @@ class Lidar:
             self.driven_odo[a0:a1, b0:b1] = odo
 
     def ahead(self, true_xy, move_xy):
-        """What this spot's scans saw of the ground one commanded move
-        (move_xy) from the Scout: "core" (a core hazard), "clear" (padding or
-        clear) or "unseen" (not in a scan from here). The lidar measures
+        """What this spot's scans saw of the ground along one commanded move
+        (move_xy) from the Scout: "core" (a core hazard on any cell the move
+        crosses), "clear" (padding or clear) or "unseen" (a crossed cell not
+        in a scan from here; self.unseen_bearing is then the bearing of the
+        first such cell). Every cell on the way is tested, since wheel slip
+        can stop the Scout short of the commanded end. The lidar measures
         relative to the Scout, so no frame enters."""
-        i, j = self.g.ij(true_xy[0] + move_xy[0], true_xy[1] + move_xy[1])
+        i0, j0 = self.g.ij(*true_xy)
+        n = max(int(math.ceil(4 * math.hypot(*move_xy) / self.g.cell)), 1)
+        cells = []
+        for f in np.linspace(1.0 / n, 1.0, n):
+            ij = tuple(int(v) for v in self.g.ij(true_xy[0] + f * move_xy[0], true_xy[1] + f * move_xy[1]))
+            if ij != (i0, j0) and ij not in cells:
+                cells.append(ij)
+        if not cells:
+            return "clear"
         here = tuple(np.round(true_xy, 6))
-        code = None
+        codes = [None] * len(cells)
         for pos, ti, tj, haz in self.recent_scans:
             if pos != here:
                 continue
-            k = np.flatnonzero((ti == i) & (tj == j))
-            if len(k):
-                code = max(code or 0, int(haz[k[0]]))
-        if code is None:
+            for c, (i, j) in enumerate(cells):
+                k = np.flatnonzero((ti == i) & (tj == j))
+                if len(k):
+                    codes[c] = max(codes[c] or 0, int(haz[k[0]]))
+        if any(c == 2 for c in codes):
+            return "core"
+        if any(c is None for c in codes):
+            i, j = cells[codes.index(None)]
+            cx, cy = self.g.xy(i, j)
+            self.unseen_bearing = math.atan2(cy - true_xy[1], cx - true_xy[0])
             return "unseen"
-        return "core" if code == 2 else "clear"
+        return "clear"
+
+    def refused(self, believed_xy, move_xy, corr_xy, odo):
+        """A move ahead() found a core hazard on: the cells it crosses, from
+        the believed position, are held as hazards in the record (apart from
+        the scans, which do not clear them), so the planner, which works in
+        the believed frame, routes round the hazard where the lidar saw it
+        relative to the Scout."""
+        g = self.g
+        b0 = tuple(int(v) for v in g.ij(*believed_xy))
+        sh_j = int(round(corr_xy[0] / g.cell))
+        sh_i = int(round(corr_xy[1] / g.cell))
+        n = max(int(math.ceil(4 * math.hypot(*move_xy) / g.cell)), 1)
+        for f in np.linspace(1.0 / n, 1.0, n):
+            i, j = (int(v) for v in g.ij(believed_xy[0] + f * move_xy[0], believed_xy[1] + f * move_xy[1]))
+            ri, rj = i - sh_i, j - sh_j
+            if (i, j) != b0 and 0 <= ri < g.shape[0] and 0 <= rj < g.shape[1]:
+                self.refused_odo[ri, rj] = odo
 
     def window(self, win, corr_xy):
         """The record in the believed frame over window (i0, j0, i1, j1), as
@@ -159,7 +198,7 @@ class Lidar:
             recent = self.odo - self.seen_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             driven = self.odo - self.driven_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             out = (slice(ca0 - a0, ca1 - a0), slice(cb0 - b0, cb1 - b0))
-            core = (seen == 3) & recent
+            core = ((seen == 3) & recent) | (self.odo - self.refused_odo[ca0:ca1, cb0:cb1] <= self.memory_m)
             haz[out] = core | ((seen == 2) & recent & ~driven)
             clr[out] = ((seen == 1) & recent) | (driven & ~core)
         return haz, clr

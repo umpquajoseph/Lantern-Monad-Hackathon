@@ -11,6 +11,11 @@ draws `look/<sortie>_path.png`. Before picture:
 from home re-driven, 53-54 repeat fixes, one landmark used 13 times.
 `blind1-f348` and `lanes0-sb` show the same.
 
+The fix rule in `docs/spec.md` step 4 changed: any landmark the route passes
+is a fix, and a half-circle detour happens only when none is passed within
+the spacing. Joseph's direction: change the workflow until it works, then
+bring the paper in line with the sim.
+
 - **Leader** (`lantern-rebuild`, folder `.claude/worktrees/rebuild`):
   merges worker branches, checks every report itself, keeps this note.
 - **survey** (`claude/lantern-survey-3f78ff`): fixes the pathfinding. Done

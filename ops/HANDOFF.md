@@ -15,15 +15,25 @@ due. That is the spacing's cost on this ground, a Figure 1a finding.
 Runs: `pass-l-std-f108`, `pass-l-std-f348`, `pass-l-cam-f108`,
 `pass-l-cam-f348`. Before: `cam-check-c336-n2-f108-on-r0`.
 
-Both camera sorties end lost (42 m and 26 m off). The filter's claimed 95%
-bound had a median of 7-9 m while the true error's median was 45 m and
-21 m; every fix still reports all images used.
+**Camera Scouts get home when drift between fixes is small** (merged at
+79acadc). At A24's 10 m stand-off, on ground c336: seed 2 (1.28% slip)
+gets home at 108 and 348 m; seed 3 (2.75%) at 108 m; seed 3 at 348 m and
+seed 1 (3.85%) at both spacings get lost. Loss tracks slip times spacing:
+home at 1.4-4.5 m, lost at 9.6 and 13.4 m (seed 1 at 108 m, 4.2 m, is the
+exception). The filter matches A24 and C23; the bound now carries the
+map's landmark error. Widening the stand-off by the bound and a
+bound-triggered fix both made fixes worse and are off. Best run to watch:
+`rimfix-s2-f348`.
+
+Path problems still open: `rimfix-s2-f348` re-drives a whole survey lane
+(about 400 m); `rimfix-s3-f108` knots at the site (one landmark used 9
+times, 31% churn); `rimfix-s3-f348` fails rule 4e once, waiting on passes
+that never count.
 
 - **Leader** (`lantern-rebuild`, folder `.claude/worktrees/rebuild`):
   merges worker branches, checks every report itself, keeps this note.
-- **rimfix** (`claude/lantern-rimfix-cfdb33`): rim detection done (merged
-  at d7739f2: rim points 0.48 m from the rim, A24 reports within 2 m). Now
-  on the camera filter's confidence: fault or A24's real behaviour.
+- **rimfix** (`claude/lantern-rimfix-cfdb33`): done and merged (rims
+  0.48 m from the rim, A24 reports within 2 m; filter checked).
 - **survey** (`claude/lantern-survey-3f78ff`): done and merged; idle.
   Re-driven ground at 108 m has 1.1 km of survey and transit it could not
   explain.
@@ -45,8 +55,7 @@ Test on single sorties until the basics work. The machine has 16 GB of RAM.
 
 ## Findings for the paper
 
-- **Camera Scouts get lost, and it is not a bug** (under review: rimfix is
-  checking the filter's confidence against A24). A fix's half circle is
+- **Camera Scouts get lost at high drift between fixes, and it is not a bug.** A fix's half circle is
   planned 10 m outside the rim around the believed position. When the
   error points toward the landmark, the true path passes within about 9 m
   of the rim, where a 1.6 m mast sees no near-rim discontinuity (A24 sec.

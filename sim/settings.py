@@ -54,12 +54,12 @@ class Settings:
     fix_survey_spacing_m: float = S(10.0, "draft 4.1 and A24 sec. V-D: an image every 10 m")
     fix_landmark_off_m: float = S(10.0, ASSUMED + "; a landmark's centre lies at most its circle radius plus "
                                         "this from the route; mirrors fix_survey_offset_m")
-    fix_offset_adds_r95: bool = S(True, ASSUMED + "; the paper's offset is fix_survey_offset_m (draft 4.1). "
+    fix_offset_adds_r95: bool = S(False, ASSUMED + "; the paper's offset is fix_survey_offset_m (draft 4.1). "
                                    "True widens it by the Scout's 95% position bound, for half circles from the "
                                    "fix's start and for passes from the pass's start, so the true path stays "
                                    "outside A24 sec. V-B1's 7-13 m band's inner edge while the belief is within "
                                    "its bound")
-    fix_on_bound: bool = S(True, "a fix also falls due when the 95% bound reaches the room the widened stand-off "
+    fix_on_bound: bool = S(False, "a fix also falls due when the 95% bound reaches the room the widened stand-off "
                                  "has inside the gate (Sortie.bound_limit): draft Table 1's rule, spacing = (limit "
                                  "- e_fix) / drift, applied to the live bound. When a fix leaves the bound at or "
                                  "above that limit (Table 1's 'not achievable'), the next one falls due at "

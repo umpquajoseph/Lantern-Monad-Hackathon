@@ -354,8 +354,82 @@ def sharp_turns(route, s_cum, angle=math.pi / 4):
     return s_cum[k[turn > angle] + 1]
 
 
+def pass_marks(route, crater_map, d_range, offset_m, band_m, min_arc_deg):
+    """Arc lengths along a route where a landmark pass would count as a fix
+    (docs/spec.md step 4, as Sortie.pass_step judges it): each stretch within
+    band_m of offset_m outside a mapped landmark's rim, at the metre where its
+    points span min_arc_deg round the landmark. Sorted."""
+    if route is None or len(route) < 2 or not len(crater_map):
+        return []
+    route = np.asarray(route, np.float64)
+    s_cum = polyline_s(route)
+    pts = densify(route, 1.0)
+    s_pts = np.linspace(0.0, s_cum[-1], len(pts))
+    cm = np.asarray(crater_map, np.float64)
+    lo, hi = d_range
+    ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+    if not len(ok):
+        return []
+    tree = cKDTree(pts)
+    need = math.radians(min_arc_deg)
+    marks = []
+    for k, idx in zip(ok, tree.query_ball_point(cm[ok, :2], cm[ok, 2] / 2 + offset_m + band_m)):
+        if not idx:
+            continue
+        x, y, d = cm[k]
+        idx = np.sort(np.asarray(idx))
+        dist = np.hypot(pts[idx, 0] - x, pts[idx, 1] - y)
+        inb = idx[np.abs(dist - (d / 2 + offset_m)) <= band_m]
+        for run in np.split(inb, np.flatnonzero(np.diff(inb) > 1) + 1):
+            if len(run) < 2:
+                continue
+            th = np.unwrap(np.arctan2(pts[run, 1] - y, pts[run, 0] - x))
+            span = np.maximum.accumulate(th) - np.minimum.accumulate(th)
+            q = np.flatnonzero(span >= need)
+            if len(q):
+                marks.append(float(s_pts[run[q[0]]]))
+    return sorted(marks)
+
+
+def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, band_m, min_arc_deg, detour=1.0):
+    """The half circles a Scout would drive along a route under docs/spec.md
+    step 4: wherever the distance since the last fix reaches spacing_m before
+    the next pass (pass_marks), it leaves the route for the landmark whose
+    circle is nearest and returns where it left. Distance along the route is
+    scaled by `detour` (lidar detours). Returns [{s, map_id, cost}], cost the
+    metres out to the circle, round the half circle and back."""
+    if route is None or len(route) < 2:
+        return []
+    route = np.asarray(route, np.float64)
+    s_cum = polyline_s(route)
+    marks = pass_marks(route, crater_map, d_range, offset_m, band_m, min_arc_deg)
+    cm = np.asarray(crater_map, np.float64)
+    lo, hi = d_range
+    ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+    out = []
+    s, since, m = 0.0, float(d_since_fix), 0
+    while True:
+        due = s + max(spacing_m - since, 0.0) / max(detour, 1e-6)
+        while m < len(marks) and marks[m] < s:
+            m += 1
+        if m < len(marks) and marks[m] <= due:
+            s, since = marks[m], 0.0
+            m += 1
+            continue
+        if due >= s_cum[-1] or not len(ok):
+            return out
+        p = point_at(route, s_cum, due)
+        D = np.hypot(cm[ok, 0] - p[0], cm[ok, 1] - p[1])
+        r = cm[ok, 2] / 2 + offset_m
+        cost = np.abs(D - r) + math.pi * r + D + r
+        j = int(np.argmin(np.abs(D - r)))
+        out.append({"s": float(due), "map_id": int(ok[j]), "cost": float(cost[j])})
+        s, since = due, 0.0
+
+
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
-                     detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None, used=(), reuse_slack_m=0.0):
+                     detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None, used=(), reuse_slack_m=0.0,
+                     arc_deg=None, free_marks=()):
     """Plan a route through its fix landmarks (docs/spec.md step 4: the
     landmark is chosen when the route is planned, and the route passes it).
 
@@ -397,6 +471,15 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     the least waste, counting the distance past due in place of how early,
     near the route or not; logged as late. The crater
     of the fix before is never taken again next. `exclude`: map ids not to use.
+
+    arc_deg: instead of a half circle, the route bends onto an arc of this
+    many degrees of the circle on the route's side, centred on the pass, for
+    a fix taken on the pass (docs/spec.md step 4: routes are planned to pass
+    landmarks); the stretch replaced is the arc's chord. free_marks: arc
+    lengths where the route already passes a landmark well enough to count
+    (pass_marks); the distance since the last fix restarts there. With
+    arc_deg no arc is planned past due: the Scout leaves the route for a
+    half circle there, and the plan goes on from that point.
 
     Returns (route with the half circles in it, landmarks): each landmark is
     {map_id, x, y, d, r, s, s_exit, late, legs, sign, rejoin, waste_m,
@@ -470,7 +553,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             s_a, s_b = float(at.min()), max(float(at.max()), float(at.min()) + 1.0)
         else:
             lo_t, hi_t = turns[turns < s_c], turns[turns > s_c]
-            h = min(r, s_c - float(lo_t.max()) if len(lo_t) else r, float(hi_t.min()) - s_c if len(hi_t) else r)
+            h0 = r if arc_deg is None else r * math.sin(math.radians(arc_deg) / 2)
+            h = min(h0, s_c - float(lo_t.max()) if len(lo_t) else h0, float(hi_t.min()) - s_c if len(hi_t) else h0)
             s_a, s_b = s_c - h, s_c + h
         if s_a < 1.0 or s_b > s_cum[-1] or s_b - s_a < 1.0:
             continue                    # at the route's ends
@@ -480,13 +564,30 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         if nu < 1e-6:
             continue
         u /= nu
-        entry, exit_ = c - r * u, c + r * u
-        legs = np.vstack([line(pa, entry), line(exit_, pb)])
         sides = {}
-        for sg in (1, -1):
-            path = np.vstack([legs, half_circle(c, r, entry, 1.0, sg)])
+        if arc_deg is None:
+            entry, exit_ = c - r * u, c + r * u
+            legs = np.vstack([line(pa, entry), line(exit_, pb)])
+            for sg in (1, -1):
+                arc = half_circle(c, r, entry, 1.0, sg)
+                path = np.vstack([legs, arc])
+                over, blk = waste_of(path, s_a, s_b)
+                sides[sg] = (path, over, blk, arc)
+        else:
+            # an arc of the circle on the route's side, centred on the pass,
+            # driven the way the route runs
+            q = point_at(route, s_cum, s_c) - c
+            phi0 = math.atan2(q[1], q[0]) if float(np.hypot(*q)) > 1e-6 else math.atan2(u[0], -u[1])
+            sg = 1 if -math.sin(phi0) * u[0] + math.cos(phi0) * u[1] >= 0 else -1
+            half = math.radians(arc_deg) / 2
+            n = max(int(math.ceil(2 * half * r)), 2)
+            th = phi0 + sg * np.linspace(-half, half, n + 1)
+            arc = np.column_stack([c[0] + r * np.cos(th), c[1] + r * np.sin(th)])
+            entry, exit_ = arc[0], arc[-1]
+            legs = np.vstack([line(pa, entry), line(exit_, pb)])
+            path = np.vstack([legs, arc])
             over, blk = waste_of(path, s_a, s_b)
-            sides[sg] = (path, over, blk)
+            sides[sg] = (path, over, blk, arc)
         cand.append({"s_a": s_a, "s_b": s_b, "legs": (float(np.hypot(*(entry - pa))), float(np.hypot(*(exit_ - pb)))),
                      "mid": int(mid), "x": float(x), "y": float(y), "d": float(d), "r": r, "entry": entry,
                      "near": bool(dd <= r + max_off_m), "sides": sides})
@@ -497,7 +598,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     def side_waste(c):
         """(waste, sign, metres over covered ground) of c's cheaper side."""
         best = None
-        for sg, (path, over, blk) in c["sides"].items():
+        for sg, (path, over, blk, _) in c["sides"].items():
             if chosen_tree is not None:
                 over += sum(1 for nb in chosen_tree.query_ball_point(path, cover_m) if nb)
             w = (over + blk, sg, over)
@@ -508,7 +609,13 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     used_now = set(int(m) for m in used)    # craters fixed this sortie, and those chosen on this route
     cur = 0.0                           # route arc length the Scout is back on
     carry = d_since_fix + detour * rejoin_m     # driven since the last fix when it is back on the route
+    marks = sorted(free_marks)
     while True:
+        due_s = cur + max(spacing_m - carry, 0.0) / max(detour, 1e-6)
+        free = [m for m in marks if cur < m <= due_s]
+        if free:
+            cur, carry = free[0], 0.0
+            continue
         ahead = [c for c in cand if c["s_a"] > cur and c["mid"] != prev]
         if not ahead or carry + detour * (s_cum[-1] - cur) <= spacing_m:
             break                       # none left, or the route ends before a fix falls due
@@ -518,6 +625,11 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         # landmark near it comes in time, its legs then counted as waste
         fit = [(c, v, side_waste(c)) for c, v in zip(ahead, cost) if v <= spacing_m]
         late = not fit
+        if late and arc_deg is not None:
+            # no pass before due: the Scout drives a half circle off the route
+            # there (docs/spec.md step 4); plan on from that point
+            cur, carry, prev = due_s, 0.0, None
+            continue
         if fit:
             pool = [row for row in fit if row[0]["near"]] or fit
             scored = [(sum(row[0]["legs"]) + row[2][0] + (spacing_m - row[1]), row[0], row[2]) for row in pool]
@@ -562,7 +674,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     s_from = 0.0
     for c, late, sign, w, un_id, un_w in chosen:
         stretch(s_from, c["s_a"])
-        arc = half_circle(np.array([c["x"], c["y"]]), c["r"], c["entry"], sign=sign)
+        arc = c["sides"][sign][3]
         add(arc[0])
         s_entry = L
         for p in arc[1:]:
@@ -570,7 +682,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         lms.append({"map_id": c["mid"], "x": c["x"], "y": c["y"], "d": c["d"], "r": c["r"], "s": s_entry,
                     "s_exit": L, "late": late, "legs": list(c["legs"]), "sign": int(sign),
                     "rejoin": float(c["s_b"]), "waste_m": float(w), "unused_id": un_id,
-                    "unused_waste_m": un_w})
+                    "unused_waste_m": un_w, "pass": arc_deg is not None})
         add(point_at(route, s_cum, c["s_b"]))
         s_from = c["s_b"]
     stretch(s_from, s_cum[-1])

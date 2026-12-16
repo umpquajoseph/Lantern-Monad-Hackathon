@@ -25,10 +25,11 @@ not a result):
              survey). A survey's fixes should cost no more than the drive
              out's.
   dwell      longest time the Scout stays inside one DWELL_R_M disc.
-  churn      distance driven in windows of CHURN_WIN_M that never get
-             farther than CHURN_NET of the window from where they began:
-             circling or dithering in one spot. A survey lane's U-turn goes
-             far out and back, so it does not count; nor do windows that are
+  churn      distance driven in windows of CHURN_WIN_M of which less than
+             CHURN_NET is new ground (not within REDRIVE_M of track driven
+             REDRIVE_GAP_M earlier, at any angle): circling or dithering
+             over ground already driven. Lanes packed in a small pocket
+             cover new ground, so they do not count; nor do windows that are
              mostly fix driving (a full circle after a missed fix is in the
              spec).
   jumps      steps between consecutive poses longer than JUMP_M.
@@ -65,7 +66,7 @@ FIX_SHARE_SLACK = 0.10  # assumed; survey fix share may exceed the drive out's b
 DWELL_R_M = 50.0       # assumed
 DWELL_MAX_H = 2.0      # assumed
 CHURN_WIN_M = 150.0    # assumed; longer than a fix half circle (pi x 17 m = 53 m)
-CHURN_NET = 0.25       # assumed
+CHURN_NET = 0.25       # assumed; least share of a window on new ground
 CHURN_MAX = 0.05       # assumed; flag above this share of distance in churn windows
 JUMP_M = 5.0           # assumed; poses are logged about every metre
 
@@ -173,13 +174,13 @@ def check(L: Look, sid: str):
             k += 1
         if s[k] - s[i] < CHURN_WIN_M:
             break
-        reach = np.hypot(x[i:k + 1] - x[i], y[i:k + 1] - y[i]).max()
+        new = step[i + 1:k + 1][~old[i + 1:k + 1]].sum()
         fixed = step[i:k + 1][act[i:k + 1] == A["fix"]].sum()
-        if reach < CHURN_NET * CHURN_WIN_M and fixed < 0.5 * (s[k] - s[i]):
+        if new < CHURN_NET * (s[k] - s[i]) and fixed < 0.5 * (s[k] - s[i]):
             churn[i:k + 1] = True
     churn_m = step[churn].sum()
     row("churn", churn_m <= CHURN_MAX * total, f"{churn_m:.0f} m ({churn_m / total:.0%}) in {CHURN_WIN_M:.0f} m "
-        f"windows that stay within {CHURN_NET * CHURN_WIN_M:.0f} m of where they began")
+        f"windows less than {CHURN_NET:.0%} on new ground")
 
     jumps = int((step > JUMP_M).sum())
     row("jumps", jumps == 0, f"{jumps} steps over {JUMP_M:.0f} m between poses")

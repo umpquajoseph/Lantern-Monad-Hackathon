@@ -102,14 +102,15 @@ class Settings:
                                           "VIPER PIP L2-SPL-24, water mapped at <= 5 m horizontal resolution")
     survey_pattern: str = S("lanes", ASSUMED + "; how a survey block is driven. 'lanes': parallel lanes "
                                      "survey_line_spacing_m apart, the whole block read. 'viper': tracks in both x "
-                                     "and y survey_viper_spacing_m apart, part of the block read (VIPER PIP "
-                                     "sec. 5.1-5.2, Plan.Knowledge.tracks)")
-    survey_viper_spacing_m: float = S(50.0, ASSUMED + "; with survey_pattern 'viper', distance between "
-                                            "neighbouring parallel tracks, east-west and north-south alike. "
-                                            "VIPER PIP sec. 5.1 asks for 10% (floor) to 15% (goal) areal "
-                                            "measurement density and measurements at scales of 10-100 m in both x "
-                                            "and y; a 5 m swath (2 x footprint_radius_m) on a 50 m grid reads "
-                                            "1 - (45/50)^2 = 19% of the block, in 50 m cells")
+                                     "and y survey_viper_spacing_m apart over the whole block (VIPER PIP sec. 5.1, "
+                                     "Knowledge.tracks)")
+    survey_viper_spacing_m: float = S(22.7, "with survey_pattern 'viper', distance between neighbouring parallel "
+                                            "tracks, east-west and north-south alike. VIPER drives 224 m (floor) to "
+                                            "335 m (goal) in each 3800 m2 science station (VIPER PIP sec. 5.1 item 1b; "
+                                            "Shirley and Balaban 2022 slide 14) in tracks along x and y (PIP sec. 5.1). "
+                                            "Tracks in x and y L apart give 2/L m of track per m2, so the goal is "
+                                            "L = 2 x 3800 / 335 = 22.7 m; the floor, 2 x 3800 / 224 = 33.9 m. The track "
+                                            "spacing itself is unsourced: VIPER planned each station by hand")
 
     reading_sigma_wt: float = S(0.2, ASSUMED + "; 1-sigma noise of one spectrometer reading")
     find_merge_m: float = S(20.0, ASSUMED + "; a strong reading this close to a known find is the same find")

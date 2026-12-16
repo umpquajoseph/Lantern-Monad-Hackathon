@@ -122,22 +122,35 @@ class Lidar:
             self.driven_odo[a0:a1, b0:b1] = odo
 
     def ahead(self, true_xy, move_xy):
-        """What this spot's scans saw of the ground one commanded move
-        (move_xy) from the Scout: "core" (a core hazard), "clear" (padding or
-        clear) or "unseen" (not in a scan from here). The lidar measures
-        relative to the Scout, so no frame enters."""
-        i, j = self.g.ij(true_xy[0] + move_xy[0], true_xy[1] + move_xy[1])
+        """What this spot's scans saw of the ground along one commanded move
+        (move_xy) from the Scout: "core" (a core hazard on any cell the move
+        crosses), "clear" (padding or clear) or "unseen" (a crossed cell not
+        in a scan from here). Every cell on the way is tested, since wheel
+        slip can stop the Scout short of the commanded end. The lidar
+        measures relative to the Scout, so no frame enters."""
+        i0, j0 = self.g.ij(*true_xy)
+        n = max(int(math.ceil(4 * math.hypot(*move_xy) / self.g.cell)), 1)
+        cells = []
+        for f in np.linspace(1.0 / n, 1.0, n):
+            ij = tuple(int(v) for v in self.g.ij(true_xy[0] + f * move_xy[0], true_xy[1] + f * move_xy[1]))
+            if ij != (i0, j0) and ij not in cells:
+                cells.append(ij)
+        if not cells:
+            return "clear"
         here = tuple(np.round(true_xy, 6))
-        code = None
+        codes = [None] * len(cells)
         for pos, ti, tj, haz in self.recent_scans:
             if pos != here:
                 continue
-            k = np.flatnonzero((ti == i) & (tj == j))
-            if len(k):
-                code = max(code or 0, int(haz[k[0]]))
-        if code is None:
+            for c, (i, j) in enumerate(cells):
+                k = np.flatnonzero((ti == i) & (tj == j))
+                if len(k):
+                    codes[c] = max(codes[c] or 0, int(haz[k[0]]))
+        if any(c == 2 for c in codes):
+            return "core"
+        if any(c is None for c in codes):
             return "unseen"
-        return "core" if code == 2 else "clear"
+        return "clear"
 
     def window(self, win, corr_xy):
         """The record in the believed frame over window (i0, j0, i1, j1), as

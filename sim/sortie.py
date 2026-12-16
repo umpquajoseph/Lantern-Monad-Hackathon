@@ -725,20 +725,21 @@ class Sortie:
                 lms[0]["s"] = min(lms[0]["s"], s)        # at the landmark's point: fix now
                 continue
             stalled = self.odo - odo_progress > self.s.stall_m
-            # past due (waiting on a pass) the due check comes every couple of metres
-            chunk = 10.0 if self.since_fix < self.spacing() else 2.0
+            # every drive stops where the fix falls due, so the due check above
+            # comes then (docs/spec.md step 4); past due it comes every couple of metres
+            chunk = min(10.0, max(self.spacing() - self.since_fix, 2.0))
             if self.goto(target, tol=tol, max_m=chunk) == "nopath" or stalled:
                 if capped and not stalled:
                     lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
                     continue
                 if s_cum[-1] - s < 15.0:
                     return              # the route ends on ground known to be no-go: close enough
-                # carrot unreachable: try further along the route (past due, in
-                # chunks, so the due check still comes every couple of metres)
-                reach = None if self.since_fix < self.spacing() else chunk
+                # carrot unreachable: try further along the route, each try
+                # stopping where the fix falls due (past due, every couple of metres)
+                to_due = max(self.spacing() - self.since_fix, 2.0)
                 for extra in (() if stalled else (20, 40, 80, 160)):
                     if self.goto(point_at(route, s_cum, aim + extra), tol=min(2.0, carrot / 2),
-                                 max_m=reach or extra + 40) != "nopath":
+                                 max_m=min(extra + 40, to_due)) != "nopath":
                         break
                 else:
                     # replan from the orbital map to the route's end, once

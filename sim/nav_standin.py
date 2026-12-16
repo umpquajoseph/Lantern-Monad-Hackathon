@@ -23,11 +23,11 @@ import time
 import numpy as np
 
 from sim.orbital_map import landmark_r95_m
+from sim.settings import CameraModel
 
 R95_FIX_M = 2.8            # draft Table 1, traverse 3: 95th percentile after a fix
 RAYLEIGH_95 = math.sqrt(-2 * math.log(0.05))   # r95 = sigma * 2.448 for a 2D Gaussian
-VIEW_MIN_M = 4.0           # assumed: nearest ground in view below the 1.6 m mast
-VIEW_MAX_M = 25.0          # assumed: farthest rim the stand-in "sees"
+VIEW_MIN_M = 4.0           # assumed: nearest rim in view below the 1.6 m mast
 
 
 class StandinNav:
@@ -37,6 +37,7 @@ class StandinNav:
         self.rng = rng
         self.half_fov = math.radians(settings.hfov_deg) / 2
         self.map_r95 = landmark_r95_m()
+        self.view_max_m = CameraModel().gate_m    # farthest rim "seen": CameraNav's gate (A24 sec. III-E2)
 
     def start(self, est_xy, sigma_m, crater_map):
         self.mean = np.array(est_xy, np.float64)
@@ -61,9 +62,9 @@ class StandinNav:
         x, y, h = pose
         tc = self.g.craters
         dx, dy = tc[:, 0] - x, tc[:, 1] - y
-        r = np.hypot(dx, dy)
+        rim = np.hypot(dx, dy) - tc[:, 2] / 2        # distance to the near rim
         a = (np.arctan2(dy, dx) - h + math.pi) % (2 * math.pi) - math.pi
-        return np.flatnonzero((r >= VIEW_MIN_M) & (r <= VIEW_MAX_M) & (np.abs(a) <= self.half_fov)
+        return np.flatnonzero((rim >= VIEW_MIN_M) & (rim <= self.view_max_m) & (np.abs(a) <= self.half_fov)
                               & (tc[:, 2] >= self.s.fix_crater_d_m[0]))
 
     def _sightings(self, pose, seen):

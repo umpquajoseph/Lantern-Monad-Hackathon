@@ -393,8 +393,9 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     are left only when no lane passes a landmark in time. Among candidates
     whose waste is within reuse_slack_m of the least, one whose crater is not
     in `used` (map ids fixed on this sortie) nor chosen earlier on this route
-    is taken. If none at all comes before the fix falls due, the one that
-    comes soonest after it, near the route or not; logged as late. The crater
+    is taken. If none at all comes before the fix falls due, the one with
+    the least waste, counting the distance past due in place of how early,
+    near the route or not; logged as late. The crater
     of the fix before is never taken again next. `exclude`: map ids not to use.
 
     Returns (route with the half circles in it, landmarks): each landmark is
@@ -402,8 +403,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     unused_id, unused_waste_m}, s and s_exit the arc lengths of its entry
     and exit on the returned route, legs the planned leg lengths, sign 1 for
     counter-clockwise, rejoin the arc length on the given route where the leg
-    back rejoins it, waste_m the score it was chosen by (metres; lateness
-    for a late one), unused_id and unused_waste_m the cheapest candidate in
+    back rejoins it, waste_m the score it was chosen by (metres), unused_id and unused_waste_m the cheapest candidate in
     the same choice not used before (-1 and None if there was none).
     """
     if route is None or len(route) < 2 or not len(crater_map):
@@ -522,9 +522,10 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             pool = [row for row in fit if row[0]["near"]] or fit
             scored = [(sum(row[0]["legs"]) + row[2][0] + (spacing_m - row[1]), row[0], row[2]) for row in pool]
         else:
-            # none before due: the one that comes soonest after it, by the
-            # driving to its entry, legs included; ties by the cheaper side
-            scored = [(v - spacing_m, c, side_waste(c)) for c, v in zip(ahead, cost)]
+            # none before due: the least extra driving, scored as for one in
+            # time, with the metres past due in place of the metres early
+            scored = [(sum(c["legs"]) + sw[0] + (v - spacing_m), c, sw)
+                      for c, v, sw in ((c, v, side_waste(c)) for c, v in zip(ahead, cost))]
         scored.sort(key=lambda row: (row[0], row[2][0]))
         unused = [row for row in scored if row[1]["mid"] not in used_now]
         best = scored[0]

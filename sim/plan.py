@@ -343,6 +343,17 @@ def half_circle(c, r, entry, step_m=2.0, sign=1):
     return np.column_stack([c[0] + r * np.cos(th), c[1] + r * np.sin(th)])
 
 
+def sharp_turns(route, s_cum, angle=math.pi / 4):
+    """Arc lengths of the route's vertices where it turns by more than `angle`."""
+    v = np.diff(np.asarray(route, np.float64), axis=0)
+    n = np.hypot(*v.T)
+    ok = n > 1e-9
+    h = np.arctan2(v[:, 1], v[:, 0])
+    k = np.flatnonzero(ok[:-1] & ok[1:])
+    turn = np.abs((h[k + 1] - h[k] + math.pi) % (2 * math.pi) - math.pi)
+    return s_cum[k[turn > angle] + 1]
+
+
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
                      detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None):
     """Plan a route through its fix landmarks (docs/spec.md step 4: the
@@ -354,12 +365,12 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     so a route that passes a crater several times (survey lanes) offers it
     once per pass. Its circle, radius r = d/2 + offset_m, is driven as the
     half circle between two opposite points on the diameter along the
-    route's direction at the pass's nearest point: the entry behind, the
-    exit ahead. The half circle and two straight legs, from the route to the
+    stretch of route it replaces (below): the entry behind, the exit ahead. The half circle and two straight legs, from the route to the
     entry and from the exit back, replace the 2r of route centred on that
-    nearest point, so the route is left and rejoined on the pass itself. A
-    pass where the route turns back within that stretch (a lane's end) is
-    not a candidate.
+    nearest point, shortened to stop at the route's sharp turns, so the
+    route is left and rejoined on the pass itself and no lane is skipped. A
+    pass at a sharp turn (a landmark beyond the lanes' ends) replaces the
+    turn: the legs leave one lane's end and rejoin at the next lane's start.
 
     A fix is placed only where one falls due (docs/spec.md step 4): while
     the distance since the last fix plus the route left exceeds spacing_m.
@@ -376,13 +387,13 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     before it on this route; its half circle on `blocked` ground
     (geom's grid), which the Scout drives round; and how early it comes,
     spacing_m less the distance at the entry, since every later fix comes
-    that much sooner. Each candidate is driven round the side that wastes less. A
-    candidate further from the route than r + max_off_m is used only where
-    its legs and half circle cross no ground the route covers elsewhere, so
-    survey lanes are not left for a trip across other lanes while a lane
-    passes a landmark in time. If none comes before the fix falls due, the
-    first after it, preferring one within r + max_off_m of the route, then
-    one crossing no covered ground; logged as late. The crater of
+    that much sooner. Each candidate is driven round the side that wastes
+    less. A candidate further from the route than r + max_off_m is used
+    only when none nearer comes before the fix falls due, so survey lanes
+    are left only when no lane passes a landmark in time. If none at all
+    comes before the fix falls due, the first after it, preferring one
+    within r + max_off_m of the route, then one crossing no covered ground;
+    logged as late. The crater of
     the fix before is never taken again next. `exclude`: map ids not to use.
 
     Returns (route with the half circles in it, landmarks): each landmark is
@@ -440,24 +451,32 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         return float(over), float(blk)
 
     cand = []
+    turns = sharp_turns(route, s_cum)
     for mid, dd, k in passes:
         x, y, d = cm[mid]
         c = np.array([x, y])
         r = d / 2.0 + offset_m
         s_c = float(s_pts[k])
-        s_a, s_b = s_c - r, s_c + r
-        if s_a < 1.0 or s_b > s_cum[-1]:
+        # the stretch replaced: 2r centred on the pass, kept short of the route's
+        # sharp turns so no lane is skipped; a pass at a turn (a landmark beyond
+        # the lanes' ends) replaces the turn itself, from one lane's end to the
+        # next lane's start
+        at = turns[np.abs(turns - s_c) <= 8.0]
+        if len(at) and float(np.min(np.abs(at - s_c))) <= 3.0:
+            s_a, s_b = float(at.min()), max(float(at.max()), float(at.min()) + 1.0)
+        else:
+            lo_t, hi_t = turns[turns < s_c], turns[turns > s_c]
+            h = min(r, s_c - float(lo_t.max()) if len(lo_t) else r, float(hi_t.min()) - s_c if len(hi_t) else r)
+            s_a, s_b = s_c - h, s_c + h
+        if s_a < 1.0 or s_b > s_cum[-1] or s_b - s_a < 1.0:
             continue                    # at the route's ends
-        u = point_at(route, s_cum, s_c + 5.0) - point_at(route, s_cum, s_c - 5.0)
+        pa, pb = point_at(route, s_cum, s_a), point_at(route, s_cum, s_b)
+        u = pb - pa
         nu = float(np.hypot(*u))
         if nu < 1e-6:
             continue
         u /= nu
-        ends = [point_at(route, s_cum, v + h) - point_at(route, s_cum, v) for v, h in ((s_a, 2.0), (s_b - 2.0, 2.0))]
-        if any(float(np.dot(e, u)) <= 0.5 * float(np.hypot(*e)) for e in ends):
-            continue                    # the route turns back within the stretch
         entry, exit_ = c - r * u, c + r * u
-        pa, pb = point_at(route, s_cum, s_a), point_at(route, s_cum, s_b)
         legs = np.vstack([line(pa, entry), line(exit_, pb)])
         sides = {}
         for sg in (1, -1):
@@ -489,10 +508,10 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         if not ahead or carry + detour * (s_cum[-1] - cur) <= spacing_m:
             break                       # none left, or the route ends before a fix falls due
         cost = [carry + detour * ((c["s_a"] - cur) + c["legs"][0]) for c in ahead]
-        # a landmark off the route (beyond r + max_off_m) only where its legs and
-        # half circle cross no ground covered elsewhere (no trip across lanes)
+        # docs/spec.md step 4: the route is planned through a landmark before the
+        # fix falls due; one off the route (beyond r + max_off_m) only when no
+        # landmark near it comes in time, its legs then counted as waste
         fit = [(c, v, side_waste(c)) for c, v in zip(ahead, cost) if v <= spacing_m]
-        fit = [row for row in fit if row[0]["near"] or row[2][2] == 0]
         late = not fit
         if fit:
             pool = [row for row in fit if row[0]["near"]] or fit

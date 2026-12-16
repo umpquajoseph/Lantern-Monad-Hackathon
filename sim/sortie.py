@@ -29,7 +29,7 @@ from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
 from sim.ice import Ice
 from sim.lidar import Lidar
-from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, thread_landmarks
+from sim.plan import GridGeom, Knowledge, point_at, polyline_s, project, sharp_turns, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import CameraModel, Footprint, Settings, WorldRanges
 from sim.terrain import campaign_world
@@ -990,17 +990,6 @@ class Sortie:
             out.extend(self.know.lane_leg(out[-1], z)[1:])
         return np.array(out)
 
-
-
-def sharp_turns(route, s_cum, angle=math.pi / 4):
-    """Arc lengths of the route's vertices where it turns by more than `angle`."""
-    v = np.diff(np.asarray(route, np.float64), axis=0)
-    n = np.hypot(*v.T)
-    ok = n > 1e-9
-    h = np.arctan2(v[:, 1], v[:, 0])
-    k = np.flatnonzero(ok[:-1] & ok[1:])
-    turn = np.abs((h[k + 1] - h[k] + math.pi) % (2 * math.pi) - math.pi)
-    return s_cum[k[turn > angle] + 1]
 
 
 def seg_dist(p, a, z):

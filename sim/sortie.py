@@ -153,6 +153,8 @@ class Sortie:
         self.lm_rows = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
         self.lm_tree = cKDTree(cm[self.lm_rows, :2]) if len(self.lm_rows) else None
         self.progress = 0.0                # route arc length progressed, all routes
+        self.back_m = 0.0                  # driven back to the route after half circles off it
+        self.none_in_reach = False         # a fix fell due with no landmark in reach since the last fix
         self.home_ratio = None
         self.next_home_check = 0.0
         self.home_last = None
@@ -208,10 +210,12 @@ class Sortie:
 
     def detour(self):
         """Distance driven outside fixes per metre of route progressed outside
-        fixes this sortie (lidar detours, rejoining the route); 1 until 500 m."""
+        fixes this sortie (lidar detours, rejoining the route); 1 until 500 m.
+        The way back from a half circle off the route is left out: the way
+        home's estimate counts it with each half circle (plan.due_detours)."""
         if self.progress < 500.0:
             return 1.0
-        fix_m = float(sum(self.fix_odo))
+        fix_m = float(sum(self.fix_odo)) + self.back_m
         return max((self.odo - fix_m) / self.progress, 1.0)
 
     def home_plan(self):
@@ -581,10 +585,15 @@ class Sortie:
                 nxt is not None and self.since_fix + max(nxt["s"] - s, 0.0) <= grace)
             if self.since_fix >= self.s.fix_spacing_m and not wait and self.odo >= self.detour_odo:
                 lm = self.nearest_landmark()
-                if lm is not None:
+                if lm is None:
+                    self.none_in_reach = True
+                else:
+                    lm["late"] = self.none_in_reach
                     odo0 = self.odo
                     self.fix(lm, route, s_cum, s)
+                    odo1 = self.odo
                     self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * lm["r"])
+                    self.back_m += self.odo - odo1
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
                     self.resets += 1
                     continue    # s is unchanged: the route resumes where it was left
@@ -602,7 +611,9 @@ class Sortie:
                     lm["late"] = False
                     odo0 = self.odo
                     self.fix(lm, route, s_cum, s)
+                    odo1 = self.odo
                     self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * lm["r"])
+                    self.back_m += self.odo - odo1
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
                     b = self.believed()
                     sb, _ = project(base, base_cum, b, base_k)
@@ -688,9 +699,12 @@ class Sortie:
                     continue
                 if s_cum[-1] - s < 15.0:
                     return              # the route ends on ground known to be no-go: close enough
-                # carrot unreachable: try further along the route
+                # carrot unreachable: try further along the route (past due, in
+                # chunks, so the due check still comes every couple of metres)
+                reach = None if self.since_fix < self.s.fix_spacing_m else chunk
                 for extra in (() if stalled else (20, 40, 80, 160)):
-                    if self.goto(point_at(route, s_cum, aim + extra), tol=min(2.0, carrot / 2), max_m=extra + 40) != "nopath":
+                    if self.goto(point_at(route, s_cum, aim + extra), tol=min(2.0, carrot / 2),
+                                 max_m=reach or extra + 40) != "nopath":
                         break
                 else:
                     # replan from the orbital map to the route's end, once
@@ -725,9 +739,12 @@ class Sortie:
     def nearest_landmark(self):
         """The mapped crater in the landmark size range whose circle (d/2 +
         fix_survey_offset_m) is nearest the believed position, other than the
-        landmark of the last half circle and those whose circle the Scout
-        failed to reach this sortie, one not fixed at this sortie if its circle is within
-        Settings.fix_reuse_slack_m as near; None if there is none."""
+        landmark of the last half circle, those whose circle the Scout
+        failed to reach this sortie and those whose way back to here (centre
+        distance plus circle radius) is the spacing or more, one not fixed at
+        this sortie if its circle is within Settings.fix_reuse_slack_m as near;
+        None if there is none. When none is in reach the Scout drives on, and
+        the half circle it then drives is flagged late."""
         cm = np.asarray(self.crater_map, np.float64)
         lo, hi = self.s.fix_crater_d_m
         ok = [k for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
@@ -735,8 +752,16 @@ class Sortie:
         if not ok:
             return None
         b = self.believed()
+        D = np.hypot(cm[ok, 0] - b[0], cm[ok, 1] - b[1])
         r = cm[ok, 2] / 2 + self.s.fix_survey_offset_m
-        gap = np.abs(np.hypot(cm[ok, 0] - b[0], cm[ok, 1] - b[1]) - r)
+        # a half circle whose way back alone is the spacing leaves the fix due
+        # again on return: such a landmark is not taken
+        near = D + r < self.s.fix_spacing_m
+        if not near.any():
+            return None
+        ok = [k for k, n in zip(ok, near) if n]
+        D, r = D[near], r[near]
+        gap = np.abs(D - r)
         q = int(np.argmin(gap))
         fresh = [n for n in range(len(ok)) if int(ok[n]) not in self.fixed_at]
         u = min(fresh, key=lambda n: gap[n]) if fresh else None
@@ -928,6 +953,7 @@ class Sortie:
                 self.resets += 1
             p["counted"] = True
             self.since_fix = self.odo - p["used_odo"]
+            self.none_in_reach = False
             self.fixed_at.add(p["map_id"])
 
     def fix_image(self, c, landmark=None, count=True):
@@ -946,6 +972,7 @@ class Sortie:
         self.corr += delta
         if res["used"] and count:
             self.since_fix = 0.0
+            self.none_in_reach = False
         self.W.rec.frame(self.id, self.frame_no, res.get("thumb"))
         self.ev("fix_image", fix=self.fix_id, frame=self.frame_no, true=[*self.true, self.heading], before=before,
                 after=after, rims=res["rims"], used=res["used"], matched=res["matched"], seconds=res["seconds"],

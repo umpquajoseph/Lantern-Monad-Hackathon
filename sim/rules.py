@@ -153,8 +153,10 @@ class Check:
         spacing = self.s["fix_spacing_m"]
         # docs/spec.md step 4: each fix starts by the time it falls due, with a 25% margin.
         # A later start (or a sortie end with a fix overdue) is explained when it was
-        # flagged late (no landmark before due) or a fix since the last used correction
-        # missed or was cut short. The driving between used corrections is reported.
+        # flagged late (no landmark before due) or a fix since the last fix missed or
+        # was cut short. The last fix is where the distance since a fix last fell (an
+        # image on a pass too short to count corrects the belief but is no fix). The
+        # driving between used corrections is reported.
         due = spacing * 1.25
         bad_end = {f for f, e in ends.items() if e["result"] in ("missed", "aborted")}
         end_t = {f: e["t"] for f, e in ends.items()}
@@ -163,9 +165,12 @@ class Check:
             return bool(e is not None and e.get("late")) or any(
                 f in bad_end and t_lo <= end_t[f] <= t_hi for f in end_t)
 
+        sf = P[:, C["since_fix"]]
+        reset_t = P[1:, C["t"]][np.diff(sf) < -0.5]
+
         def last_used(t):
-            prior = [u for u in used_t if u < t]
-            return prior[-1] if prior else -np.inf
+            prior = reset_t[reset_t < t]
+            return prior[-1] if len(prior) else -np.inf
 
         over = [e for e in starts if e["since_fix"] > due and not excused(last_used(e["t"]), e["t"], e)]
         where = [tuple(P[int(np.argmin(np.abs(P[:, C["t"]] - e["t"]))), [C["x"], C["y"]]]) for e in over]

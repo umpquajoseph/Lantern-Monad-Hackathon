@@ -13,7 +13,7 @@ Event types (every event has t, type, and scout and sortie when it has one):
                    fix's half circle in it
     landmarks      list of {map_id, x, y, d, r, s, s_exit, late}, since_fix; s and s_exit the
                    route arc lengths of the half circle's ends
-    fix_start      fix, map_id, centre [x, y], d, r, odo, since_fix
+    fix_start      fix, map_id, centre [x, y], d, r, odo, since_fix, bound (95%), spacing (Sortie.spacing)
     fix_image      fix, frame, true [x, y, h], before [x, y, r95], after [x, y, r95],
                    rims, used, matched, seconds
     fix_end        fix, result (fixed | circled | missed | aborted), images, used, odo_spent

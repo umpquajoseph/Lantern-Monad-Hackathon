@@ -6,9 +6,12 @@ docs/handoffs.md without rendering anything:
 - belief: a mean and a 95th-percentile radius that grows by drift_frac per
   metre driven (draft 4.1's linear model);
 - a fix image corrects the belief when some mapped crater's true counterpart
-  lies in the camera's view: the new mean is the true position plus Gaussian
-  error whose 95th-percentile radius is ShadowNav's best traverse, 2.8 m
-  (draft Table 1). No false matches;
+  lies in the camera's view: the new mean is the true position, moved by that
+  landmark's own map error (its centre's offset, and its radius error along
+  the line from the crater to the Scout), plus Gaussian error whose
+  95th-percentile radius is ShadowNav's best traverse, 2.8 m (draft Table 1).
+  The bound after it is that 2.8 m and the map's landmark_r95_m in
+  quadrature, as CameraNav reports it. No false matches;
 - a sighting is every true crater in view that the map lacks, placed by the
   belief with an assumed 0.5 m centre and 10% diameter error.
 """
@@ -18,6 +21,8 @@ import math
 import time
 
 import numpy as np
+
+from sim.orbital_map import landmark_r95_m
 
 R95_FIX_M = 2.8            # draft Table 1, traverse 3: 95th percentile after a fix
 RAYLEIGH_95 = math.sqrt(-2 * math.log(0.05))   # r95 = sigma * 2.448 for a 2D Gaussian
@@ -31,6 +36,7 @@ class StandinNav:
         self.s = settings
         self.rng = rng
         self.half_fov = math.radians(settings.hfov_deg) / 2
+        self.map_r95 = landmark_r95_m()
 
     def start(self, est_xy, sigma_m, crater_map):
         self.mean = np.array(est_xy, np.float64)
@@ -79,9 +85,15 @@ class StandinNav:
         used = bool(mapped)
         sightings = self._sightings(pose_true, seen)
         if used:
+            k = int(landmark) if landmark is not None and int(landmark) in mapped else min(
+                mapped, key=lambda m: math.hypot(*(self.map_truth_xy[m][:2] - np.asarray(pose_true[:2]))))
+            tx, ty, td = self.map_truth_xy[k]
+            u = np.array(pose_true[:2], np.float64) - (tx, ty)
+            u /= max(float(np.hypot(*u)), 1e-9)
+            map_err = self.map[k, :2] - (tx, ty) + (self.map[k, 2] - td) / 2 * u
             sig = R95_FIX_M / RAYLEIGH_95
-            self.mean = np.array(pose_true[:2], np.float64) + self.rng.normal(0, sig, 2)
-            self.r95 = R95_FIX_M
+            self.mean = np.array(pose_true[:2], np.float64) + map_err + self.rng.normal(0, sig, 2)
+            self.r95 = math.hypot(R95_FIX_M, self.map_r95)
         return {"rims": int(len(seen)), "used": used, "matched": mapped, "sightings": sightings,
                 "thumb": None, "seconds": time.perf_counter() - t0}
 

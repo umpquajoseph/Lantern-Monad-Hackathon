@@ -24,23 +24,8 @@ from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings, WorldRanges
+from sim.orbital_map import landmark_r95_m
 from sim.terrain_display import build_for_ground
-
-RAYLEIGH_95 = float(np.sqrt(-2 * np.log(0.05)))   # a 2D Gaussian's 95th-percentile radius over its sigma
-
-
-def landmark_sigma_m(ranges: WorldRanges | None = None) -> float:
-    """1-sigma per axis of where a mapped landmark puts a fixed Scout, from the
-    orbital map's stated errors (sim/orbital_map.py): the centre's error per
-    axis and half the diameter's (the front arc's radius) in quadrature, plus
-    ShadowCam's shared geolocation error when the map is made from ShadowCam
-    images. All of these are WorldRanges values the map was drawn with."""
-    r = ranges or WorldRanges()
-    px = r.orbital_dem_px_m
-    s2 = (r.orbital_pos_err_px * px) ** 2 + (r.orbital_diam_err_px * px / 2) ** 2
-    if r.orbital_map_min_d_m >= r.shadowcam_map_from_cut_m:
-        s2 += r.shadowcam_geoloc_m ** 2
-    return float(np.sqrt(s2))
 
 class CameraNav:
     def __init__(self, ground, settings: Settings, rng: np.random.Generator, cm: CameraModel | None = None,
@@ -56,7 +41,7 @@ class CameraNav:
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
         # to a mapped landmark
-        self.map_r95 = RAYLEIGH_95 * landmark_sigma_m()
+        self.map_r95 = landmark_r95_m()
         self.tied = False
         self.last: dict = {}
         # sizes a sighting may report: the craters a world holds (WorldRanges.crater_d_m, A24 sec. V-B), all of

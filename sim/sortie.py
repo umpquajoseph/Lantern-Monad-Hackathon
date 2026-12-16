@@ -131,6 +131,7 @@ class Sortie:
         self.corr = np.zeros(2)            # sum of fix corrections: believed minus dead reckoning
         self.odo = 0.0
         self.since_fix = 0.0
+        self.bound_at_fix = 0.0            # the 95% bound when since_fix last restarted (0 at the dock)
         self.max_gap = 0.0                 # longest driving between used corrections (or from the dock)
         self.next_reading = 0.0
         self.next_sighting = self.s.sighting_spacing_m
@@ -231,7 +232,7 @@ class Sortie:
             route = self.know.route(b, self.W.dock_map, blocked=self.blocked_near(b, self.s.home_lidar_m))
         if route is None:
             return np.inf, 0, np.inf
-        lms = due_detours(route, self.crater_map, self.since_fix, self.s.fix_spacing_m, self.s.fix_crater_d_m,
+        lms = due_detours(route, self.crater_map, self.since_fix, self.spacing(), self.s.fix_crater_d_m,
                           self.standoff(), self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg,
                           detour=self.detour())
         arcs = sum(lm["cost"] for lm in lms)
@@ -247,6 +248,26 @@ class Sortie:
         if self.s.fix_offset_adds_r95:
             o = min(o + self.nav.estimate()[2], CameraModel().gate_m - self.s.fix_gate_margin_m)
         return o
+
+    def bound_limit(self):
+        """The 95% bound at which a fix falls due (Settings.fix_on_bound): the
+        room the stand-off has to widen inside A24 sec. III-E2's gate,
+        CameraModel.gate_m - fix_gate_margin_m - fix_survey_offset_m."""
+        return CameraModel().gate_m - self.s.fix_gate_margin_m - self.s.fix_survey_offset_m
+
+    def spacing(self):
+        """Distance between fixes, counted like since_fix: the draft Table 1
+        spacing (fix_spacing_m), or, with Settings.fix_on_bound, the distance
+        at which Table 1's model e(d) = e_now + drift_frac d (draft 4.1)
+        takes the bound to bound_limit(), if sooner. Re-evaluated with the
+        live bound, so a fix is due once the bound reaches the limit. When the
+        last fix left the bound at or above the limit, the Table 1 spacing."""
+        sp = self.s.fix_spacing_m
+        lim = self.bound_limit()
+        if self.s.fix_on_bound and self.bound_at_fix < lim:
+            left = max(lim - self.nav.estimate()[2], 0.0) / self.s.drift_frac
+            sp = min(sp, self.since_fix + left)
+        return sp
 
     def fix_cost_guess(self, route, lm):
         """A half circle's distance by geometry, as fix() drives it: out to
@@ -589,11 +610,12 @@ class Sortie:
                 return
             # a fix falls due: the Scout keeps on for a pass under way or a planned
             # pass just ahead while within Settings.fix_due_grace of the spacing
-            grace = (1 + self.s.fix_due_grace) * self.s.fix_spacing_m
+            sp = self.spacing()
+            grace = (1 + self.s.fix_due_grace) * sp
             nxt = next((p for p in planned if p["s_exit"] > s), None)
             wait = (self.pass_ is not None and self.since_fix <= grace) or (
                 nxt is not None and self.since_fix + max(nxt["s"] - s, 0.0) <= grace)
-            if self.since_fix >= self.s.fix_spacing_m and not wait and self.odo >= self.detour_odo:
+            if self.since_fix >= sp and not wait and self.odo >= self.detour_odo:
                 lm = self.nearest_landmark()
                 if lm is None:
                     self.none_in_reach = True
@@ -613,8 +635,8 @@ class Sortie:
             # beyond that, docs/spec.md step 4 fixes when due, so fix at the
             # nearest landmark now and plan the rest of the route again
             if (thread and lms and not lms[0]["late"]
-                    and self.since_fix + max(lms[0]["s"] - s, 0.0) > (1 + self.s.fix_due_grace) * self.s.fix_spacing_m
-                    and self.since_fix >= self.s.fix_spacing_m
+                    and self.since_fix + max(lms[0]["s"] - s, 0.0) > (1 + self.s.fix_due_grace) * self.spacing()
+                    and self.since_fix >= self.spacing()
                     and math.hypot(b[0] - lms[0]["x"], b[1] - lms[0]["y"]) > lms[0]["r"] + 1.0):
                 lm = self.nearest_landmark()
                 if lm is not None:
@@ -702,7 +724,7 @@ class Sortie:
                 continue
             stalled = self.odo - odo_progress > self.s.stall_m
             # past due (waiting on a pass) the due check comes every couple of metres
-            chunk = 10.0 if self.since_fix < self.s.fix_spacing_m else 2.0
+            chunk = 10.0 if self.since_fix < self.spacing() else 2.0
             if self.goto(target, tol=tol, max_m=chunk) == "nopath" or stalled:
                 if capped and not stalled:
                     lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
@@ -711,7 +733,7 @@ class Sortie:
                     return              # the route ends on ground known to be no-go: close enough
                 # carrot unreachable: try further along the route (past due, in
                 # chunks, so the due check still comes every couple of metres)
-                reach = None if self.since_fix < self.s.fix_spacing_m else chunk
+                reach = None if self.since_fix < self.spacing() else chunk
                 for extra in (() if stalled else (20, 40, 80, 160)):
                     if self.goto(point_at(route, s_cum, aim + extra), tol=min(2.0, carrot / 2),
                                  max_m=reach or extra + 40) != "nopath":
@@ -735,7 +757,7 @@ class Sortie:
         off = self.standoff()
         marks = pass_marks(route, self.crater_map, self.s.fix_crater_d_m, off,
                            self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg)
-        route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.s.fix_spacing_m,
+        route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.spacing(),
                                       self.s.fix_crater_d_m, off, self.s.fix_landmark_off_m,
                                       exclude={self.last_landmark}, rejoin_m=rejoin,
                                       detour=self.detour(), cover_m=self.s.footprint_radius_m,
@@ -768,7 +790,7 @@ class Sortie:
         r = cm[ok, 2] / 2 + off
         # a half circle whose way back alone is the spacing leaves the fix due
         # again on return: such a landmark is not taken
-        near = D + r < self.s.fix_spacing_m
+        near = D + r < self.spacing()
         if not near.any():
             return None
         ok = [k for k, n in zip(ok, near) if n]
@@ -807,7 +829,8 @@ class Sortie:
         self.fixed_at.add(int(lm["map_id"]))
         self.fix_guess.append(self.fix_cost_guess(route, lm))
         self.ev("fix_start", fix=self.fix_id, map_id=lm["map_id"], centre=c, d=lm["d"], r=r, odo=self.odo,
-                since_fix=self.since_fix, late=lm["late"], legs_m=lm.get("legs", [0.0, 0.0]),
+                since_fix=self.since_fix, bound=self.nav.estimate()[2], spacing=self.spacing(),
+                late=lm["late"], legs_m=lm.get("legs", [0.0, 0.0]),
                 waste_m=lm.get("waste_m"), unused_id=lm.get("unused_id", -1), unused_waste_m=lm.get("unused_waste_m"))
         b = self.believed()
         th0 = math.atan2(*(b - c)[::-1])
@@ -962,6 +985,7 @@ class Sortie:
                 self.resets += 1
             p["counted"] = True
             self.since_fix = self.odo - p["used_odo"]
+            self.bound_at_fix = self.nav.estimate()[2]
             self.none_in_reach = False
             self.fixed_at.add(p["map_id"])
 
@@ -981,6 +1005,7 @@ class Sortie:
         self.corr += delta
         if res["used"] and count:
             self.since_fix = 0.0
+            self.bound_at_fix = after[2]
             self.none_in_reach = False
         self.W.rec.frame(self.id, self.frame_no, res.get("thumb"))
         self.ev("fix_image", fix=self.fix_id, frame=self.frame_no, true=[*self.true, self.heading], before=before,

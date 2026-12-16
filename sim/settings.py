@@ -59,6 +59,11 @@ class Settings:
                                    "fix's start and for passes from the pass's start, so the true path stays "
                                    "outside A24 sec. V-B1's 7-13 m band's inner edge while the belief is within "
                                    "its bound")
+    fix_on_bound: bool = S(True, "a fix also falls due when the 95% bound reaches the room the widened stand-off "
+                                 "has inside the gate (Sortie.bound_limit): draft Table 1's rule, spacing = (limit "
+                                 "- e_fix) / drift, applied to the live bound. When a fix leaves the bound at or "
+                                 "above that limit (Table 1's 'not achievable'), the next one falls due at "
+                                 "fix_spacing_m")
     fix_gate_margin_m: float = S(2.0, ASSUMED + "; with fix_offset_adds_r95, the widened offset stays this far "
                                   "inside CameraModel.gate_m (A24 sec. III-E2: the filter runs only with a mapped "
                                   "rim within 20 m of the belief)")

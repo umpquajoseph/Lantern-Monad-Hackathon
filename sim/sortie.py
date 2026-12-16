@@ -140,6 +140,7 @@ class Sortie:
         self.fix_id = -1
         self.fix_extra = []                # odometer each fix cost beyond route progress
         self.last_landmark = -1
+        self.fixed_at = set()           # map ids of the landmarks fixed at this sortie
         self.progress = 0.0                # route arc length progressed, all routes
         self.home_ratio = None
         self.next_home_check = 0.0
@@ -660,7 +661,8 @@ class Sortie:
                                       self.s.fix_crater_d_m, self.s.fix_survey_offset_m, self.s.fix_landmark_off_m,
                                       exclude={self.last_landmark}, rejoin_m=rejoin,
                                       detour=self.detour(), cover_m=self.s.footprint_radius_m,
-                                      blocked=self.know.blocked, geom=self.W.geom, covered=self.driven())
+                                      blocked=self.know.blocked, geom=self.W.geom, covered=self.driven(),
+                                      used=self.fixed_at, reuse_slack_m=self.s.fix_reuse_slack_m)
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)
         return route, lms
@@ -669,7 +671,8 @@ class Sortie:
     def nearest_landmark(self):
         """The mapped crater in the landmark size range whose circle (d/2 +
         fix_survey_offset_m) is nearest the believed position, other than the
-        last landmark; None if there is none."""
+        last landmark, one not fixed at this sortie if its circle is within
+        Settings.fix_reuse_slack_m as near; None if there is none."""
         cm = np.asarray(self.crater_map, np.float64)
         lo, hi = self.s.fix_crater_d_m
         ok = [k for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi)) if int(k) != self.last_landmark]
@@ -677,9 +680,17 @@ class Sortie:
             return None
         b = self.believed()
         r = cm[ok, 2] / 2 + self.s.fix_survey_offset_m
-        k = ok[int(np.argmin(np.abs(np.hypot(cm[ok, 0] - b[0], cm[ok, 1] - b[1]) - r)))]
+        gap = np.abs(np.hypot(cm[ok, 0] - b[0], cm[ok, 1] - b[1]) - r)
+        q = int(np.argmin(gap))
+        fresh = [n for n in range(len(ok)) if int(ok[n]) not in self.fixed_at]
+        u = min(fresh, key=lambda n: gap[n]) if fresh else None
+        if u is not None and gap[u] <= gap[q] + self.s.fix_reuse_slack_m:
+            q = u
+        k = ok[q]
         x, y, d = (float(v) for v in cm[k, :3])
-        return {"map_id": int(k), "x": x, "y": y, "d": d, "r": d / 2 + self.s.fix_survey_offset_m, "late": True}
+        return {"map_id": int(k), "x": x, "y": y, "d": d, "r": d / 2 + self.s.fix_survey_offset_m, "late": True,
+                "waste_m": float(gap[q]), "unused_id": int(ok[u]) if u is not None else -1,
+                "unused_waste_m": float(gap[u]) if u is not None else None}
 
     def fix(self, lm, route, s_cum, s_now):
         """docs/spec.md step 4: a half circle d/2 + 10 m round the landmark
@@ -698,9 +709,11 @@ class Sortie:
                                   CameraModel().gate_m - self.s.fix_gate_margin_m)
         odo0 = self.odo
         self.last_landmark = lm["map_id"]
+        self.fixed_at.add(int(lm["map_id"]))
         self.fix_guess.append(self.fix_cost_guess(route, lm))
         self.ev("fix_start", fix=self.fix_id, map_id=lm["map_id"], centre=c, d=lm["d"], r=r, odo=self.odo,
-                since_fix=self.since_fix, late=lm["late"], legs_m=lm.get("legs", [0.0, 0.0]))
+                since_fix=self.since_fix, late=lm["late"], legs_m=lm.get("legs", [0.0, 0.0]),
+                waste_m=lm.get("waste_m"), unused_id=lm.get("unused_id", -1), unused_waste_m=lm.get("unused_waste_m"))
         b = self.believed()
         th0 = math.atan2(*(b - c)[::-1])
         if "sign" in lm:

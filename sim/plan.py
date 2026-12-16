@@ -355,7 +355,7 @@ def sharp_turns(route, s_cum, angle=math.pi / 4):
 
 
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
-                     detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None):
+                     detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None, used=(), reuse_slack_m=0.0):
     """Plan a route through its fix landmarks (docs/spec.md step 4: the
     landmark is chosen when the route is planned, and the route passes it).
 
@@ -390,17 +390,21 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     that much sooner. Each candidate is driven round the side that wastes
     less. A candidate further from the route than r + max_off_m is used
     only when none nearer comes before the fix falls due, so survey lanes
-    are left only when no lane passes a landmark in time. If none at all
-    comes before the fix falls due, the first after it, preferring one
-    within r + max_off_m of the route, then one crossing no covered ground;
-    logged as late. The crater of
-    the fix before is never taken again next. `exclude`: map ids not to use.
+    are left only when no lane passes a landmark in time. Among candidates
+    whose waste is within reuse_slack_m of the least, one whose crater is not
+    in `used` (map ids fixed on this sortie) nor chosen earlier on this route
+    is taken. If none at all comes before the fix falls due, the one that
+    comes soonest after it, near the route or not; logged as late. The crater
+    of the fix before is never taken again next. `exclude`: map ids not to use.
 
     Returns (route with the half circles in it, landmarks): each landmark is
-    {map_id, x, y, d, r, s, s_exit, late, legs, sign, rejoin}, s and s_exit
-    the arc lengths of its entry and exit on the returned route, legs the
-    planned leg lengths, sign 1 for counter-clockwise, rejoin the arc length
-    on the given route where the leg back rejoins it.
+    {map_id, x, y, d, r, s, s_exit, late, legs, sign, rejoin, waste_m,
+    unused_id, unused_waste_m}, s and s_exit the arc lengths of its entry
+    and exit on the returned route, legs the planned leg lengths, sign 1 for
+    counter-clockwise, rejoin the arc length on the given route where the leg
+    back rejoins it, waste_m the score it was chosen by (metres; lateness
+    for a late one), unused_id and unused_waste_m the cheapest candidate in
+    the same choice not used before (-1 and None if there was none).
     """
     if route is None or len(route) < 2 or not len(crater_map):
         return route, []
@@ -501,6 +505,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         return best
 
     prev = None
+    used_now = set(int(m) for m in used)    # craters fixed this sortie, and those chosen on this route
     cur = 0.0                           # route arc length the Scout is back on
     carry = d_since_fix + detour * rejoin_m     # driven since the last fix when it is back on the route
     while True:
@@ -515,16 +520,21 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         late = not fit
         if fit:
             pool = [row for row in fit if row[0]["near"]] or fit
-            c, _, sw = min(pool, key=lambda row: sum(row[0]["legs"]) + row[2][0] + (spacing_m - row[1]))
+            scored = [(sum(row[0]["legs"]) + row[2][0] + (spacing_m - row[1]), row[0], row[2]) for row in pool]
         else:
-            # none before due: the first after it near the route, else the first
-            # usable, else the first
-            order = sorted(zip(ahead, cost), key=lambda cv: cv[1])
-            pick = next((c for c, _ in order if c["near"]), None)
-            pick = pick or next((c for c, _ in order if side_waste(c)[2] == 0), None) or order[0][0]
-            c, sw = pick, side_waste(pick)
-        chosen.append((c, late, sw[1]))
-        pts_ch = np.vstack([cc["sides"][sg][0] for cc, _, sg in chosen])
+            # none before due: the one that comes soonest after it, by the
+            # driving to its entry, legs included; ties by the cheaper side
+            scored = [(v - spacing_m, c, side_waste(c)) for c, v in zip(ahead, cost)]
+        scored.sort(key=lambda row: (row[0], row[2][0]))
+        unused = [row for row in scored if row[1]["mid"] not in used_now]
+        best = scored[0]
+        if unused and unused[0][0] <= best[0] + reuse_slack_m:
+            best = unused[0]
+        w, c, sw = best
+        un = unused[0] if unused else None
+        chosen.append((c, late, sw[1], w, int(un[1]["mid"]) if un else -1, float(un[0]) if un else None))
+        used_now.add(c["mid"])
+        pts_ch = np.vstack([ch[0]["sides"][ch[2]][0] for ch in chosen])
         chosen_tree = cKDTree(pts_ch)
         prev = c["mid"]
         cur = c["s_b"]
@@ -549,7 +559,7 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         add(point_at(route, s_cum, b))
 
     s_from = 0.0
-    for c, late, sign in chosen:
+    for c, late, sign, w, un_id, un_w in chosen:
         stretch(s_from, c["s_a"])
         arc = half_circle(np.array([c["x"], c["y"]]), c["r"], c["entry"], sign=sign)
         add(arc[0])
@@ -558,7 +568,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             add(p)
         lms.append({"map_id": c["mid"], "x": c["x"], "y": c["y"], "d": c["d"], "r": c["r"], "s": s_entry,
                     "s_exit": L, "late": late, "legs": list(c["legs"]), "sign": int(sign),
-                    "rejoin": float(c["s_b"])})
+                    "rejoin": float(c["s_b"]), "waste_m": float(w), "unused_id": un_id,
+                    "unused_waste_m": un_w})
         add(point_at(route, s_cum, c["s_b"]))
         s_from = c["s_b"]
     stretch(s_from, s_cum[-1])

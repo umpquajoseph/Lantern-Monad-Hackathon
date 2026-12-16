@@ -100,10 +100,12 @@ class Settings:
     survey_line_spacing_m: float = S(5.0, "one footprint diameter (2 x footprint_radius_m), so the spectrometer's "
                                           "swaths on adjacent lines (draft 4.4 'adjacent survey lines') touch: "
                                           "VIPER PIP L2-SPL-24, water mapped at <= 5 m horizontal resolution")
-    survey_pattern: str = S("lanes", ASSUMED + "; how a survey block is driven. 'lanes': parallel lanes "
+    survey_pattern: str = S("viper", ASSUMED + "; how a survey block is driven. 'lanes': parallel lanes "
                                      "survey_line_spacing_m apart, the whole block read. 'viper': tracks in both x "
                                      "and y survey_viper_spacing_m apart over the whole block (VIPER PIP sec. 5.1, "
-                                     "Knowledge.tracks)")
+                                     "Knowledge.tracks). 'viper' is VIPER's sampling density: about 0.6 deposits read per km of "
+                                     "planned track against 0.33 for 'lanes' over seeds 2-3, ground c336, but it "
+                                     "misses more small deposits (3-6 m radius: 44 of 103 read, against 84)")
     survey_viper_spacing_m: float = S(22.7, "with survey_pattern 'viper', distance between neighbouring parallel "
                                             "tracks, east-west and north-south alike. VIPER drives 224 m (floor) to "
                                             "335 m (goal) in each 3800 m2 science station (VIPER PIP sec. 5.1 item 1b; "

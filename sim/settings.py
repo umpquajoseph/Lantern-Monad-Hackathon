@@ -8,6 +8,8 @@ Source tags:
   numbered open item.
 - `C23`: Cauligi et al. 2023, ShadowNav (docs/sources/ShadowNav-Cauligi-2023.pdf).
 - `A24`: Atha et al. 2024, ShadowNav (docs/sources/ShadowNav-Atha-2024.pdf).
+- `VIPER PIP`: Colaprete et al., VIPER Project Implementation Plan, NTRS
+  20210015009 (docs/sources/VIPER-Colaprete-PIP-NTRS-20210015009.txt).
 - `assumed`: no source.
 
 `python sim/settings.py` prints every field with its value and source.
@@ -98,6 +100,17 @@ class Settings:
     survey_line_spacing_m: float = S(5.0, "one footprint diameter (2 x footprint_radius_m), so the spectrometer's "
                                           "swaths on adjacent lines (draft 4.4 'adjacent survey lines') touch: "
                                           "VIPER PIP L2-SPL-24, water mapped at <= 5 m horizontal resolution")
+    survey_pattern: str = S("lanes", ASSUMED + "; how a survey block is driven. 'lanes': parallel lanes "
+                                     "survey_line_spacing_m apart, the whole block read. 'viper': tracks in both x "
+                                     "and y survey_viper_spacing_m apart over the whole block (VIPER PIP sec. 5.1, "
+                                     "Knowledge.tracks)")
+    survey_viper_spacing_m: float = S(22.7, "with survey_pattern 'viper', distance between neighbouring parallel "
+                                            "tracks, east-west and north-south alike. VIPER drives 224 m (floor) to "
+                                            "335 m (goal) in each 3800 m2 science station (VIPER PIP sec. 5.1 item 1b; "
+                                            "Shirley and Balaban 2022 slide 14) in tracks along x and y (PIP sec. 5.1). "
+                                            "Tracks in x and y L apart give 2/L m of track per m2, so the goal is "
+                                            "L = 2 x 3800 / 335 = 22.7 m; the floor, 2 x 3800 / 224 = 33.9 m. The track "
+                                            "spacing itself is unsourced: VIPER planned each station by hand")
 
     reading_sigma_wt: float = S(0.2, ASSUMED + "; 1-sigma noise of one spectrometer reading")
     find_merge_m: float = S(20.0, ASSUMED + "; a strong reading this close to a known find is the same find")

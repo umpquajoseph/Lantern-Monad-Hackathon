@@ -209,6 +209,12 @@ class Campaign:
             heapq.heappush(q, (summ["t_end"], 0, k, name))
         self.W.rec.extra["finds"] = list(self.finds.values())
         self.W.rec.extra["crater_map_end"] = self.W.crater_map
+        # what each block has had over the campaign: tracks driven and share of its open ground read
+        self.W.rec.extra["blocks_end"] = [
+            {"id": bid, "lane": b["lane"], "done": b["done"],
+             "lanes": len(b["block"]["lane_plan"]) if "lane_plan" in b["block"] else None,
+             "read_share": self.W.block_share[bid]}
+            for bid, b in self.blocks.items() if bid in self.W.block_share]
         self.W.rec.extra["pool_end"] = [{k: p[k] for k in ("x", "y", "d", "sorties")} for p in self.pool]
         return out
 

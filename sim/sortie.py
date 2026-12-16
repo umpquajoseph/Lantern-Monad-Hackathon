@@ -80,6 +80,8 @@ class World:
         self.home = self.know.home_field(self.dock_map)
         self.blocks = self.know.blocks(self.home, settings.survey_block_m)
         self.block_state = {b["id"]: {"done": False, "lane": 0} for b in self.blocks}
+        self.block_read = {}            # block id -> open cells read so far, all sorties (Sortie.block_reads)
+        self.block_share = {}           # block id -> share of its open cells read so far
         self.finds = []
         self.rec = Recorder(run_id, {
             "ground": ground_name, "site": g.meta["site"], "seed": seed, "nav": nav_kind,
@@ -576,6 +578,16 @@ class Sortie:
         s = 0.0
         idle = 0
         odo_progress = self.odo
+
+        def base_at(b, s_route):
+            """Arc length on the given route of the point nearest b, searched only
+            round where the Scout is along it: the route followed starts at
+            base_off and runs nearly with it (its arcs replace short stretches).
+            A search of the whole rest of the route would take a later stretch
+            that passes near, such as a survey track crossing this one."""
+            k_lo = max(base_k, int(np.searchsorted(base_cum, base_off + s_route - carrot)) - 1)
+            k_hi = int(np.searchsorted(base_cum, base_off + s_route + 3 * carrot)) + 1
+            return project(base, base_cum, b, min(k_lo, len(base) - 2), k_hi)[0]
         corner_of, corner_s = None, None
         while True:
             steps0 = self.steps
@@ -588,7 +600,7 @@ class Sortie:
                 # a fix came off the plan's schedule (a pass the plan did not count
                 # on, or a half circle): plan the passes on the rest of the route again
                 resets = self.resets
-                sb, _ = project(base, base_cum, b, base_k)
+                sb = base_at(b, s)
                 sb = base_s = base_off = max(sb, base_s)
                 base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
                 rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
@@ -648,7 +660,7 @@ class Sortie:
                     self.back_m += self.odo - odo1
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
                     b = self.believed()
-                    sb, _ = project(base, base_cum, b, base_k)
+                    sb = base_at(b, s)
                     sb = base_s = base_off = max(sb, base_s)    # the rest never starts behind the last start
                     base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
                     rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
@@ -723,20 +735,21 @@ class Sortie:
                 lms[0]["s"] = min(lms[0]["s"], s)        # at the landmark's point: fix now
                 continue
             stalled = self.odo - odo_progress > self.s.stall_m
-            # past due (waiting on a pass) the due check comes every couple of metres
-            chunk = 10.0 if self.since_fix < self.spacing() else 2.0
+            # every drive stops where the fix falls due, so the due check above
+            # comes then (docs/spec.md step 4); past due it comes every couple of metres
+            chunk = min(10.0, max(self.spacing() - self.since_fix, 2.0))
             if self.goto(target, tol=tol, max_m=chunk) == "nopath" or stalled:
                 if capped and not stalled:
                     lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
                     continue
                 if s_cum[-1] - s < 15.0:
                     return              # the route ends on ground known to be no-go: close enough
-                # carrot unreachable: try further along the route (past due, in
-                # chunks, so the due check still comes every couple of metres)
-                reach = None if self.since_fix < self.spacing() else chunk
+                # carrot unreachable: try further along the route, each try
+                # stopping where the fix falls due (past due, every couple of metres)
+                to_due = max(self.spacing() - self.since_fix, 2.0)
                 for extra in (() if stalled else (20, 40, 80, 160)):
                     if self.goto(point_at(route, s_cum, aim + extra), tol=min(2.0, carrot / 2),
-                                 max_m=reach or extra + 40) != "nopath":
+                                 max_m=min(extra + 40, to_due)) != "nopath":
                         break
                 else:
                     # replan from the orbital map to the route's end, once
@@ -1130,7 +1143,12 @@ class Sortie:
                     # a block's lane plan is made when it is first taken, from where the
                     # Scout is then, and kept for the sorties that resume it
                     if "lane_plan" not in blk:
-                        blk["lane_plan"] = self.know.lanes(blk, self.s.survey_line_spacing_m, self.believed())
+                        if self.s.survey_pattern == "viper":
+                            blk["lane_plan"] = self.know.tracks(blk, self.s.survey_viper_spacing_m, self.believed())
+                        elif self.s.survey_pattern == "lanes":
+                            blk["lane_plan"] = self.know.lanes(blk, self.s.survey_line_spacing_m, self.believed())
+                        else:
+                            raise ValueError(f"survey_pattern {self.s.survey_pattern!r}")
                     lanes = blk["lane_plan"][lane0:]
                     self.blocks_used.append({"id": blk["id"], "lane0": lane0, "lanes": len(lanes) + lane0, "lane_end": lane0})
                     if not lanes:
@@ -1170,6 +1188,7 @@ class Sortie:
             self.ev("stuck", reason=str(e), believed=self.believed(), true=self.true)
         self.activity = DOCKED
         self.pose_row()
+        self.block_reads()
         W.rec.poses[self.id] = self.poses
         W.rec.readings[self.id] = self.readings
         summary = {"sortie_id": self.id, "scout": self.scout, "t_start": self.poses[0][0], "t_end": self.t,
@@ -1180,6 +1199,36 @@ class Sortie:
                    "sightings": len(self.sightings), "max_gap_m": self.max_gap}
         W.rec.sorties.append(summary)
         return summary
+
+    def block_reads(self):
+        """What each block this sortie surveyed has had: the share of its open
+        ground (survey region off no-go ground) within footprint_radius_m of a
+        reading's believed position, this sortie and over every sortie so far
+        (World.block_read). Written into the sortie's blocks entries."""
+        if not self.blocks_used or not self.readings:
+            return
+        R = np.asarray(self.readings, np.float64)
+        tree = cKDTree(R[:, 4:6])
+        g = self.W.geom
+        for bu in self.blocks_used:
+            i0, j0, nb = next(b["cells"] for b in self.W.blocks if b["id"] == bu["id"])
+            H, Wd = g.shape
+            i1, j1 = min(i0 + nb, H), min(j0 + nb, Wd)
+            open_ = (self.know.region & ~self.know.blocked)[i0:i1, j0:j1]
+            ii, jj = np.mgrid[i0:i1, j0:j1]
+            xy = np.column_stack([g.x0 + jj.ravel() * g.cell, g.y0 + ii.ravel() * g.cell])
+            d, _ = tree.query(xy, distance_upper_bound=self.s.footprint_radius_m)
+            read = (np.isfinite(d).reshape(open_.shape)) & open_
+            had = self.W.block_read.get(bu["id"])
+            had = read if had is None else (had | read)
+            self.W.block_read[bu["id"]] = had
+            n = max(int(open_.sum()), 1)
+            bu.update(pattern=self.s.survey_pattern, read_share_sortie=float(read.sum()) / n,
+                      read_share=float(had.sum()) / n, open_m2=float(n) * g.cell ** 2)
+            self.W.block_share[bu["id"]] = bu["read_share"]
+            self.ev("block_read", block=bu["id"], pattern=self.s.survey_pattern, lane0=bu["lane0"],
+                    lane_end=bu["lane_end"], lanes=bu["lanes"], read_share_sortie=bu["read_share_sortie"],
+                    read_share=bu["read_share"])
 
     def survey_lanes(self, blk_id, lanes, lane0):
         """A block's lanes, in their boustrophedon order, driven as one route

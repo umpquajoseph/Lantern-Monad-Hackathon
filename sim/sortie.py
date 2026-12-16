@@ -266,6 +266,7 @@ class Sortie:
             self.look(math.atan2(u[1], u[0]))
             seen = self.lidar.ahead(self.true, u * d)
         if seen == "core":
+            self.lidar.refused(b, u * d, self.corr, self.odo)
             return 0.0
         # truth: heading exact, distance short of what odometry counts by the slip
         self.true += u * d * (1.0 - self.slip)

@@ -63,6 +63,7 @@ class Lidar:
         self.seen = np.zeros(ground.shape, np.uint8)
         self.seen_odo = np.zeros(ground.shape, np.float32)     # odometer when each cell was last seen
         self.driven_odo = np.full(ground.shape, -np.inf, np.float32)   # odometer when the Scout's centre was there
+        self.refused_odo = np.full(ground.shape, -np.inf, np.float32)  # odometer when a step across it was refused
         self.odo = 0.0
         self.memory_m = settings.hazard_pad_cells * ground.cell / settings.drift_frac
 
@@ -152,6 +153,23 @@ class Lidar:
             return "unseen"
         return "clear"
 
+    def refused(self, believed_xy, move_xy, corr_xy, odo):
+        """A move ahead() found a core hazard on: the cells it crosses, from
+        the believed position, are held as hazards in the record (apart from
+        the scans, which do not clear them), so the planner, which works in
+        the believed frame, routes round the hazard where the lidar saw it
+        relative to the Scout."""
+        g = self.g
+        b0 = tuple(int(v) for v in g.ij(*believed_xy))
+        sh_j = int(round(corr_xy[0] / g.cell))
+        sh_i = int(round(corr_xy[1] / g.cell))
+        n = max(int(math.ceil(4 * math.hypot(*move_xy) / g.cell)), 1)
+        for f in np.linspace(1.0 / n, 1.0, n):
+            i, j = (int(v) for v in g.ij(believed_xy[0] + f * move_xy[0], believed_xy[1] + f * move_xy[1]))
+            ri, rj = i - sh_i, j - sh_j
+            if (i, j) != b0 and 0 <= ri < g.shape[0] and 0 <= rj < g.shape[1]:
+                self.refused_odo[ri, rj] = odo
+
     def window(self, win, corr_xy):
         """The record in the believed frame over window (i0, j0, i1, j1), as
         (hazard, clear): cells seen within the last memory_m of driving as a
@@ -172,7 +190,7 @@ class Lidar:
             recent = self.odo - self.seen_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             driven = self.odo - self.driven_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             out = (slice(ca0 - a0, ca1 - a0), slice(cb0 - b0, cb1 - b0))
-            core = (seen == 3) & recent
+            core = ((seen == 3) & recent) | (self.odo - self.refused_odo[ca0:ca1, cb0:cb1] <= self.memory_m)
             haz[out] = core | ((seen == 2) & recent & ~driven)
             clr[out] = ((seen == 1) & recent) | (driven & ~core)
         return haz, clr

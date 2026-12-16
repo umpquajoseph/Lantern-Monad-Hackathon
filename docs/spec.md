@@ -20,16 +20,20 @@ it is, so its position error changes what its camera and lidar see.
    the Scout off ground steeper than 15° and out of crater interiors.
 3. **Dead reckoning.** Between fixes, wheel odometry gives distance with 2%
    drift. A star tracker and inertial unit give heading, taken as exact.
-4. **Position fixes.** Fixes are due by distance driven, at the spacings in
-   the paper's Table 1. When one is due, the Scout drives a half circle
-   10 m outside a landmark crater 7.5 to 20 m across, chosen when the route
-   is planned. The route is planned through the landmark: the Scout meets
-   its circle on the route and leaves the half circle on the route ahead. It takes an image every 10 m along the half circle without
-   stopping. Lantern renders each lamp-lit view, detects the crater rims in
-   it, and updates ShadowNav's particle filter against the landmark. The
-   filter corrects only on these images. If no rim is seen, the Scout
-   completes the circle once. If that sees none either, it fixes at the
-   next landmark on its route.
+4. **Position fixes.** The paper's Table 1 spacing is the most a Scout
+   drives between fixes. Any stretch of route that passes a mapped
+   landmark crater 7.5 to 20 m across, 10 m outside its rim, is a fix:
+   the camera takes an image every 10 m along it without stopping.
+   Lantern renders each lamp-lit view, detects the crater rims in it,
+   and updates ShadowNav's particle filter against the landmark. The
+   filter corrects only on these images. Routes, survey lanes included,
+   are planned to pass landmarks where that costs little. If the
+   distance since the last fix reaches the spacing with no landmark
+   passed, the Scout leaves its route for the cheapest landmark, drives a
+   half circle 10 m outside its rim, and returns to the route where it
+   left. If no rim is seen, it completes the circle once. If that sees
+   none either, it fixes at the next landmark. How much of a landmark a
+   pass must see to count is a named parameter marked `assumed`.
 5. **Crater sightings.** The camera runs throughout the sortie and logs
    every rim the map lacks, with its estimated position and size.
 6. **Ice readings.** The neutron spectrometer reads every 5 m. Each reading

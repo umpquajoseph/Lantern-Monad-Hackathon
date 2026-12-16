@@ -123,6 +123,10 @@ class Settings:
     home_check_m: float = S(100.0, NUMERICS + "; the way home and its fixes are re-planned this often")
     step_m: float = S(1.0, NUMERICS + "; one drive step, the run ground's cell")
     carrot_m: float = S(30.0, NUMERICS + "; how far along the route the local planner aims")
+    carrot_turn_deg: float = S(30.0, NUMERICS + "; the carrot stops where the route ahead has turned this far "
+                                     "from the Scout's stretch, so curves (a pass planned round a landmark) are "
+                                     "driven, not cut: the chord of 30 deg of a 16 m circle lies 0.5 m inside it, "
+                                     "within fix_pass_band_m")
     edge_margin_m: float = S(30.0, NUMERICS + "; ground kept clear of the run ground's edge")
     max_steps: int = S(200000, NUMERICS + "; a sortie stops here if nothing else ends it")
 

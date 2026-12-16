@@ -578,6 +578,16 @@ class Sortie:
         s = 0.0
         idle = 0
         odo_progress = self.odo
+
+        def base_at(b, s_route):
+            """Arc length on the given route of the point nearest b, searched only
+            round where the Scout is along it: the route followed starts at
+            base_off and runs nearly with it (its arcs replace short stretches).
+            A search of the whole rest of the route would take a later stretch
+            that passes near, such as a survey track crossing this one."""
+            k_lo = max(base_k, int(np.searchsorted(base_cum, base_off + s_route - carrot)) - 1)
+            k_hi = int(np.searchsorted(base_cum, base_off + s_route + 3 * carrot)) + 1
+            return project(base, base_cum, b, min(k_lo, len(base) - 2), k_hi)[0]
         corner_of, corner_s = None, None
         while True:
             steps0 = self.steps
@@ -590,7 +600,7 @@ class Sortie:
                 # a fix came off the plan's schedule (a pass the plan did not count
                 # on, or a half circle): plan the passes on the rest of the route again
                 resets = self.resets
-                sb, _ = project(base, base_cum, b, base_k)
+                sb = base_at(b, s)
                 sb = base_s = base_off = max(sb, base_s)
                 base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
                 rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])
@@ -650,7 +660,7 @@ class Sortie:
                     self.back_m += self.odo - odo1
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
                     b = self.believed()
-                    sb, _ = project(base, base_cum, b, base_k)
+                    sb = base_at(b, s)
                     sb = base_s = base_off = max(sb, base_s)    # the rest never starts behind the last start
                     base_k = max(int(np.searchsorted(base_cum, sb)) - 1, 0)
                     rest = np.vstack([point_at(base, base_cum, sb), base[base_cum > sb]])

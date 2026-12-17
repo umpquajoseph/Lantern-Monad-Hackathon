@@ -89,7 +89,7 @@ class Settings:
                                          "least, one not yet used this sortie is taken; one image spacing")
     fix_due_grace: float = S(0.2, ASSUMED + "; a fix planned at a landmark is kept when lidar detours bring "
                                      "it due early, if the landmark is reached within this share of the "
-                                     "spacing past due; otherwise the Scout fixes at the nearest landmark")
+                                     "spacing past due; otherwise the Scout fixes at the landmark ahead (Sortie.due_landmark)")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
                                         "image spacing of draft 4.1 is used")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")

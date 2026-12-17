@@ -392,6 +392,60 @@ def route_headings(route):
     return np.unwrap(h[idx])
 
 
+def due_candidates(route, s_cum, s, p, crater_map, ok, offset_m, spacing_m, back_window_m=10.0):
+    """The landmarks a Scout at p, at arc length s of the route, may take when
+    a fix falls due with no pass (docs/spec.md step 4): mapped craters
+    (indexes `ok` into crater_map) that lie ahead on the route, whose way back
+    from here (centre distance plus circle radius) is under spacing_m.
+
+    A landmark lies ahead when the route, followed on from s, still closes on
+    its centre; s_p is where it stops closing (the route's first closest
+    approach beyond s, searched 3 spacings on). The half circle is estimated
+    from the circle point nearest p round to the opposite point; the Scout
+    returns to the route at the point nearest that end, no earlier than s_p
+    and at most 2r + back_window_m beyond it.
+
+    Returns a list of {k, D, r, gap, s_p, s_back, back, cost}: k the crater_map
+    index, D the centre distance from p, r = d/2 + offset_m, gap = |D - r|
+    (the way out to the circle), s_back the arc length rejoined, back the way
+    back to it, cost = gap + pi r + back."""
+    ok = np.asarray(ok, np.int64)
+    if route is None or len(route) < 2 or not len(ok) or s >= s_cum[-1] - 1.0:
+        return []
+    cm = np.asarray(crater_map, np.float64)
+    p = np.asarray(p, np.float64)
+    D = np.hypot(cm[ok, 0] - p[0], cm[ok, 1] - p[1])
+    r = cm[ok, 2] / 2 + offset_m
+    keep = D + r < spacing_m
+    if not keep.any():
+        return []
+    ok, D, r = ok[keep], D[keep], r[keep]
+    s_end = min(float(s_cum[-1]), s + 3.0 * spacing_m)
+    sv = np.linspace(s, s_end, max(int(math.ceil(s_end - s)), 1) + 1)     # about 1 m apart
+    pts = np.array([point_at(route, s_cum, v) for v in sv])
+    dist = np.hypot(pts[:, None, 0] - cm[ok, 0][None], pts[:, None, 1] - cm[ok, 1][None])   # (points, craters)
+    out = []
+    for n in range(len(ok)):
+        d = dist[:, n]
+        if len(d) < 2 or d[1] >= d[0] - 1e-6:
+            continue                    # the route ahead does not close on it: behind or abeam
+        rise = np.flatnonzero(d[2:] >= d[1:-1])
+        q = int(rise[0]) + 1 if len(rise) else len(d) - 1
+        s_p = float(sv[q])
+        c = cm[ok[n], :2]
+        u = (p - c) / max(float(D[n]), 1e-9)
+        end = c - r[n] * u              # opposite the entry nearest p
+        k_lo = max(int(np.searchsorted(s_cum, s_p, side="right")) - 1, 0)
+        k_hi = int(np.searchsorted(s_cum, s_p + 2 * r[n] + back_window_m)) + 1
+        s_back, back = project(route, s_cum, end, k_lo, k_hi)
+        if s_back < s_p:
+            s_back, back = s_p, float(np.hypot(*(point_at(route, s_cum, s_p) - end)))
+        gap = abs(float(D[n]) - float(r[n]))
+        out.append({"k": int(ok[n]), "D": float(D[n]), "r": float(r[n]), "gap": gap, "s_p": s_p,
+                    "s_back": float(s_back), "back": float(back), "cost": gap + math.pi * float(r[n]) + float(back)})
+    return out
+
+
 def pass_marks(route, crater_map, d_range, offset_m, band_m, min_arc_deg):
     """Arc lengths along a route where a landmark pass would count as a fix
     (docs/spec.md step 4, as Sortie.pass_step judges it): each stretch within
@@ -433,14 +487,17 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
                 check_m=2.0):
     """The half circles a Scout would drive along a route under docs/spec.md
     step 4: wherever the distance since the last fix reaches spacing_m before
-    the next pass (pass_marks), it leaves the route for the landmark whose
-    circle is nearest and returns where it left. Distance along the route is
-    scaled by `detour` (lidar detours). Returns [{s, map_id, cost}], cost the
-    metres out to the circle, round the half circle and back. The way back
-    counts toward the next fix, as the Scout's odometer counts it; the last
-    half circle's landmark is not taken again, nor one whose way back alone
-    is the spacing (Sortie.nearest_landmark), and past due the next half
-    circle comes check_m on at the soonest (the Scout's due check)."""
+    the next pass (pass_marks), it leaves the route for the landmark ahead on
+    it whose circle is nearest, and returns to the route where it passes that
+    landmark (due_candidates, as Sortie.due_landmark chooses); with none
+    ahead, for the nearest behind, returning where it left, at most once per
+    spacing_m of route. Distance along
+    the route is scaled by `detour` (lidar detours). Returns [{s, map_id,
+    cost}], cost the metres out to the circle, round the half circle and
+    back. The way back counts toward the next fix, as the Scout's odometer
+    counts it; the last half circle's landmark is not taken again, and past
+    due the next half circle comes check_m on at the soonest (the Scout's due
+    check)."""
     if route is None or len(route) < 2:
         return []
     route = np.asarray(route, np.float64)
@@ -451,7 +508,7 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
     ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
     out = []
     s, since, m = 0.0, float(d_since_fix), 0
-    last, min_due = None, 0.0
+    last, min_due, last_back = None, 0.0, -math.inf
     while True:
         due = max(s + max(spacing_m - since, 0.0) / max(detour, 1e-6), min_due)
         while m < len(marks) and marks[m] < s:
@@ -463,26 +520,37 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
         if due >= s_cum[-1] or not len(ok):
             return out
         p = point_at(route, s_cum, due)
-        D = np.hypot(cm[ok, 0] - p[0], cm[ok, 1] - p[1])
-        r = cm[ok, 2] / 2 + offset_m
-        cost = np.abs(D - r) + math.pi * r + D + r
-        gap = np.abs(D - r)
-        if last is not None:
-            gap[ok == last] = np.inf              # the Scout never takes the last half circle's landmark again
-        gap[D + r >= spacing_m] = np.inf          # nor one whose way back alone is the spacing
-        if not np.isfinite(gap).any():
-            # no landmark in reach here: the Scout drives on and fixes late at the first one
+        # the Scout never takes the last half circle's landmark again
+        cands = [c for c in due_candidates(route, s_cum, due, p, cm, ok, offset_m, spacing_m) if c["k"] != last]
+        if not cands and due - last_back >= spacing_m:
+            # none ahead: one behind, returning where it left, at most once per
+            # spacing of route progress (Sortie.due_landmark)
+            D = np.hypot(cm[ok, 0] - p[0], cm[ok, 1] - p[1])
+            r = cm[ok, 2] / 2 + offset_m
+            gap = np.abs(D - r)
+            gap[ok == last] = np.inf
+            gap[D + r >= spacing_m] = np.inf
+            if np.isfinite(gap).any():
+                j = int(np.argmin(gap))
+                out.append({"s": float(due), "map_id": int(ok[j]), "cost": float(gap[j] + math.pi * r[j] + D[j] + r[j])})
+                last, last_back = int(ok[j]), due
+                s, since = due, float(D[j] + r[j])
+                min_due = s + check_m
+                continue
+        if not cands:
+            # no landmark ahead in reach here: the Scout drives on and fixes late at the first one
             since += (min(due + check_m, float(s_cum[-1])) - s) * detour
             s = min_due = min(due + check_m, float(s_cum[-1]))
             if s >= s_cum[-1]:
                 return out
             continue
-        j = int(np.argmin(gap))
-        out.append({"s": float(due), "map_id": int(ok[j]), "cost": float(cost[j])})
-        last = int(ok[j])
-        # the way back to the route counts toward the next fix; past due the
-        # Scout checks every check_m along the route
-        s, since = due, float(D[j] + r[j])
+        c = min(cands, key=lambda c: c["gap"])
+        out.append({"s": float(due), "map_id": c["k"], "cost": c["cost"]})
+        last = c["k"]
+        # the way back to the route counts toward the next fix; the route
+        # resumes where it is rejoined, and past due the Scout checks every
+        # check_m along it
+        s, since = c["s_back"], c["back"]
         min_due = s + check_m
 
 
@@ -670,6 +738,23 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             best = w if best is None or w < best else best
         return best
 
+    def due_choice(s_due):
+        """The half circle the Scout drives when the fix falls due at s_due
+        with no pass (due_candidates: the landmark ahead whose circle is
+        nearest), or None if no landmark ahead is in reach there."""
+        s_due = min(s_due, float(s_cum[-1]))
+        cands = due_candidates(route, s_cum, s_due, point_at(route, s_cum, s_due), cm, ok, offset_m, spacing_m)
+        return min(cands, key=lambda c: c["gap"]) if cands else None
+
+    def due_resume(s_due):
+        """(cur, carry, prev) after the half circle due at s_due: the plan goes
+        on from where the Scout rejoins the route, its way back counted; with
+        no landmark ahead in reach, from s_due (the Scout drives on, late)."""
+        dc = due_choice(s_due)
+        if dc is None:
+            return s_due, 0.0, None
+        return dc["s_back"], detour * dc["back"], dc["k"]
+
     prev = None
     used_now = set(int(m) for m in used)    # craters fixed this sortie, and those chosen on this route
     cur = 0.0                           # route arc length the Scout is back on
@@ -692,8 +777,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         late = not fit
         if late and arc_deg is not None:
             # no pass before due: the Scout drives a half circle off the route
-            # there (docs/spec.md step 4); plan on from that point
-            cur, carry, prev = due_s, 0.0, None
+            # there (docs/spec.md step 4); plan on from where it rejoins
+            cur, carry, prev = due_resume(due_s)
             continue
         if fit:
             pool = [row for row in fit if row[0]["near"]] or fit
@@ -713,12 +798,9 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             # an arc is planned only where it costs less than the half circle the
             # Scout would drive when the fix falls due (docs/spec.md step 4: routes
             # pass landmarks where that costs little)
-            p_due = point_at(route, s_cum, min(due_s, float(s_cum[-1])))
-            D = np.hypot(cm[ok, 0] - p_due[0], cm[ok, 1] - p_due[1])
-            rr = cm[ok, 2] / 2 + offset_m
-            j = int(np.argmin(np.abs(D - rr)))
-            if w >= abs(D[j] - rr[j]) + math.pi * rr[j] + D[j] + rr[j]:
-                cur, carry, prev = due_s, 0.0, None
+            dc = due_choice(due_s)
+            if dc is not None and w >= dc["cost"]:
+                cur, carry, prev = due_resume(due_s)
                 continue
         un = unused[0] if unused else None
         chosen.append((c, late, sw[1], w, int(un[1]["mid"]) if un else -1, float(un[0]) if un else None))

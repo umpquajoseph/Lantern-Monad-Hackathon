@@ -32,6 +32,28 @@ are single images taken brushing a landmark's band, not planned passes;
 the record does not say which passes were planned, so one pair of runs
 cannot judge the fixes.
 
+**Batch `paper1` started 16 Dec about midnight and is running.** Early 80 m
+runs on the sparsest ground show position error of 19 to 35 m mid-sortie
+(108 and 348 m: 6 to 9 m). Worker `fixbias` traced it (report in
+`ops/mailboxes/leader/archive/20261217-003904_fixbias_report.md`, pictures
+in `data/runs/fixbias-evidence/`; the leader checked the crater depths and
+the rim pictures):
+
+- Not a fault in the camera fix. Landmarks 690 and 549 are 0.30 and 0.40 m
+  deep (deep ones are 1.1 to 1.3 m). From a 1.6 m mast their near rim hides
+  nothing, so the detector marks the floor and far rim and each image pulls
+  the belief away from the crater (C23 sec. 6B; A24 sec. V-B, V-C).
+- A planning livelock makes it large. After a half circle the drive back to
+  the route uses most of the 80 m, no landmark lies ahead, and the chooser
+  takes the other landmark behind the Scout: nine fixes on two shallow
+  craters, the same side each time, 1 m of error becoming 30 m.
+
+Nothing was changed. Two decisions for Joseph before these runs go in the
+paper: (1) should landmarks be chosen by depth as well as diameter (needs a
+source for depth from orbital data); (2) should the landmark choice weigh
+progress along the route, which changes spec step 4. Until then the 80 m
+results on sparse ground carry the livelock.
+
 Older notes follow.
 
 Lantern is rebuilt on `lantern-rebuild` against `docs/spec.md`. The workflow

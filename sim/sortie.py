@@ -30,7 +30,7 @@ from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
 from sim.ice import Ice
 from sim.lidar import Lidar
-from sim.plan import GridGeom, Knowledge, due_detours, pass_marks, point_at, polyline_s, project, sharp_turns, thread_landmarks
+from sim.plan import GridGeom, Knowledge, due_detours, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import CameraModel, Footprint, Settings, WorldRanges
 from sim.terrain import campaign_world
@@ -147,6 +147,7 @@ class Sortie:
         self.fixed_at = set()           # map ids of the landmarks fixed at this sortie
         self.pass_ = None               # the landmark pass under way (docs/spec.md step 4), or None
         self.no_pass = -1               # the landmark of the last half circle: no pass until out of its band
+        self.plan_lm = -1               # the landmark the route followed now bends round to pass, or -1
         self.unreachable = set()        # landmarks whose circle the Scout failed to reach this sortie
         self.resets = 0                 # fixes so far (passes that counted, half circles): a route's plan follows them
         self.last_detour = -1           # the landmark of the last half circle
@@ -578,6 +579,7 @@ class Sortie:
         s = 0.0
         idle = 0
         odo_progress = self.odo
+        self.plan_lm = -1
 
         def base_at(b, s_route):
             """Arc length on the given route of the point nearest b, searched only
@@ -588,7 +590,7 @@ class Sortie:
             k_lo = max(base_k, int(np.searchsorted(base_cum, base_off + s_route - carrot)) - 1)
             k_hi = int(np.searchsorted(base_cum, base_off + s_route + 3 * carrot)) + 1
             return project(base, base_cum, b, min(k_lo, len(base) - 2), k_hi)[0]
-        corner_of, corner_s = None, None
+        corner_of, heads = None, None
         while True:
             steps0 = self.steps
             if idle >= 3 and s_cum[-1] - s < 15.0:
@@ -625,6 +627,8 @@ class Sortie:
             sp = self.spacing()
             grace = (1 + self.s.fix_due_grace) * sp
             nxt = next((p for p in planned if p["s_exit"] > s), None)
+            # from the planned pass's entry to its exit, pass_step counts that landmark
+            self.plan_lm = nxt["map_id"] if nxt is not None and s >= nxt["s"] else -1
             wait = (self.pass_ is not None and self.since_fix <= grace) or (
                 nxt is not None and self.since_fix + max(nxt["s"] - s, 0.0) <= grace)
             if self.since_fix >= sp and not wait and self.odo >= self.detour_odo:
@@ -707,14 +711,18 @@ class Sortie:
                         s = 0.0
                 continue
             # aim a carrot along the route; skip carrots on known hazards
-            # the carrot stops at the next sharp turn of the route (a lane's end), so
-            # the Scout drives the route's corners rather than cutting across them
+            # the carrot stops where the route ahead has turned Settings.carrot_turn_deg
+            # from the stretch the Scout is on (a lane's end, an arc round a landmark),
+            # so the Scout drives the route's corners and curves rather than cutting them
             if route is not corner_of:
-                corner_of, corner_s = route, sharp_turns(route, s_cum)
+                corner_of, heads = route, route_headings(route)
             aim = s + carrot
-            k_c = int(np.searchsorted(corner_s, s + 0.5, side="right"))
-            if k_c < len(corner_s):
-                aim = min(aim, float(corner_s[k_c]))
+            i_seg = min(max(int(np.searchsorted(s_cum, s + 0.5, side="right")) - 1, 0), len(heads) - 1)
+            j_end = int(np.searchsorted(s_cum, aim))
+            turned = np.flatnonzero(np.abs(heads[i_seg + 1:j_end] - heads[i_seg])
+                                    > math.radians(self.s.carrot_turn_deg))
+            if len(turned):
+                aim = min(aim, float(s_cum[i_seg + 1 + turned[0]]))
             target = point_at(route, s_cum, aim)
             for _ in range(20):
                 i, j = self.W.geom.cell_of(*target)
@@ -931,7 +939,8 @@ class Sortie:
         pass counts once the stretch in the band spans
         Settings.fix_pass_min_arc_deg round the landmark and an image has
         corrected the belief: the distance since the last fix then runs from
-        that correction."""
+        that correction. Where two landmarks' bands overlap, the one the route
+        was planned to pass (plan_lm) is the one passed."""
         if self.lm_tree is None:
             return
         b = self.believed()
@@ -939,6 +948,15 @@ class Sortie:
         band = self.s.fix_pass_band_m
         off = self.standoff()
         p = self.pass_
+        if (p is not None and not p["counted"] and self.plan_lm >= 0 and p["map_id"] != self.plan_lm
+                and self.plan_lm != self.no_pass):
+            # the route is on its planned pass of another landmark whose band overlaps
+            # this one's: once in that landmark's band, the pass is of that landmark
+            x, y, d = (float(v) for v in cm[self.plan_lm, :3])
+            if abs(math.hypot(b[0] - x, b[1] - y) - (d / 2 + off)) <= band:
+                self.ev("pass_end", fix=p["id"], map_id=p["map_id"], images=p["images"], used=p["used"],
+                        arc_deg=math.degrees(p["hi"] - p["lo"]), counted=p["counted"], odo=self.odo)
+                self.pass_ = p = None
         if p is not None:
             c, r = p["c"], p["r"]
             if abs(math.hypot(b[0] - c[0], b[1] - c[1]) - r) <= band:
@@ -964,8 +982,10 @@ class Sortie:
                     continue
                 x, y, d = (float(v) for v in cm[k, :3])
                 gap = abs(math.hypot(b[0] - x, b[1] - y) - (d / 2 + off))
-                if gap <= band and (best is None or gap < best[0]):
-                    best = (gap, k, x, y, d)
+                # the landmark of a planned pass under way first, then the nearest band
+                key = (k != self.plan_lm, gap)
+                if gap <= band and (best is None or key < best[0]):
+                    best = (key, k, x, y, d)
             if best is None:
                 return
             _, k, x, y, d = best

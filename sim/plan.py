@@ -378,6 +378,20 @@ def sharp_turns(route, s_cum, angle=math.pi / 4):
     return s_cum[k[turn > angle] + 1]
 
 
+def route_headings(route):
+    """Heading of each segment of the route, unwrapped along it (radians); a
+    zero-length segment takes the heading before it."""
+    v = np.diff(np.asarray(route, np.float64), axis=0)
+    h = np.arctan2(v[:, 1], v[:, 0])
+    ok = np.hypot(*v.T) > 1e-9
+    if not ok.any():
+        return np.zeros(len(v))
+    idx = np.where(ok, np.arange(len(v)), 0)
+    np.maximum.accumulate(idx, out=idx)
+    idx[:np.argmax(ok)] = np.argmax(ok)
+    return np.unwrap(h[idx])
+
+
 def pass_marks(route, crater_map, d_range, offset_m, band_m, min_arc_deg):
     """Arc lengths along a route where a landmark pass would count as a fix
     (docs/spec.md step 4, as Sortie.pass_step judges it): each stretch within
@@ -520,7 +534,9 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     arc_deg: instead of a half circle, the route bends onto an arc of this
     many degrees of the circle on the route's side, centred on the pass, for
     a fix taken on the pass (docs/spec.md step 4: routes are planned to pass
-    landmarks); the stretch replaced is the arc's chord. free_marks: arc
+    landmarks); the stretch replaced is the arc's chord. An arc with a point
+    on `blocked` ground is not planned: the Scout would drive round it, out of
+    the band a pass is counted in (Sortie.pass_step). free_marks: arc
     lengths where the route already passes a landmark well enough to count
     (pass_marks); the distance since the last fix restarts there. With
     arc_deg no arc is planned past due, nor one whose waste is no less than
@@ -630,6 +646,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
             n = max(int(math.ceil(2 * half * r)), 2)
             th = phi0 + sg * np.linspace(-half, half, n + 1)
             arc = np.column_stack([c[0] + r * np.cos(th), c[1] + r * np.sin(th)])
+            if blocked is not None and any(blocked[geom.cell_of(*p)] for p in arc):
+                continue                # driven round no-go ground, the arc leaves the pass band: no pass
             entry, exit_ = arc[0], arc[-1]
             legs = np.vstack([line(pa, entry), line(exit_, pb)])
             path = np.vstack([legs, arc])

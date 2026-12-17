@@ -48,11 +48,15 @@ the rim pictures):
   takes the other landmark behind the Scout: nine fixes on two shallow
   craters, the same side each time, 1 m of error becoming 30 m.
 
-Nothing was changed. Two decisions for Joseph before these runs go in the
-paper: (1) should landmarks be chosen by depth as well as diameter (needs a
-source for depth from orbital data); (2) should the landmark choice weigh
-progress along the route, which changes spec step 4. Until then the 80 m
-results on sparse ground carry the livelock.
+Joseph decided both on 17 Dec. (1) Landmarks stay chosen by diameter only,
+and the shallow-crater effect is reported as a finding (below). (2) The
+livelock is a fault and is being fixed: the Scout takes its next landmark
+ahead on its route, with spec step 4 changed to match (worker `routefix`,
+brief `docs/briefs/routefix.md`, which also diagnoses the eight `stuck`
+sorties, seven of them at 1,540 craters per km2). `paper1` finished (108
+runs, 68 home with reserve, 26 lost, 8 stuck) but is not for the paper: it
+carries the livelock. Rerun the batch under a new name once the leader has
+checked the worker's before and after sorties.
 
 Older notes follow.
 
@@ -120,6 +124,22 @@ Test on single sorties until the basics work. The machine has 16 GB of RAM.
 
 ## Findings for the paper
 
+- **A landmark crater must be deep enough, not only wide enough.** The
+  draft picks landmarks by diameter (7.5 to 20 m, sec. 4.1). Craters about
+  11 m across but 0.30 to 0.40 m deep (depth/diameter about 0.03, the
+  shallow end of C23 Table 1) give the rim detector no near-rim edge from a
+  1.6 m mast: the line of sight at 10 m stand-off drops faster than the
+  inner wall. The detector marks the floor and far rim, and each image
+  moves the believed position away from the crater. A half circle round a
+  deep landmark (1.1 to 1.3 m) changed the error by -0.55 to -1.15 m on
+  average; round a shallow one by +0.03 to +0.93 m, worse 56-68% of the
+  time (three `paper1` runs on seed 1, 106 craters per km2). The filter's
+  bound does not widen. C23 sec. 6B reports the same front-rim and
+  back-rim confusion. Joseph approved reporting this as a finding and
+  leaving landmark choice as it is (17 Dec). Evidence:
+  `data/runs/fixbias-evidence/`, report in
+  `ops/mailboxes/leader/archive/20261217-003904_fixbias_report.md`. Not yet
+  re-measured without the livelock.
 - **Camera Scouts get lost at high drift between fixes, and it is not a bug.** A fix's half circle is
   planned 10 m outside the rim around the believed position. When the
   error points toward the landmark, the true path passes within about 9 m

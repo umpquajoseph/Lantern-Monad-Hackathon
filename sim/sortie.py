@@ -62,6 +62,9 @@ class World:
         # a ground built at a set crater density (sim/site_ground.py --density) is that world
         dens = g.meta.get("crater_n_ge10_per_km2_set")
         ranges = None if dens is None else replace(WorldRanges(), crater_n_ge10_per_km2=(dens, dens))
+        # a set true drift replaces the seed's draw; the seed's other draws stay as they were
+        if settings.true_drift_frac > 0:
+            ranges = replace(ranges or WorldRanges(), drift_frac=(settings.true_drift_frac,) * 2)
         self.w = campaign_world(g.meta["site"], int(g.meta["seed"]), ranges)
         if int(g.meta["seed"]) != seed:
             raise ValueError(f"ground {ground_name} was built for world seed {g.meta['seed']}, not {seed}")

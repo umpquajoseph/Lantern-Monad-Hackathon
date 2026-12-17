@@ -80,7 +80,10 @@ class Recorder:
             np.save(self.dir / f"readings_{sid}.npy", np.asarray(rows, np.float32).reshape(-1, len(READING_COLUMNS)))
         rec = dict(self.meta, run_id=self.run_id, pose_columns=POSE_COLUMNS, reading_columns=READING_COLUMNS,
                    activities=ACTIVITIES, sorties=self.sorties, events=self.events, **self.extra)
-        (self.dir / "record.json").write_text(json.dumps(_plain(rec)))
+        # written whole under another name, then renamed: a run stopped here leaves no record.json
+        tmp = self.dir / "record.json.part"
+        tmp.write_text(json.dumps(_plain(rec)))
+        tmp.replace(self.dir / "record.json")
         return self.dir
 
 

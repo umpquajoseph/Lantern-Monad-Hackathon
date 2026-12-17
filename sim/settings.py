@@ -47,6 +47,9 @@ class Settings:
     drill_h: float = S(1.0, ASSUMED)
 
     drift_frac: float = S(0.02, "C23 sec. 1 'around 2% drift'; draft 4.1")
+    true_drift_frac: float = S(0.0, ASSUMED + "; the world's true wheel drift when set above 0, in place of the "
+                                        "world seed's draw (WorldRanges.drift_frac); the Scout still plans with "
+                                        "drift_frac. Swept by sim/batch.py --drift")
     dock_reg_sigma_m: float = S(2.0, ASSUMED + "; draft item 15 open")
     drill_limit_m: float = S(10.0, "draft Table 1, 5 or 10 m; draft item 4 open")
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "

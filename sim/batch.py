@@ -9,8 +9,17 @@ run as its own process with its own random draws (--rng = repetition).
 A world seed draws the world's values (WorldRanges: odometry slip, map
 completeness, ice, dock registration) and its craters. --workers
 campaigns run at once. Run ids are
-<name>-w<seed>-c<density>-n<scouts>-f<spacing>-<on|off>-r<rep>. A campaign
-whose record already exists is skipped, so a stopped batch resumes.
+<name>-w<seed>-c<density>-d<drift %>-n<scouts>-f<spacing>-<on|off>-r<rep>.
+--drift sets the world's true wheel drift (Settings.true_drift_frac) in place
+of the seed's draw, so the seed varies only the ground.
+
+Stopping and resuming. A campaign writes its record only when it has
+finished, and a campaign whose record exists is skipped: run the same
+command again and the batch carries on from the campaigns still missing,
+including any that were stopped part-way or failed. To pause, create the
+file DATA/runs/batches/<name>.stop: campaigns under way finish, no new one
+starts. Delete the file before resuming. The batch file is rewritten after
+every campaign, so it always holds every finished run.
 
 Fix spacings default to the five of the draft's Table 1 (TABLE1_SPACINGS);
 each run's drill_limit_m is the limit of the column its spacing comes from.
@@ -104,10 +113,12 @@ def free_commit_gb():
 _launch = __import__("threading").Lock()
 
 
-def run_one(job, log_dir, min_free_gb=0.0):
+def run_one(job, log_dir, min_free_gb=0.0, stop_file=None):
     rid = job["id"]
     if (RUNS_DIR / rid / "record.json").exists():
         return rid, 0.0, "exists"
+    if stop_file is not None and stop_file.exists():
+        return rid, 0.0, "not started (stop file)"
     # launch only with min_free_gb of commit headroom; one launch checks at a time
     with _launch:
         waited = False
@@ -116,11 +127,15 @@ def run_one(job, log_dir, min_free_gb=0.0):
                 print(f"  {rid}: waiting for {min_free_gb:g} GB commit headroom (now {free:.1f})", flush=True)
                 waited = True
             time.sleep(30)
+            if stop_file is not None and stop_file.exists():
+                return rid, 0.0, "not started (stop file)"
     cmd = [sys.executable, "-u", "-m", "sim.campaign", "--id", rid, "--nav", job["nav"], "--ground", job["ground"],
            "--seed", str(job["seed"]), "--scouts", str(job["scouts"]), "--sorties", str(job["sorties"]),
            "--rng", str(job["rep"]), "--set", f"fix_spacing_m={job['spacing']}"]
     if job.get("limit") is not None:
         cmd += ["--set", f"drill_limit_m={job['limit']}"]
+    if job.get("drift") is not None:
+        cmd += ["--set", f"true_drift_frac={job['drift'] / 100}"]
     if not job["refine"]:
         cmd.append("--no-refine")
     t0 = time.perf_counter()
@@ -165,6 +180,9 @@ def main():
     ap.add_argument("--density", type=float, nargs="+", default=None,
                     help="crater densities, craters >= 10 m per km2 (approved range 106-1540, 336 central: "
                          "docs/terrain/position.md row 4); default the ground's own")
+    ap.add_argument("--drift", type=float, nargs="+", default=None,
+                    help="true wheel drift, percent of distance driven (draft 4.6: 1 to 4); default each "
+                         "seed's own draw")
     ap.add_argument("--refine", nargs="+", default=["on"], choices=["on", "off"])
     ap.add_argument("--reps", type=int, default=1)
     ap.add_argument("--sorties", type=int, default=2, help="sorties per Scout")
@@ -175,32 +193,56 @@ def main():
     jobs = []
     densities = a.density or [None]
     grounds = {(w, c): ground_for(a.ground, w, c) for w in a.seeds for c in densities}
-    for w, c, n, f, rf, rep in itertools.product(a.seeds, densities, a.scouts, a.spacing, a.refine, range(a.reps)):
-        tag = "" if c is None else f"-c{c:g}"
+    for w, c, dr, n, f, rf, rep in itertools.product(a.seeds, densities, a.drift or [None], a.scouts, a.spacing,
+                                                     a.refine, range(a.reps)):
+        tag = ("" if c is None else f"-c{c:g}") + ("" if dr is None else f"-d{dr:g}")
         jobs.append({"id": f"{a.name}-w{w}{tag}-n{n}-f{f:g}-{rf}-r{rep}", "nav": a.nav, "ground": grounds[w, c],
-                     "seed": w, "density": c, "scouts": n, "spacing": f, "limit": TABLE1_SPACINGS.get(f),
-                     "refine": rf == "on", "rep": rep, "sorties": a.sorties})
+                     "seed": w, "density": c, "drift": dr, "scouts": n, "spacing": f,
+                     "limit": TABLE1_SPACINGS.get(f), "refine": rf == "on", "rep": rep, "sorties": a.sorties})
     out_dir = RUNS_DIR / "batches"
     log_dir = out_dir / f"{a.name}_logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    print(f"{len(jobs)} campaigns, {a.workers} at once", flush=True)
+    path = out_dir / f"{a.name}.json"
+    stop_file = out_dir / f"{a.name}.stop"
     t0 = time.perf_counter()
-    done = {}
+    rows = {}
+
+    def save(job, wall, status):
+        """Add one campaign's row and rewrite the batch file whole, by rename."""
+        row = dict(job, wall_s=wall, status=status)
+        if (RUNS_DIR / job["id"] / "record.json").exists():
+            try:
+                row.update(summarise(job["id"]))
+            except Exception as e:      # a record that cannot be read is reported, and the batch goes on
+                row["status"] = f"{status}; summary failed: {e!r}"
+        rows[job["id"]] = row
+        tmp = path.with_suffix(".json.part")
+        tmp.write_text(json.dumps({"args": vars(a), "batch_wall_s": time.perf_counter() - t0, "campaigns": len(jobs),
+                                   "runs": [rows[j["id"]] for j in jobs if j["id"] in rows]}, indent=1))
+        tmp.replace(path)
+
+    todo = []
+    for j in jobs:
+        if (RUNS_DIR / j["id"] / "record.json").exists():
+            save(j, 0.0, "exists")
+        else:
+            todo.append(j)
+    print(f"{len(jobs)} campaigns: {len(jobs) - len(todo)} already finished, {len(todo)} to run, "
+          f"{a.workers} at once. To pause, create {stop_file}", flush=True)
+    n_done = 0
     with ThreadPoolExecutor(a.workers) as ex:
-        futs = {ex.submit(run_one, j, log_dir, a.min_free_gb): j for j in jobs}
+        futs = {ex.submit(run_one, j, log_dir, a.min_free_gb, stop_file): j for j in todo}
         for fu in as_completed(futs):
             rid, wall, status = fu.result()
-            done[rid] = (wall, status)
-            print(f"  {rid}: {status}, {wall:.0f} s  ({len(done)}/{len(jobs)}, {time.perf_counter() - t0:.0f} s in)",
+            n_done += 1
+            if not status.startswith("not started"):
+                save(futs[fu], wall, status)
+            print(f"  {rid}: {status}, {wall:.0f} s  ({n_done}/{len(todo)}, {time.perf_counter() - t0:.0f} s in)",
                   flush=True)
-    rows = []
-    for j in jobs:
-        row = dict(j, wall_s=done[j["id"]][0], status=done[j["id"]][1])
-        if (RUNS_DIR / j["id"] / "record.json").exists():
-            row.update(summarise(j["id"]))
-        rows.append(row)
-    path = out_dir / f"{a.name}.json"
-    path.write_text(json.dumps({"args": vars(a), "batch_wall_s": time.perf_counter() - t0, "runs": rows}, indent=1))
+    rows = [rows[j["id"]] for j in jobs if j["id"] in rows]
+    left = len(jobs) - sum(1 for r in rows if "sorties" in r)
+    if left:
+        print(f"{left} of {len(jobs)} campaigns not finished; run the same command again to carry on")
     for row in rows:
         if "sorties" in row:
             print(f"{row['id']}: world seed {row['seed']}, slip {100 * row['slip']:.2f}%, "

@@ -1,5 +1,39 @@
 # Where things stand
 
+**The paper batch is approved in outline and not started.** It is 108
+one-Scout, one-sortie camera runs: fix spacing 80, 108 and 348 m; crater
+density 106, 336 and 1,540 per km2; true wheel drift 1, 2, 3 and 4% (set,
+not drawn: `Settings.true_drift_frac`, `sim/batch.py --drift`); world
+seeds 1 to 3. Joseph has approved step 1 only (checking the landmark-pass
+fixes on one sortie); ask before starting the batch.
+
+    python -u -m sim.batch --name paper1 --nav camera --seeds 1 2 3 \
+        --density 106 336 1540 --drift 1 2 3 4 --spacing 80 108 348 \
+        --scouts 1 --sorties 1 --workers 2
+
+The batch can be stopped and run again with the same command: finished
+runs are skipped, the batch file is rewritten after every run, and a file
+`data/runs/batches/paper1.stop` pauses it (all three tested on
+`lead-resume-test`). Two camera sorties and a stand-in batch ran at once
+without trouble, about 6.5 minutes a camera sortie.
+
+Headline numbers wanted from it: whether the Scout gets home with the
+reserve, the distance left for survey once fixes are counted, and position
+error at finds. The 2024 ShadowNav paper already varied drift (1 to 3%,
+sec. V-C), so drift is reported as confirming and extending it; crater
+density, fix spacing and whole-sortie closed-loop driving are the new part.
+
+**The three landmark-pass fixes (555efa6) are merged but showed no gain.**
+Seed 2, ground c336, 108 m, camera, same command: without them
+(`lead-check-before-s2-f108`) 42 of 167 passes counted, 57 half circles,
+14.2 km; with them (`lead-check-after-s2-f108`) 34 of 149 counted, 59 half
+circles, 13.2 km. Both get home and pass every rule. Most uncounted passes
+are single images taken brushing a landmark's band, not planned passes;
+the record does not say which passes were planned, so one pair of runs
+cannot judge the fixes.
+
+Older notes follow.
+
 Lantern is rebuilt on `lantern-rebuild` against `docs/spec.md`. The workflow
 runs end to end on camera navigation, and `sim/rules.py` runs after every
 sortie.

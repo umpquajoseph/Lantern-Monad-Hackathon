@@ -58,6 +58,18 @@ runs, 68 home with reserve, 26 lost, 8 stuck) but is not for the paper: it
 carries the livelock. Rerun the batch under a new name once the leader has
 checked the worker's before and after sorties.
 
+**Worker `routefix` is merged (17 Dec) and batch `paper2` is the rerun.**
+Report: `C:\ops\mailboxes\leader\archive\20261217-140317_routefix_report.md`.
+A due fix now takes the cheapest landmark ahead on the route (one behind
+only once per spacing of progress; spec step 4 reworded). The eight
+`stuck` sorties were one planning fault: a step refused by the lidar was
+planned again unchanged; a refused step now takes the nearest clear
+heading (GESTALT arc selection). The leader compared the path pictures of
+`routefix-loop-before` and `routefix-loop-final-r2`, and read the records
+of the stuck case and the 348 m control. `paper2` is the same 108 runs as
+`paper1` on the merged code; `paper1` is kept for comparison only. Mail
+now lives in `C:\ops\mailboxes\`.
+
 Older notes follow.
 
 Lantern is rebuilt on `lantern-rebuild` against `docs/spec.md`. The workflow

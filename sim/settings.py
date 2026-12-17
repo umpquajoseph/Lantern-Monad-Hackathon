@@ -125,6 +125,11 @@ class Settings:
 
     home_check_m: float = S(100.0, NUMERICS + "; the way home and its fixes are re-planned this often")
     step_m: float = S(1.0, NUMERICS + "; one drive step, the run ground's cell")
+    aside_step_deg: float = S(15.0, ASSUMED + "; after a refused step, headings tried either side of it in "
+                                       "this increment (GESTALT, Goldberg 2002, arc selection steps 4-7: the arc "
+                                       "rated best for hazard and heading to the goal is driven)")
+    aside_max_deg: float = S(90.0, ASSUMED + "; the furthest a step aside turns from the refused heading: "
+                                      "no step backward")
     carrot_m: float = S(30.0, NUMERICS + "; how far along the route the local planner aims")
     carrot_turn_deg: float = S(30.0, NUMERICS + "; the carrot stops where the route ahead has turned this far "
                                      "from the Scout's stretch, so curves (a pass planned round a landmark) are "

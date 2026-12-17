@@ -364,6 +364,35 @@ class Sortie:
             self.check_battery()
         return d
 
+    def step_aside(self, target, face=None):
+        """After step() refused the move toward target: one step on the heading
+        nearest it, within Settings.aside_max_deg either way in
+        Settings.aside_step_deg increments, that this spot's scans show clear
+        (hazard avoidance drives the arc rated best for both hazard and
+        heading to the goal: GESTALT, Goldberg 2002, arc selection steps 4-7). The lidar measures from where the Scout truly is, so
+        where its believed position sits elsewhere in its cell a hazard at the
+        cell's edge can bar a move the record shows open, and a retry of the
+        same move would be refused again. Returns the distance moved, 0 if no
+        heading is clear."""
+        b = self.believed()
+        v = np.asarray(target, np.float64) - b
+        if float(np.hypot(*v)) < 1e-6:
+            return 0.0
+        base = math.atan2(v[1], v[0])
+        d = self.s.step_m
+        n = int(self.s.aside_max_deg // self.s.aside_step_deg)
+        for k in range(1, n + 1):
+            for sg in (1, -1):
+                a = base + sg * math.radians(k * self.s.aside_step_deg)
+                u = np.array([math.cos(a), math.sin(a)])
+                seen = self.lidar.ahead(self.true, u * d)
+                if seen == "unseen":
+                    self.look(a)
+                    seen = self.lidar.ahead(self.true, u * d)
+                if seen == "clear":
+                    return self.step(b + u * d, face=face)
+        return 0.0
+
     def check_battery(self):
         """docs/spec.md step 7. Every Settings.home_check_m the way home is
         planned in full (home_plan); in between, the driving distance to the
@@ -581,6 +610,8 @@ class Sortie:
                 # the path ends at the free cell nearest a target on no-go ground
                 return "nopath" if float(np.hypot(*(target - self.believed()))) > tol else "arrived"
             d = self.step(path[k], face=face)
+            if d == 0.0:
+                d = self.step_aside(path[k], face=face)
             if d == 0.0:
                 refused += 1
                 if refused >= 3:

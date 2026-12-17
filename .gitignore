@@ -12,6 +12,5 @@ data/
 frames/
 *.mp4
 # mailboxes: shared by all worktrees at an absolute path, never committed
-ops/mailboxes/
 # local Claude Code config and worker folders
 .claude/

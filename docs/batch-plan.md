@@ -20,7 +20,7 @@ one night with two runs side by side.
 Scout-sortie. Longer spacings took up to 27 min per Scout-sortie
 (`fix-e95-cal2`, older code). With `--jobs 2` the batch takes about 13 h.
 Read free memory before each launch and say the figures first
-(`ops/HANDOFF.md`).
+(`docs/HANDOFF.md`).
 
 **Worlds.** A world's crater density, drift and dock error come from its
 seed alone, the same at every site (`sim/campaign.py`

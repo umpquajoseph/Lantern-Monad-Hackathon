@@ -8,10 +8,10 @@ figures, and Mission Control replays any run.
 
 ## Start here
 
-1. `ops/HANDOFF.md`: where things stand and what is next.
+1. `docs/HANDOFF.md`: where things stand and what is next.
 2. `docs/campaign-spec.md`: scope and intent. It wins over anything else.
 3. Your brief in `docs/briefs/`, if you are a worker.
-4. `ops/PROTOCOL.md`: how sessions talk through the mailboxes.
+4. `C:\ops\CLAUDE.md`: how sessions talk through the shared mailboxes.
 
 Never take scope, tasks or formats from git history or old mail.
 
@@ -41,7 +41,10 @@ Never take scope, tasks or formats from git history or old mail.
 - **`main` takes merges only when Joseph says so.** Each worker has its own
   branch. Commit and push early.
 - **Worker folders live in `.claude\worktrees\<handle>`**, never beside the
-  repo. See `ops/PROTOCOL.md`.
+  repo. The leader makes one with `git worktree add .claude/worktrees/<handle>
+  <branch>`. Before removing one, `rmdir` any link inside it first.
+- **Reports add one section** to the ops form: **What I changed from the
+  brief, and why**.
 - **Formats change only with notice.** Changing `docs/handoffs.md` means
   telling the others and updating it in the same commit.
 - **No secrets in the repo.** Keys live in `.env` (git-ignored).

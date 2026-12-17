@@ -89,7 +89,7 @@ class Settings:
                                          "least, one not yet used this sortie is taken; one image spacing")
     fix_due_grace: float = S(0.2, ASSUMED + "; a fix planned at a landmark is kept when lidar detours bring "
                                      "it due early, if the landmark is reached within this share of the "
-                                     "spacing past due; otherwise the Scout fixes at the nearest landmark")
+                                     "spacing past due; otherwise the Scout fixes at the landmark ahead (Sortie.due_landmark)")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
                                         "image spacing of draft 4.1 is used")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")
@@ -125,6 +125,11 @@ class Settings:
 
     home_check_m: float = S(100.0, NUMERICS + "; the way home and its fixes are re-planned this often")
     step_m: float = S(1.0, NUMERICS + "; one drive step, the run ground's cell")
+    aside_step_deg: float = S(15.0, ASSUMED + "; after a refused step, headings tried either side of it in "
+                                       "this increment (GESTALT, Goldberg 2002, arc selection steps 4-7: the arc "
+                                       "rated best for hazard and heading to the goal is driven)")
+    aside_max_deg: float = S(90.0, ASSUMED + "; the furthest a step aside turns from the refused heading: "
+                                      "no step backward")
     carrot_m: float = S(30.0, NUMERICS + "; how far along the route the local planner aims")
     carrot_turn_deg: float = S(30.0, NUMERICS + "; the carrot stops where the route ahead has turned this far "
                                      "from the Scout's stretch, so curves (a pass planned round a landmark) are "

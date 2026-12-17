@@ -29,13 +29,19 @@ it is, so its position error changes what its camera and lidar see.
    filter corrects only on these images. Routes, survey lanes included,
    are planned to pass landmarks where that costs little. If the
    distance since the last fix reaches the spacing with no landmark
-   passed, the Scout leaves its route for the cheapest landmark, drives a
-   half circle 10 m outside its rim, and returns to the route where it
-   left. If no rim is seen, it completes the circle once. If that sees
-   none either, it fixes at the next landmark. A landmark whose drive back
-   to the route is itself the spacing or more is skipped; the Scout drives
-   on and fixes late at the first landmark in reach. How much of a landmark a
-   pass must see to count is a named parameter marked `assumed`.
+   passed, the Scout leaves its route for the cheapest landmark ahead on
+   it, one the route still closes on from where the Scout is. It drives a
+   half circle 10 m outside the rim, then rejoins the route at the point
+   nearest where the half circle ends, no earlier than where the route
+   passes the landmark, so the fix leaves it further along its route.
+   With no landmark ahead in reach, it takes the cheapest landmark behind
+   it and returns to the route where it left, but not again until it has
+   gone on the spacing along its route; until then it drives on and fixes
+   late at the first landmark in reach. If no rim is seen, it completes
+   the circle once. If that sees none either, it fixes at the next
+   landmark. A landmark whose drive back from the Scout is itself the
+   spacing or more is skipped. How much of a landmark a pass must see to
+   count is a named parameter marked `assumed`.
 5. **Crater sightings.** The camera runs throughout the sortie and logs
    every rim the map lacks, with its estimated position and size.
 6. **Ice readings.** The neutron spectrometer reads every 5 m. Each reading

@@ -647,7 +647,14 @@ class Sortie:
         s_cum = polyline_s(route)
         s = 0.0
         idle = 0
+        # progress is measured along the route as given (base), the furthest point
+        # reached on it: re-planning the passes on the rest of the route starts a
+        # new followed route at s = 0, and a measure along that one would count
+        # the same metres of the given route again after every re-plan
         odo_progress = self.odo
+        base_best = 0.0
+        self.base_reached = 0.0
+        fixes_idle = 0                  # fixes since the last progress along the route
         self.plan_lm = -1
 
         def base_at(b, s_route):
@@ -685,9 +692,12 @@ class Sortie:
             s, off = project(route, s_cum, b, max(int(np.searchsorted(s_cum, s) - 2), 0),
                              int(np.searchsorted(s_cum, s + 3 * carrot)) + 1)
             s = max(s, s_prev)
-            self.progress += s - s_prev
-            if s > s_prev + 0.5:
+            sb_now = base_at(b, s)
+            if sb_now > base_best + 0.5:
+                self.progress += sb_now - base_best
+                base_best = self.base_reached = sb_now
                 odo_progress = self.odo
+                fixes_idle = 0
             self.route_s = s
             if s_cum[-1] - s < 1.0 and float(np.hypot(*(route[-1] - b))) < 1.5:
                 return
@@ -700,7 +710,9 @@ class Sortie:
             self.plan_lm = nxt["map_id"] if nxt is not None and s >= nxt["s"] else -1
             wait = (self.pass_ is not None and self.since_fix <= grace) or (
                 nxt is not None and self.since_fix + max(nxt["s"] - s, 0.0) <= grace)
-            if self.since_fix >= sp and not wait and self.odo >= self.detour_odo:
+            # once fixes have left the Scout no further along its route stall_fixes
+            # times, the route is given up below (stalled) rather than fixed at again
+            if self.since_fix >= sp and not wait and self.odo >= self.detour_odo and fixes_idle < self.s.stall_fixes:
                 lm = self.due_landmark(route, s_cum, s)
                 if lm is None:
                     self.none_in_reach = True
@@ -709,6 +721,7 @@ class Sortie:
                     odo0 = self.odo
                     s = self.due_fix(lm, route, s_cum, s)
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
+                    fixes_idle += 1
                     self.resets += 1
                     continue    # the route resumes where it was rejoined
             # a fix planned in time can fall due before its landmark when lidar
@@ -716,7 +729,7 @@ class Sortie:
             # is reached within Settings.fix_due_grace of the spacing past due;
             # beyond that, docs/spec.md step 4 fixes when due, so fix at the
             # landmark ahead now (due_landmark) and plan the rest of the route again
-            if (thread and lms and not lms[0]["late"]
+            if (thread and lms and not lms[0]["late"] and fixes_idle < self.s.stall_fixes
                     and self.since_fix + max(lms[0]["s"] - s, 0.0) > (1 + self.s.fix_due_grace) * self.spacing()
                     and self.since_fix >= self.spacing()
                     and math.hypot(b[0] - lms[0]["x"], b[1] - lms[0]["y"]) > lms[0]["r"] + 1.0):
@@ -726,6 +739,7 @@ class Sortie:
                     odo0 = self.odo
                     s = self.due_fix(lm, route, s_cum, s)
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
+                    fixes_idle += 1
                     b = self.believed()
                     sb = base_at(b, s)
                     sb = base_s = base_off = max(sb, base_s)    # the rest never starts behind the last start
@@ -756,6 +770,7 @@ class Sortie:
                 # a fix's own driving (docs/spec.md step 4: out to the circle, the half
                 # circle, the full circle once) is not a stall along the route
                 odo_progress += self.odo - odo0
+                fixes_idle += 1
                 if thread and self.since_fix >= self.odo - odo0 and s_cum[-1] - s > 1.0:
                     # no image corrected the belief: plan the rest of the route
                     # through its landmarks again from the distance now driven,
@@ -805,7 +820,9 @@ class Sortie:
             if capped and float(np.hypot(*(target - b))) <= 3.0:
                 lms[0]["s"] = min(lms[0]["s"], s)        # at the landmark's point: fix now
                 continue
-            stalled = self.odo - odo_progress > self.s.stall_m
+            # a fix's own driving is not a stall, but fixes that leave the Scout no
+            # further along its route are
+            stalled = self.odo - odo_progress > self.s.stall_m or fixes_idle >= self.s.stall_fixes
             # every drive stops where the fix falls due, so the due check above
             # comes then (docs/spec.md step 4); past due it comes every couple of metres
             chunk = min(10.0, max(self.spacing() - self.since_fix, 2.0))
@@ -1349,36 +1366,45 @@ class Sortie:
         route passes the landmark). A fix is the stretch of the lane pattern
         that bends round a landmark's circle, not a trip off the lanes; a
         crater the lanes pass again may serve again, unused ones first. Where
-        a lane cannot be driven, the pattern resumes at the next one."""
+        a lane cannot be driven, the pattern resumes at the next one: the lane
+        after the furthest the Scout reached along the route (follow's
+        base_reached), so lanes already driven are not driven again."""
         k0 = 0
         while k0 < len(lanes):
             self.blocks_used[-1]["lane_end"] = lane0 + k0
+            route, starts = self.lane_route(lanes[k0:])
             try:
-                self.follow(self.lane_route(lanes[k0:]), "survey")
+                self.follow(route, "survey")
                 return
             except Stuck as e:
-                b = self.believed()
-                k = k0 + int(np.argmin([seg_dist(b, a, z) for a, z in lanes[k0:]]))
+                k = k0 + self.lane_at(starts)
                 self.ev("goal_dropped", goal=f"block {blk_id} lane {lane0 + k}", reason=str(e))
                 k0 = k + 1
             except TurnHome:
                 # the block resumes at the lane the Scout is on
-                b = self.believed()
-                k = k0 + int(np.argmin([seg_dist(b, a, z) for a, z in lanes[k0:]]))
-                self.blocks_used[-1]["lane_end"] = lane0 + k
+                self.blocks_used[-1]["lane_end"] = lane0 + k0 + self.lane_at(starts)
                 raise
+
+    def lane_at(self, starts):
+        """Index, among the lanes of the route last followed, of the lane the
+        Scout had reached: the last lane starting at or before the furthest
+        point reached along that route (follow's base_reached)."""
+        return max(int(np.searchsorted(starts, self.base_reached, side="right")) - 1, 0)
 
     def lane_route(self, lanes):
         """One route along the lanes from here: each lane by Knowledge.lane_leg,
         and from one lane's end to the next lane's start planned on the
-        orbital map."""
+        orbital map. Returns the route and each lane's start as arc length
+        along it."""
         out = [self.believed()]
+        starts = []
         for a, z in lanes:
             leg = self.know.route(out[-1], np.asarray(a, np.float64), margin_m=60.0)
             if leg is not None:
                 out.extend(leg[1:])
+            starts.append(float(polyline_s(np.array(out))[-1]))
             out.extend(self.know.lane_leg(out[-1], z)[1:])
-        return np.array(out)
+        return np.array(out), np.array(starts)
 
 
 

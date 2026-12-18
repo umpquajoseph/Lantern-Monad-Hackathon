@@ -143,6 +143,7 @@ class Settings:
     hazard_pad_cells: int = S(1, ASSUMED + "; lidar hazards widened by this many cells for the drift between "
                                           "seeing a hazard and passing it")
     stall_m: float = 150.0              # assumed: driving with no progress along a route before it is replanned
+    stall_fixes: int = 3                # assumed: fixes in a row with no progress along a route before it is replanned
     pocket_escape_m: float = 6.0        # assumed: furthest the planner may step out of a sealed pocket of no-go cells
     home_lidar_m: float = S(100.0, ASSUMED + "; when the map alone has no route home, the home plan lays the "
                                    "lidar's recent view over it this far round the Scout")

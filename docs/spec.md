@@ -18,6 +18,12 @@ it is, so its position error changes what its camera and lidar see.
    every Scout and every sortie.
 2. **Drive.** Routes are planned on the shared crater map. The lidar keeps
    the Scout off ground steeper than 15° and out of crater interiors.
+   Headway is measured along the route as planned, to the furthest point
+   reached. A route on which the Scout gains no headway over a named
+   distance of driving, or over a named number of fixes in a row (both
+   marked `assumed`), is given up. A survey resumes at the lane after the
+   furthest lane reached. A route to a block or home is planned again once
+   from the map, then given up.
 3. **Dead reckoning.** Between fixes, wheel odometry gives distance with 2%
    drift. A star tracker and inertial unit give heading, taken as exact.
 4. **Position fixes.** The paper's Table 1 spacing is the most a Scout

@@ -16,7 +16,8 @@ it is, so its position error changes what its camera and lidar see.
 1. **Leave the dock.** The Scout starts from the dock's position on the
    orbital map. That position carries a registration error, shared by
    every Scout and every sortie.
-2. **Drive.** Routes are planned on the shared crater map. The lidar keeps
+2. **Drive.** Routes are planned on the shared crater map, with what the
+   lidar has recently seen near the Scout laid over it. The lidar keeps
    the Scout off ground steeper than 15° and out of crater interiors.
    Headway is measured along the route as planned, to the furthest point
    reached. A route on which the Scout gains no headway over a named

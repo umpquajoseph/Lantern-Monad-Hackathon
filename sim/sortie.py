@@ -226,17 +226,23 @@ class Sortie:
         fix_m = float(sum(self.fix_odo)) + self.back_m
         return max((self.odo - fix_m) / self.progress, 1.0)
 
+    def plan_route(self, a_xy, b_xy, margin_m=200.0):
+        """A route from a to b on the map with the lidar's recent view laid over
+        it within Settings.home_lidar_m of a (blocked_near), as the drive
+        itself sees the ground: where the map leaves a gap the lidar has seen
+        closed, the route goes round, and where the map closes ground the
+        lidar has seen clear (the Scout drove in), it may pass. The map alone
+        when the overlay leaves no route."""
+        route = self.know.route(a_xy, b_xy, blocked=self.blocked_near(a_xy, self.s.home_lidar_m), margin_m=margin_m)
+        return route if route is not None else self.know.route(a_xy, b_xy, margin_m=margin_m)
+
     def home_plan(self):
         """The way home as the Scout would drive it now: the route to the
         believed dock on its map, planned through the landmarks of its fixes.
         Driving outside the half circles is scaled by detour(), the half
         circles by fix_cost_factor(). Returns (metres, fixes, route m)."""
         b = self.believed()
-        route = self.know.route(b, self.W.dock_map)
-        if route is None:
-            # the map alone may close off ground the lidar has seen clear (the
-            # Scout drove in): plan again with its recent view over the map near it
-            route = self.know.route(b, self.W.dock_map, blocked=self.blocked_near(b, self.s.home_lidar_m))
+        route = self.plan_route(b, self.W.dock_map)
         if route is None:
             return np.inf, 0, np.inf
         lms = due_detours(route, self.crater_map, self.since_fix, self.spacing(), self.s.fix_crater_d_m,
@@ -842,7 +848,7 @@ class Sortie:
                 else:
                     # replan from the orbital map to the route's end, once
                     why = getattr(self, "plan_fail", None)
-                    fresh = None if replanned or kind == "survey" else self.know.route(b, route[-1])
+                    fresh = None if replanned or kind == "survey" else self.plan_route(b, route[-1])
                     why = "no progress along the route" if stalled else why
                     self.ev("replan", kind=kind, s=s, why=why, believed=b, ok=fresh is not None)
                     if fresh is None:
@@ -1169,7 +1175,7 @@ class Sortie:
         the centre included; the whole radius with none rejects; the battery
         rule leaves it open."""
         c = np.array([f["x"], f["y"]])
-        route = self.know.route(self.believed(), c)
+        route = self.plan_route(self.believed(), c)
         if route is not None:
             self.follow(route, "out")
         r95_me = self.nav.estimate()[2]
@@ -1237,7 +1243,7 @@ class Sortie:
 
     def drill_at(self, f):
         """A drill deferred from an earlier sortie: go back to the confirmed spot and drill."""
-        route = self.know.route(self.believed(), np.array(f["confirmed_at"]))
+        route = self.plan_route(self.believed(), np.array(f["confirmed_at"]))
         if route is not None:
             self.follow(route, "out")
         self.drill(f)
@@ -1285,7 +1291,7 @@ class Sortie:
                         self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
                         continue
                     self.activity = OUT
-                    route = self.know.route(self.believed(), np.array(lanes[0][0]))
+                    route = self.plan_route(self.believed(), np.array(lanes[0][0]))
                     if route is None:
                         self.ev("stuck", reason=f"no route to block {blk['id']}")
                         self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
@@ -1304,7 +1310,7 @@ class Sortie:
                 pass
             self.returning = True
             self.activity = HOME
-            route = self.know.route(self.believed(), W.dock_map)
+            route = self.plan_route(self.believed(), W.dock_map)
             if route is None:
                 raise Stuck("no route home")
             self.follow(route, "home")
@@ -1399,7 +1405,8 @@ class Sortie:
         out = [self.believed()]
         starts = []
         for a, z in lanes:
-            leg = self.know.route(out[-1], np.asarray(a, np.float64), margin_m=60.0)
+            leg = (self.plan_route(out[-1], np.asarray(a, np.float64), margin_m=60.0) if len(out) == 1 else
+                   self.know.route(out[-1], np.asarray(a, np.float64), margin_m=60.0))
             if leg is not None:
                 out.extend(leg[1:])
             starts.append(float(polyline_s(np.array(out))[-1]))

@@ -44,8 +44,10 @@ it is, so its position error changes what its camera and lidar see.
    With no landmark ahead in reach, it takes the cheapest landmark behind
    it and returns to the route where it left, but not again until it has
    gone on the spacing along its route; until then it drives on and fixes
-   late at the first landmark in reach. If no rim is seen, it completes
-   the circle once. If that sees none either, it fixes at the next
+   late at the first landmark in reach. A landmark is taken for a half
+   circle only when its whole circle is clear of ground the map holds
+   no-go (other craters, steep ground), since a fix that sees no rim
+   completes it. If no rim is seen, it completes the circle once. If that sees none either, it fixes at the next
    landmark. A landmark whose drive back from the Scout is itself the
    spacing or more is skipped. How much of a landmark a pass must see to
    count is a named parameter marked `assumed`.

@@ -247,7 +247,7 @@ class Sortie:
             return np.inf, 0, np.inf
         lms = due_detours(route, self.crater_map, self.since_fix, self.spacing(), self.s.fix_crater_d_m,
                           self.standoff(), self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg,
-                          detour=self.detour())
+                          detour=self.detour(), exclude=self.blocked_circles())
         arcs = sum(lm["cost"] for lm in lms)
         L = float(polyline_s(route)[-1]) * self.detour()
         return L + arcs * self.fix_cost_factor(), len(lms), L
@@ -261,6 +261,28 @@ class Sortie:
         if self.s.fix_offset_adds_r95:
             o = min(o + self.nav.estimate()[2], CameraModel().gate_m - self.s.fix_gate_margin_m)
         return o
+
+    def blocked_circles(self):
+        """docs/spec.md step 4: map ids of the landmarks whose fix circle,
+        standoff() outside the rim, crosses ground the map holds no-go (other
+        craters, steep ground). These are not taken for a half circle; the
+        circle is checked whole, since a fix that sees no rim completes it."""
+        off = self.standoff()
+        cm = np.asarray(self.crater_map, np.float64).reshape(-1, 3)
+        key = (round(off, 1), len(cm), id(self.know.blocked))
+        if getattr(self, "_circles_key", None) != key:
+            g = self.W.geom
+            rows = self.lm_rows[self.lm_rows < len(cm)]
+            r = cm[rows, 2] / 2 + off
+            n = int(math.ceil(2 * math.pi * float(r.max(initial=0.0)) / g.cell)) + 1
+            th = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
+            x = cm[rows, 0, None] + r[:, None] * np.cos(th)
+            y = cm[rows, 1, None] + r[:, None] * np.sin(th)
+            i = np.clip(np.rint((y - g.y0) / g.cell).astype(int), 0, g.shape[0] - 1)
+            j = np.clip(np.rint((x - g.x0) / g.cell).astype(int), 0, g.shape[1] - 1)
+            self._circles = {int(k) for k in rows[self.know.blocked[i, j].any(axis=1)]}
+            self._circles_key = key
+        return self._circles
 
     def bound_limit(self):
         """The 95% bound at which a fix falls due (Settings.fix_on_bound): the
@@ -866,7 +888,7 @@ class Sortie:
                            self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg)
         route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.spacing(),
                                       self.s.fix_crater_d_m, off, self.s.fix_landmark_off_m,
-                                      exclude={self.last_landmark}, rejoin_m=rejoin,
+                                      exclude={self.last_landmark}, rejoin_m=rejoin, no_circle=self.blocked_circles(),
                                       detour=self.detour(), cover_m=self.s.footprint_radius_m,
                                       blocked=self.know.blocked, geom=self.W.geom, covered=self.driven(),
                                       used=self.fixed_at, reuse_slack_m=self.s.fix_reuse_slack_m,
@@ -894,8 +916,9 @@ class Sortie:
         where it left)."""
         cm = np.asarray(self.crater_map, np.float64)
         lo, hi = self.s.fix_crater_d_m
+        no_circle = self.blocked_circles()
         ok = [int(k) for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
-              if int(k) != self.last_detour and int(k) not in self.unreachable]
+              if int(k) != self.last_detour and int(k) not in self.unreachable and int(k) not in no_circle]
         if not ok:
             return None
         off = self.standoff()

@@ -30,10 +30,9 @@ from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
 from sim.ice import Ice
 from sim.lidar import Lidar
-from sim.plan import (GridGeom, Knowledge, due_candidates, due_detours, floor_view, high_side, pass_marks, point_at,
-                       polyline_s, project, route_headings, thread_landmarks)
+from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
-from sim.settings import CameraModel, Footprint, Settings, TerrainParams, WorldRanges
+from sim.settings import CameraModel, Footprint, Settings, WorldRanges
 from sim.terrain import campaign_world
 
 OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in ACTIVITIES)
@@ -252,7 +251,7 @@ class Sortie:
             return np.inf, 0, np.inf
         lms = due_detours(route, self.crater_map, self.since_fix, self.spacing(), self.s.fix_crater_d_m,
                           self.standoff(), self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg,
-                          detour=self.detour(), exclude=self.blocked_circles() | self.no_view())
+                          detour=self.detour(), exclude=self.blocked_circles())
         arcs = sum(lm["cost"] for lm in lms)
         L = float(polyline_s(route)[-1]) * self.detour()
         return L + arcs * self.fix_cost_factor(), len(lms), L
@@ -288,36 +287,6 @@ class Sortie:
             self._circles = {int(k) for k in rows[self.know.blocked[i, j].any(axis=1)]}
             self._circles_key = key
         return self._circles
-
-    def views(self):
-        """docs/spec.md step 4 (high side), from the Scout's map alone: for each
-        landmark, the middle angle of the half circle standoff() outside its rim
-        from whose viewpoints the near rim most often hides a stretch of the
-        bowl at least CameraModel.disc_range_m long, the range jump the camera
-        finds a leading edge by (plan.floor_view on the map's LOLA heights,
-        plan.high_side), and whether that share of the half circle's viewpoints
-        reaches Settings.fix_view_min_share. Returns {map id: (angle, ok,
-        edge)}, edge (Settings.fix_view_points,) True at the viewpoints (angle
-        2 pi j / n) that show a leading edge."""
-        off = self.standoff()
-        cm = np.asarray(self.crater_map, np.float64).reshape(-1, 3)
-        key = (round(off, 1), len(cm))
-        if getattr(self, "_views_key", None) != key:
-            w = self.W.w
-            rows = self.lm_rows[self.lm_rows < len(cm)]
-            jump = floor_view(w.height, w.x0, w.y0, w.cell, cm[rows], cm[rows, 2] / 2 + off, self.s.fix_view_points,
-                              self.s.camera_height_m, self.s.fix_view_dd, TerrainParams().rim_frac)
-            edge = jump >= CameraModel().disc_range_m
-            ang, ok, _ = high_side(edge, self.s.fix_view_min_share)
-            self._views = {int(k): (float(a), bool(o), e) for k, a, o, e in zip(rows, ang, ok, edge)}
-            self._no_view = {int(k) for k, o in zip(rows, ok) if not o}
-            self._views_key = key
-        return self._views
-
-    def no_view(self):
-        """Map ids of the craters with no high side (views): not landmarks."""
-        self.views()
-        return self._no_view
 
     def bound_limit(self):
         """The 95% bound at which a fix falls due (Settings.fix_on_bound): the
@@ -925,7 +894,7 @@ class Sortie:
                            self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg)
         route, lms = thread_landmarks(route, self.crater_map, self.since_fix, self.spacing(),
                                       self.s.fix_crater_d_m, off, self.s.fix_landmark_off_m,
-                                      exclude={self.last_landmark} | self.no_view(), rejoin_m=rejoin, no_circle=self.blocked_circles(),
+                                      exclude={self.last_landmark}, rejoin_m=rejoin, no_circle=self.blocked_circles(),
                                       detour=self.detour(), cover_m=self.s.footprint_radius_m,
                                       blocked=self.know.blocked, geom=self.W.geom, covered=self.driven(),
                                       used=self.fixed_at, reuse_slack_m=self.s.fix_reuse_slack_m,
@@ -940,12 +909,9 @@ class Sortie:
         route takes when a fix falls due with no pass. Of the mapped craters
         in the landmark size range whose way back from here (centre distance
         plus circle radius, d/2 + standoff()) is under the spacing, not the
-        landmark of the last half circle, nor one whose circle the Scout failed
-        to reach this sortie, nor one whose circle is blocked on the map
-        (blocked_circles) or with no high side (no_view): the one nearest the
-        believed position, out to its circle and, if neither half circle from
-        there is on a high side, round to the nearer end of its high-side half
-        circle, among those ahead on the route (plan.due_candidates: the route
+        landmark of the last half circle nor one whose circle the Scout failed
+        to reach this sortie: the one whose circle is nearest the believed
+        position among those ahead on the route (plan.due_candidates: the route
         from s still closes on them). With none ahead, the one nearest among
         those behind, unless the Scout took one behind less than the spacing
         of route progress ago. One not fixed at this sortie is taken if its
@@ -956,7 +922,7 @@ class Sortie:
         where it left)."""
         cm = np.asarray(self.crater_map, np.float64)
         lo, hi = self.s.fix_crater_d_m
-        no_circle = self.blocked_circles() | self.no_view()
+        no_circle = self.blocked_circles()
         ok = [int(k) for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
               if int(k) != self.last_detour and int(k) not in self.unreachable and int(k) not in no_circle]
         if not ok:
@@ -976,17 +942,6 @@ class Sortie:
                      for k, Dk, rk in zip(ok, D, r) if Dk + rk < self.spacing()]
             if not cands:
                 return None
-        for cd in cands:
-            # where the half circle from the nearest circle point is not on a high
-            # side (fix), the way out runs on round the circle to the nearer end of
-            # the high-side half circle
-            x, y, d = (float(v) for v in cm[cd["k"], :3])
-            rk = d / 2 + off
-            th_b = math.atan2(b[1] - y, b[0] - x)
-            if self.in_view(cd["k"], th_b, 1) or self.in_view(cd["k"], th_b, -1):
-                continue
-            th, _ = self.high_entry(cd["k"], (x, y), rk, b)
-            cd["gap"] += rk * abs((th - th_b + math.pi) % (2 * math.pi) - math.pi)
         best = min(cands, key=lambda c: c["gap"])
         fresh = [c for c in cands if c["k"] not in self.fixed_at]
         un = min(fresh, key=lambda c: c["gap"]) if fresh else None
@@ -1020,10 +975,9 @@ class Sortie:
 
     def fix(self, lm, route, s_cum, s_now):
         """docs/spec.md step 4: a half circle d/2 + standoff() round the landmark
-        (10 m, plus the 95% bound at the fix's start if Settings.fix_offset_adds_r95)
-        on a high side (in_view, high_entry), an image every 10 m, body turned
-        to the landmark; if no image corrects the belief, the rest of the
-        circle once."""
+        (10 m, plus the 95% bound at the fix's start if Settings.fix_offset_adds_r95),
+        an image every 10 m, body turned to the landmark; if no image corrects
+        the belief, the rest of the circle once."""
         prev = self.activity
         if self.pass_ is not None:
             p = self.pass_
@@ -1045,26 +999,21 @@ class Sortie:
                 late=lm["late"], behind=lm.get("behind", False), legs_m=lm.get("legs", [0.0, 0.0]),
                 waste_m=lm.get("waste_m"), unused_id=lm.get("unused_id", -1), unused_waste_m=lm.get("unused_waste_m"))
         b = self.believed()
-        dths = sorted(np.radians(np.arange(-90, 91, 5)), key=abs)
-        if "sign" in lm:
-            sign = lm["sign"]           # the side the route was planned round
-            th0 = math.atan2(*(b - c)[::-1])
-        else:
-            # a landmark taken off the route: from the circle point nearest the Scout,
-            # round the side nearer the route ahead, if that side is a high side
-            # (docs/spec.md step 4); else the high side (views), entered at whichever
-            # of its ends is nearer the Scout and driven to the other
-            th0, sign = self.usual_side(c, r, b, route, s_cum, s_now)
-            if not self.in_view(lm["map_id"], th0, sign):
-                th0, sign = self.high_entry(lm["map_id"], c, r, b)
-                dths = sign * np.radians(np.arange(0, 91, 5))
-        # enter at the first point of the circle, from that end on, not known no-go
-        for dth in dths:
+        th0 = math.atan2(*(b - c)[::-1])
+        # enter at the point of the circle nearest the Scout that is not known no-go
+        for dth in sorted(np.radians(np.arange(-90, 91, 5)), key=abs):
             q = c + r * np.array([math.cos(th0 + dth), math.sin(th0 + dth)])
             if not self.blocked_at(*self.W.geom.cell_of(*q)):
                 th0 += dth
                 break
-        self.ev("fix_side", fix=self.fix_id, map_id=lm["map_id"], start_deg=math.degrees(th0), sign=int(sign))
+        if "sign" in lm:
+            sign = lm["sign"]           # the side the route was planned round
+        else:
+            # a landmark taken off the route: go round the side nearer the route ahead
+            ahead = point_at(route, s_cum, s_now + 2 * r + self.s.carrot_m)
+            mids = [c + r * np.array([math.cos(th0 + sg * math.pi / 2), math.sin(th0 + sg * math.pi / 2)])
+                    for sg in (1, -1)]
+            sign = 1 if np.hypot(*(mids[0] - ahead)) <= np.hypot(*(mids[1] - ahead)) else -1
         images = used = 0
         result = "aborted"
         try:
@@ -1094,33 +1043,6 @@ class Sortie:
                     odo_spent=self.odo - odo0)
             self.activity = prev
             self.fix_id = -1
-
-    def in_view(self, k, th0, sign):
-        """Whether the half circle of landmark k from angle th0, sign 1
-        counter-clockwise, is on a high side: the share of its viewpoints
-        (views) showing a leading edge reaches Settings.fix_view_min_share."""
-        edge = self.views()[int(k)][2]
-        n = len(edge)
-        th = th0 + sign * np.linspace(0.0, math.pi, n // 2 + 1)
-        j = np.rint(th / (2 * math.pi) * n).astype(int) % n
-        return bool(edge[j].mean() >= self.s.fix_view_min_share)
-
-    def high_entry(self, k, c, r, b):
-        """(start angle, sign) of landmark k's high-side half circle (views)
-        entered at the end nearer believed position b: sign 1 runs
-        counter-clockwise from the start."""
-        mid = self.views()[int(k)][0]
-        ends = [(mid - math.pi / 2, 1), (mid + math.pi / 2, -1)]
-        return min(ends, key=lambda e: math.hypot(c[0] + r * math.cos(e[0]) - b[0], c[1] + r * math.sin(e[0]) - b[1]))
-
-    def usual_side(self, c, r, b, route, s_cum, s_now):
-        """(start angle, sign) of the half circle entered at the circle point
-        nearest believed position b, round the side nearer the route ahead."""
-        th0 = math.atan2(*(b - c)[::-1])
-        ahead = point_at(route, s_cum, s_now + 2 * r + self.s.carrot_m)
-        mids = [c + r * np.array([math.cos(th0 + sg * math.pi / 2), math.sin(th0 + sg * math.pi / 2)])
-                for sg in (1, -1)]
-        return th0, (1 if np.hypot(*(mids[0] - ahead)) <= np.hypot(*(mids[1] - ahead)) else -1)
 
     def arc(self, c, r, th_start, sweep):
         """Crab along an arc of the circle, body to the centre, imaging every
@@ -1196,14 +1118,13 @@ class Sortie:
                 x, y, d = (float(v) for v in cm[self.no_pass, :3])
                 if abs(math.hypot(b[0] - x, b[1] - y) - (d / 2 + off)) > band:
                     self.no_pass = -1
-            no_view = self.no_view()
             near = self.lm_tree.query_ball_point(b, float(np.max(cm[self.lm_rows, 2])) / 2
                                                  + off + band)
             best = None
             for q in near:
                 k = int(self.lm_rows[q])
-                if k == self.no_pass or k in no_view:
-                    continue        # no_view: no high side, not a landmark (docs/spec.md step 4)
+                if k == self.no_pass:
+                    continue
                 x, y, d = (float(v) for v in cm[k, :3])
                 gap = abs(math.hypot(b[0] - x, b[1] - y) - (d / 2 + off))
                 # the landmark of a planned pass under way first, then the nearest band

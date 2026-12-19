@@ -17,9 +17,13 @@ fix correction so far), so a later fix carries old hazards with it and the
 record never needs rewriting. Odometry drifts within that frame, so a
 hazard is held only while the drift since it was seen stays inside its
 padding: hazard_pad_cells of ground cell over Settings.drift_frac metres of
-driving (1 m / 0.02 = 50 m). Older hazards are dropped and seen again when
-the Scout comes back in range, as rover hazard maps drop data away from the
-rover (GESTALT, Goldberg 2002 Table 1, grid-dist-timeout). The record keeps
+driving (1 m / 0.02 = 50 m). Beyond that a core hazard (or a refused step)
+is held widened by one more cell for each further 50 m of drift, until a
+route could have been given up for want of headway (Settings.stall_m),
+then dropped and seen again when the Scout comes back in range, as rover
+hazard maps drop data away from the rover (GESTALT, Goldberg 2002 Table 1,
+grid-dist-timeout). Held so, a Scout that turns back from a gap it saw
+closed is not sent into it again once it is out of range. The record keeps
 a hazard's core (the slope and crater test itself) apart from its padding. Where the
 record holds a recent view, it decides: the crater map blocks only ground
 the lidar has not seen in that time (docs/spec.md step 2: routes are planned
@@ -66,6 +70,10 @@ class Lidar:
         self.refused_odo = np.full(ground.shape, -np.inf, np.float32)  # odometer when a step across it was refused
         self.odo = 0.0
         self.memory_m = settings.hazard_pad_cells * ground.cell / settings.drift_frac
+        # core hazards and refusals older than memory_m are held, widened by a cell for
+        # each further memory_m of drift, for as long as a route may run without headway
+        # before it is given up (Settings.stall_m), so the replan that follows sees them
+        self.aged_steps = max(int(math.ceil(settings.stall_m / self.memory_m)) - 1, 0)
 
     def scan(self, true_xy, heading, belief_minus_dr):
         """One scan from the true pose. belief_minus_dr: (bx - x_dr, by - y_dr),
@@ -186,6 +194,20 @@ class Lidar:
         g = self.g
         sh_j = int(round(corr_xy[0] / g.cell))
         sh_i = int(round(corr_xy[1] / g.cell))
+        K = self.aged_steps
+        if K:
+            # widen the window by the largest aged widening, then crop
+            i0, j0, i1, j1 = win
+            haz, clr = self._window((i0 - K, j0 - K, i1 + K, j1 + K), sh_i, sh_j, K)
+            return haz[K:-K, K:-K], clr[K:-K, K:-K]
+        return self._window(win, sh_i, sh_j, 0)
+
+    def _window(self, win, sh_i, sh_j, K):
+        """window() over win with the record shifted by (sh_i, sh_j) cells. A
+        core hazard or refusal last seen k memory_m ago (1 <= k <= K) is held
+        widened by k cells, the drift since, except on cells the Scout drove
+        over or a scan saw clear within memory_m."""
+        g = self.g
         i0, j0, i1, j1 = win
         haz = np.zeros((i1 - i0, j1 - j0), bool)
         clr = np.zeros((i1 - i0, j1 - j0), bool)
@@ -198,7 +220,17 @@ class Lidar:
             recent = self.odo - self.seen_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             driven = self.odo - self.driven_odo[ca0:ca1, cb0:cb1] <= self.memory_m
             out = (slice(ca0 - a0, ca1 - a0), slice(cb0 - b0, cb1 - b0))
-            core = ((seen == 3) & recent) | (self.odo - self.refused_odo[ca0:ca1, cb0:cb1] <= self.memory_m)
+            age_s = self.odo - self.seen_odo[ca0:ca1, cb0:cb1]
+            age_r = self.odo - self.refused_odo[ca0:ca1, cb0:cb1]
+            core = ((seen == 3) & recent) | (age_r <= self.memory_m)
             haz[out] = core | ((seen == 2) & recent & ~driven)
             clr[out] = ((seen == 1) & recent) | (driven & ~core)
+            if K:
+                aged = np.zeros_like(core)
+                for k in range(1, K + 1):
+                    lo, hi = k * self.memory_m, (k + 1) * self.memory_m
+                    band = ((seen == 3) & (age_s > lo) & (age_s <= hi)) | ((age_r > lo) & (age_r <= hi))
+                    if band.any():
+                        aged |= binary_dilation(band, iterations=k)
+                haz[out] |= aged & ~clr[out]
         return haz, clr

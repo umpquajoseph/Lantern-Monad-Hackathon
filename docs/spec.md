@@ -17,8 +17,12 @@ it is, so its position error changes what its camera and lidar see.
    orbital map. That position carries a registration error, shared by
    every Scout and every sortie.
 2. **Drive.** Routes are planned on the shared crater map, with what the
-   lidar has recently seen near the Scout laid over it. The lidar keeps
-   the Scout off ground steeper than 15° and out of crater interiors.
+   lidar has recently seen near the Scout laid over it: every route, the
+   links between survey lanes and the half circles of fixes. The lidar keeps
+   the Scout off ground steeper than 15° and out of crater interiors. A
+   hazard it has seen, or ground it refused, is held until the Scout has
+   driven the give-up distance below beyond it, so a route is not planned
+   back through it before the route is given up.
    Headway is measured along the route as planned, to the furthest point
    reached. A route on which the Scout gains no headway over a named
    distance of driving, or over a named number of fixes in a row (both

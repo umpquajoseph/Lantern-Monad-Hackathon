@@ -887,7 +887,9 @@ class Sortie:
     def thread(self, route, log=True):
         """The route planned through its fix landmarks (sim/plan.py
         thread_landmarks), counting the distance driven since the last fix
-        and from here to the route's start. Returns (route, landmarks)."""
+        and from here to the route's start. Half circles are checked against
+        the map with the lidar's recent view laid over it (blocked_near), as
+        routes are. Returns (route, landmarks)."""
         rejoin = float(np.hypot(*(np.asarray(route[0]) - self.believed())))
         off = self.standoff()
         marks = pass_marks(route, self.crater_map, self.s.fix_crater_d_m, off,
@@ -896,7 +898,8 @@ class Sortie:
                                       self.s.fix_crater_d_m, off, self.s.fix_landmark_off_m,
                                       exclude={self.last_landmark}, rejoin_m=rejoin, no_circle=self.blocked_circles(),
                                       detour=self.detour(), cover_m=self.s.footprint_radius_m,
-                                      blocked=self.know.blocked, geom=self.W.geom, covered=self.driven(),
+                                      blocked=self.blocked_near(self.believed(), self.s.home_lidar_m),
+                                      geom=self.W.geom, covered=self.driven(),
                                       used=self.fixed_at, reuse_slack_m=self.s.fix_reuse_slack_m,
                                       arc_deg=self.s.fix_pass_plan_arc_deg, free_marks=marks)
         if log:
@@ -1436,14 +1439,13 @@ class Sortie:
 
     def lane_route(self, lanes):
         """One route along the lanes from here: each lane by Knowledge.lane_leg,
-        and from one lane's end to the next lane's start planned on the
-        orbital map. Returns the route and each lane's start as arc length
+        and from one lane's end to the next lane's start by plan_route (the
+        map with the lidar's recent view laid over it). Returns the route and each lane's start as arc length
         along it."""
         out = [self.believed()]
         starts = []
         for a, z in lanes:
-            leg = (self.plan_route(out[-1], np.asarray(a, np.float64), margin_m=60.0) if len(out) == 1 else
-                   self.know.route(out[-1], np.asarray(a, np.float64), margin_m=60.0))
+            leg = self.plan_route(out[-1], np.asarray(a, np.float64), margin_m=60.0)
             if leg is not None:
                 out.extend(leg[1:])
             starts.append(float(polyline_s(np.array(out))[-1]))

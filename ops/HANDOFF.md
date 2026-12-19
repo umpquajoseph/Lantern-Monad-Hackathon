@@ -58,6 +58,26 @@ runs, 68 home with reserve, 26 lost, 8 stuck) but is not for the paper: it
 carries the livelock. Rerun the batch under a new name once the leader has
 checked the worker's before and after sorties.
 
+**18 Dec, 18:25: gate passed on merge 38816cb; the batch waits for a word in chat.**
+Branch `claude/lantern-highside-20435e` is merged: lidar refusals are held
+to the give-up distance and seen by every planner, a Scout stops on an
+empty battery (new outcome `flat`), the last stretch to the dock has a
+limit, the clear-circle rule is in, the high-side rule was tested and
+dropped (spec "Rules on trial"). Nine gate sorties on the merged code
+(`gate4-*` three dense, `gate5-*` six): all home, all rule checks pass,
+7 to 19 minutes each. One still shows heavy re-driving: dense ground, 4%
+drift, 80 m spacing, a few reused landmarks (41% of survey distance on
+fixes); classed a finding, not a bug. The earlier line below, "a landmark
+uphill of the Scout is out of the mast's view", is wrong: the frame shows
+the rim. Fixes fail because one image corrects little (A24 Alg. 1), the
+mapped crater positions are 1 to 4 m off (assumed 2 m per axis), and all
+marks are scored against the one landmark (A24 "Orbital Crater Ground
+Truth"), which crowded ground breaks. Proposed innovation, not built:
+score against every mapped crater in view. Reports:
+`C:\ops\mailboxes\leader\archive\20261218-17*_highside_report.md`.
+Batch command, new name:
+`python -u -m sim.batch --name paper3 --nav camera --seeds 1 2 3 --density 106 336 1540 --drift 1 2 3 4 --spacing 80 108 348 --scouts 1 --sorties 1 --workers 2`
+
 **State on 18 Dec, late afternoon. Read this first after any break.**
 
 Goal, as given on 18 Dec: present new data that takes ShadowNav further,

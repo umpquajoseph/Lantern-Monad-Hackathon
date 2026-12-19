@@ -64,7 +64,8 @@ it is, so its position error changes what its camera and lidar see.
    stores the Scout's estimated position and 95th-percentile position
    bound. A reading over the threshold is a candidate find.
 7. **Turn home.** The Scout turns home when its battery holds the energy
-   to reach the dock plus a 25% reserve.
+   to reach the dock plus a 25% reserve. A Scout whose battery empties stops where
+   it is.
 8. **Map refinement.** At the dock, crater sightings from all Scouts are
    merged. A crater joins the shared map when two independent sightings
    agree. Later sorties plan and navigate on the improved map.

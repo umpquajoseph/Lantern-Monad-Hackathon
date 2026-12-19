@@ -47,6 +47,10 @@ class Stuck(Exception):
     """No route to where the Scout must go."""
 
 
+class Flat(Exception):
+    """The battery is empty: the Scout stops where it is."""
+
+
 class Confirmed(Exception):
     """A strong reading during a search."""
 
@@ -403,6 +407,8 @@ class Sortie:
         dt = d / self.s.top_speed_mps
         self.t += dt
         self.energy -= self.e_per_m * d
+        if self.energy <= 0.0:
+            raise Flat()        # an empty battery drives no further
         self.steps += 1
         if self.steps > self.s.max_steps:
             raise Stuck("max_steps")
@@ -1424,6 +1430,10 @@ class Sortie:
         except Stuck as e:
             outcome = "stuck"
             self.ev("stuck", reason=str(e), believed=self.believed(), true=self.true)
+        except Flat:
+            outcome = "flat"
+            self.ev("flat", believed=self.believed(), true=self.true, energy_wh=self.energy,
+                    true_err_m=float(np.hypot(*(self.true - W.dock_true))), returning=self.returning)
         self.activity = DOCKED
         self.pose_row()
         self.block_reads()

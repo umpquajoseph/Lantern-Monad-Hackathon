@@ -163,7 +163,9 @@ def fig1a(runs, path, standin):
         for x, c, y in zip(xs, dens, pr):
             so = [s for r in rr if r["density"] == c for s in r["sorties"]]
             lost, stuck = sum(s["lost"] for s in so), sum(s["outcome"] == "stuck" for s in so)
-            tag = " ".join(t for t in (f"L{lost}" if lost else "", f"S{stuck}" if stuck else "") if t)
+            flat = sum(s["outcome"] == "flat" for s in so)
+            tag = " ".join(t for t in (f"L{lost}" if lost else "", f"S{stuck}" if stuck else "",
+                                       f"F{flat}" if flat else "") if t)
             if tag:
                 ax[0].annotate(tag, (x, y), textcoords="offset points", xytext=(4, 4 + 7 * k), fontsize=7,
                                color=col)
@@ -173,7 +175,7 @@ def fig1a(runs, path, standin):
         ax[1].axhline(lim, color="k", ls=":", lw=1)
         ax[1].text(min(r["density"] for r in runs), lim, f" {lim:g} m limit",
                    va="bottom", fontsize=8)
-    ax[0].text(0.01, 0.01, "labels: L = sorties lost, S = sorties stuck (no route found)",
+    ax[0].text(0.01, 0.01, "labels: L = sorties lost, S = sorties stuck (no route found), F = battery emptied on the way",
                transform=ax[0].transAxes, fontsize=7)
     ax[1].text(0.01, 0.97, "o drill sites, x finds", transform=ax[1].transAxes, fontsize=8, va="top")
     ax[0].set_ylabel("probability of returning with the 25% reserve")

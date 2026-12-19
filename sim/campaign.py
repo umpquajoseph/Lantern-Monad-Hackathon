@@ -185,7 +185,7 @@ class Campaign:
                 so, summ = held.pop(name)
                 self.dock(summ["t_end"], name, so, summ)
                 sc["energy"] = so.energy
-                if summ["outcome"] in ("lost", "stuck"):
+                if summ["outcome"] in ("lost", "stuck", "flat"):
                     continue
                 if sc["n"] < self.n_sorties:
                     start = max(summ["t_end"], self.dock_free)

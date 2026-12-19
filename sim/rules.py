@@ -263,8 +263,12 @@ class Check:
                      f"{e['true_err_m']:.1f} m from the true dock, outcome {e['outcome']}")
         else:
             st = self.of("stuck")
-            self.out(False, "7b home with the reserve", f"never home: {st[0]['reason'] if st else 'unknown'}",
-                     [tuple(st[0]["true"][:2])] if st and "true" in st[0] else [])
+            fl = self.of("flat")
+            why = (st[0]["reason"] if st else f"battery empty {fl[0]['true_err_m']:.0f} m from the true dock"
+                   if fl else "unknown")
+            ev = st or fl
+            self.out(False, "7b home with the reserve", f"never home: {why}",
+                     [tuple(ev[0]["true"][:2])] if ev and "true" in ev[0] else [])
 
     def run(self):
         for f in (self.start, self.hazards, self.motion, self.fixes, self.sightings, self.readings, self.battery):

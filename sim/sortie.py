@@ -1343,7 +1343,11 @@ class Sortie:
             if route is None:
                 raise Stuck("no route home")
             self.follow(route, "home")
-            self.goto(W.dock_map, tol=1.0)
+            # the last stretch to the believed dock is given up, as a route is, after
+            # Settings.stall_m of driving beyond the straight way there (docs/spec.md step 2)
+            left = float(np.hypot(*(W.dock_map - self.believed())))
+            if self.goto(W.dock_map, tol=1.0, max_m=left + self.s.stall_m) != "arrived":
+                self.ev("goal_dropped", goal="dock", reason="no way to the believed dock", believed=self.believed())
             err = float(np.hypot(*(self.true - W.dock_true)))
             outcome = "lost" if err > self.s.dock_find_m else ("flat" if self.energy <= 0 else "home")
             self.ev("home", true_err_m=err, energy_wh=self.energy, outcome=outcome,

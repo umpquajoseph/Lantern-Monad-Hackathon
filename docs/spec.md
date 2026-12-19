@@ -60,6 +60,22 @@ it is, so its position error changes what its camera and lidar see.
    strong reading rejects it. A search the battery rule ends early leaves
    the find open. Only confirmed finds are drilled.
 
+## Rules on trial
+
+Approved in chat on 18 Dec 2026 as things being tested, not yet part of
+the workflow above. Each is a change to step 4's choice of landmark, made
+with only what the Scout's orbital map holds. The paper reports each as a
+design choice, with how many landmarks it removes at each crater density.
+
+- **Clear circle.** A crater is a landmark only when the circle the Scout
+  drives round it is clear of other mapped craters and no-go ground. On
+  crowded ground a blocked circle sent the Scout wandering about 200 m a
+  fix.
+- **High side.** The Scout drives its half circle on the side from which
+  the map shows the crater floor in view from the mast. A crater with no
+  such side is not a landmark. A landmark uphill of the Scout gave an
+  image with no rim in it, and the fix corrected nothing.
+
 ## What Lantern produces
 
 - **Figure 1a.** Probability of returning with the reserve, and

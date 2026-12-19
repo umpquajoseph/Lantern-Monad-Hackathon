@@ -16,8 +16,19 @@ it is, so its position error changes what its camera and lidar see.
 1. **Leave the dock.** The Scout starts from the dock's position on the
    orbital map. That position carries a registration error, shared by
    every Scout and every sortie.
-2. **Drive.** Routes are planned on the shared crater map. The lidar keeps
-   the Scout off ground steeper than 15° and out of crater interiors.
+2. **Drive.** Routes are planned on the shared crater map, with what the
+   lidar has recently seen near the Scout laid over it: every route, the
+   links between survey lanes and the half circles of fixes. The lidar keeps
+   the Scout off ground steeper than 15° and out of crater interiors. A
+   hazard it has seen, or ground it refused, is held until the Scout has
+   driven the give-up distance below beyond it, so a route is not planned
+   back through it before the route is given up.
+   Headway is measured along the route as planned, to the furthest point
+   reached. A route on which the Scout gains no headway over a named
+   distance of driving, or over a named number of fixes in a row (both
+   marked `assumed`), is given up. A survey resumes at the lane after the
+   furthest lane reached. A route to a block or home is planned again once
+   from the map, then given up.
 3. **Dead reckoning.** Between fixes, wheel odometry gives distance with 2%
    drift. A star tracker and inertial unit give heading, taken as exact.
 4. **Position fixes.** The paper's Table 1 spacing is the most a Scout
@@ -37,8 +48,10 @@ it is, so its position error changes what its camera and lidar see.
    With no landmark ahead in reach, it takes the cheapest landmark behind
    it and returns to the route where it left, but not again until it has
    gone on the spacing along its route; until then it drives on and fixes
-   late at the first landmark in reach. If no rim is seen, it completes
-   the circle once. If that sees none either, it fixes at the next
+   late at the first landmark in reach. A landmark is taken for a half
+   circle only when its whole circle is clear of ground the map holds
+   no-go (other craters, steep ground), since a fix that sees no rim
+   completes it. If no rim is seen, it completes the circle once. If that sees none either, it fixes at the next
    landmark. A landmark whose drive back from the Scout is itself the
    spacing or more is skipped. How much of a landmark a pass must see to
    count is a named parameter marked `assumed`.
@@ -48,7 +61,8 @@ it is, so its position error changes what its camera and lidar see.
    stores the Scout's estimated position and 95th-percentile position
    bound. A reading over the threshold is a candidate find.
 7. **Turn home.** The Scout turns home when its battery holds the energy
-   to reach the dock plus a 25% reserve.
+   to reach the dock plus a 25% reserve. A Scout whose battery empties stops where
+   it is.
 8. **Map refinement.** At the dock, crater sightings from all Scouts are
    merged. A crater joins the shared map when two independent sightings
    agree. Later sorties plan and navigate on the improved map.
@@ -71,10 +85,14 @@ design choice, with how many landmarks it removes at each crater density.
   drives round it is clear of other mapped craters and no-go ground. On
   crowded ground a blocked circle sent the Scout wandering about 200 m a
   fix.
-- **High side.** The Scout drives its half circle on the side from which
-  the map shows the crater floor in view from the mast. A crater with no
-  such side is not a landmark. A landmark uphill of the Scout gave an
-  image with no rim in it, and the fix corrected nothing.
+- **High side: tested, not adopted.** The Scout would drive its half
+  circle on the side from which its map shows the near rim hiding enough
+  of the bowl for the camera's leading-edge range jump, and a crater with
+  no such side would not be a landmark. On the Scout's map it removed 0 to
+  3 landmarks a world and moved no half circle: a planar slope leaves
+  every sight line over a rim unchanged, and the 5 m map is close to
+  planar at crater scale. On the true ground the uphill landmark it was
+  meant for still hid 5 to 6.5 m of its bowl from the mast.
 
 ## What Lantern produces
 

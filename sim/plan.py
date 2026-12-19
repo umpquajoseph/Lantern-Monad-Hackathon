@@ -484,7 +484,7 @@ def pass_marks(route, crater_map, d_range, offset_m, band_m, min_arc_deg):
 
 
 def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, band_m, min_arc_deg, detour=1.0,
-                check_m=2.0):
+                check_m=2.0, exclude=()):
     """The half circles a Scout would drive along a route under docs/spec.md
     step 4: wherever the distance since the last fix reaches spacing_m before
     the next pass (pass_marks), it leaves the route for the landmark ahead on
@@ -497,7 +497,7 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
     back. The way back counts toward the next fix, as the Scout's odometer
     counts it; the last half circle's landmark is not taken again, and past
     due the next half circle comes check_m on at the soonest (the Scout's due
-    check)."""
+    check). exclude: map ids not taken for a half circle (Sortie.blocked_circles)."""
     if route is None or len(route) < 2:
         return []
     route = np.asarray(route, np.float64)
@@ -506,6 +506,7 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
     cm = np.asarray(crater_map, np.float64)
     lo, hi = d_range
     ok = np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+    ok = np.array([k for k in ok if int(k) not in exclude], np.int64)
     out = []
     s, since, m = 0.0, float(d_since_fix), 0
     last, min_due, last_back = None, 0.0, -math.inf
@@ -556,7 +557,7 @@ def due_detours(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, ba
 
 def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_m, max_off_m, exclude=(), rejoin_m=0.0,
                      detour=1.0, cover_m=2.5, blocked=None, geom=None, covered=None, used=(), reuse_slack_m=0.0,
-                     arc_deg=None, free_marks=()):
+                     arc_deg=None, free_marks=(), no_circle=()):
     """Plan a route through its fix landmarks (docs/spec.md step 4: the
     landmark is chosen when the route is planned, and the route passes it).
 
@@ -598,6 +599,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     the least waste, counting the distance past due in place of how early,
     near the route or not; logged as late. The crater
     of the fix before is never taken again next. `exclude`: map ids not to use.
+    `no_circle`: map ids not taken for a half circle (Sortie.blocked_circles),
+    though a planned arc may still pass them.
 
     arc_deg: instead of a half circle, the route bends onto an arc of this
     many degrees of the circle on the route's side, centred on the pass, for
@@ -671,6 +674,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
     cand = []
     turns = sharp_turns(route, s_cum)
     for mid, dd, k in passes:
+        if arc_deg is None and mid in no_circle:
+            continue                    # its circle crosses no-go ground: no half circle round it
         x, y, d = cm[mid]
         c = np.array([x, y])
         r = d / 2.0 + offset_m
@@ -743,7 +748,8 @@ def thread_landmarks(route, crater_map, d_since_fix, spacing_m, d_range, offset_
         with no pass (due_candidates: the landmark ahead whose circle is
         nearest), or None if no landmark ahead is in reach there."""
         s_due = min(s_due, float(s_cum[-1]))
-        cands = due_candidates(route, s_cum, s_due, point_at(route, s_cum, s_due), cm, ok, offset_m, spacing_m)
+        cands = due_candidates(route, s_cum, s_due, point_at(route, s_cum, s_due), cm,
+                               np.array([k for k in ok if int(k) not in no_circle], np.int64), offset_m, spacing_m)
         return min(cands, key=lambda c: c["gap"]) if cands else None
 
     def due_resume(s_due):

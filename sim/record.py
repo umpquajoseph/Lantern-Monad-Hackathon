@@ -31,8 +31,10 @@ Event types (every event has t, type, and scout and sortie when it has one):
     dock           campaign events (sortie = the one just home):
     crater_added   x, y, d, sorties, true_id, true [x, y, d]
     find_assigned  find, to, kind (check | drill)
-    home           true_err_m, energy_wh, outcome (home | below_reserve | lost)
+    home           true_err_m, energy_wh, outcome (home | lost | flat)
     stuck          reason
+    flat           battery empty where the Scout stopped: believed, true, energy_wh, true_err_m
+                   (from the true dock), returning
 """
 from __future__ import annotations
 

@@ -103,6 +103,13 @@ Written by `sim/record.py`, under `DATA/runs/<run_id>/`:
   Mission Control (ground image and extent, true craters, crater map at
   the start, ice, dock). `sim.sortie` and `sim.campaign` write them.
 
+Each sortie summary's `outcome` is one of: `home` (back within
+`dock_find_m` of the true dock), `lost` (back at the believed dock, further
+than that from the true one), `stuck` (no route; a `stuck` event says
+why), or `flat` (the battery emptied on the way; a `flat` event holds
+where the Scout stopped and its distance from the true dock). A Scout
+ending `lost`, `stuck` or `flat` flies no later sortie.
+
 `sim/campaign.py` adds dock events (`dock`, `crater_added`,
 `find_assigned`) with `sortie` set to the sortie just home, and the
 sortie summaries carry `blocks` (lane range surveyed per block).

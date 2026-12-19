@@ -81,10 +81,14 @@ design choice, with how many landmarks it removes at each crater density.
   drives round it is clear of other mapped craters and no-go ground. On
   crowded ground a blocked circle sent the Scout wandering about 200 m a
   fix.
-- **High side.** The Scout drives its half circle on the side from which
-  the map shows the crater floor in view from the mast. A crater with no
-  such side is not a landmark. A landmark uphill of the Scout gave an
-  image with no rim in it, and the fix corrected nothing.
+- **High side: tested, not adopted.** The Scout would drive its half
+  circle on the side from which its map shows the near rim hiding enough
+  of the bowl for the camera's leading-edge range jump, and a crater with
+  no such side would not be a landmark. On the Scout's map it removed 0 to
+  3 landmarks a world and moved no half circle: a planar slope leaves
+  every sight line over a rim unchanged, and the 5 m map is close to
+  planar at crater scale. On the true ground the uphill landmark it was
+  meant for still hid 5 to 6.5 m of its bowl from the mast.
 
 ## What Lantern produces
 

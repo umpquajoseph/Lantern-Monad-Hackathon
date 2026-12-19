@@ -58,6 +58,55 @@ runs, 68 home with reserve, 26 lost, 8 stuck) but is not for the paper: it
 carries the livelock. Rerun the batch under a new name once the leader has
 checked the worker's before and after sorties.
 
+**State on 18 Dec, late afternoon. Read this first after any break.**
+
+Goal, as given on 18 Dec: present new data that takes ShadowNav further,
+for the navigation section of the RASC-AL submission. The area 3 draft is
+not fixed: where the sim shows the draft's assumption is wrong, the draft
+changes. Sources to reread before judging a result: `docs/spec.md`
+(workflow, and "Rules on trial"), `docs/paper/build_area3.py` (the draft),
+`docs/sources/ShadowNav-Cauligi-2023.txt` and `ShadowNav-Atha-2024.txt`,
+`docs/sources/PROSPECT-Team-Brief-RASC-AL-2027-Theme-3-1.pdf`.
+
+The line every change is held to (stated 18 Dec after a rule was added to
+make a gate pass):
+- Bug: the sim does what the workflow does not say, or the impossible. Fix.
+- Finding: the sim follows the workflow and the result is bad. Report it.
+- Innovation: a change to the workflow. Approved in chat only, recorded in
+  the spec, reported in the paper with what it costs.
+Never change a setting, limit or check so that a run passes.
+
+Where the work stands:
+- Batch `paper2` (108 sorties, 17 Dec) is not for the paper. An audit
+  (`C:\ops\docs\reports\routeaudit-paper2.md`) found a route-restart
+  loop on dense ground and fixes that wander round neighbouring craters.
+- Branch `claude/lantern-routeaudit-8e27dc`, not merged: db338b3 and
+  f2ccfb3 (route planning bugs), 948a5ef (clear-circle landmark rule).
+- Worker `highside` (brief `docs/briefs/highside.md`) builds the high-side
+  rule, explains a gate sortie that ran over 50 minutes (seed 3, 1,540
+  craters/km2, 4% drift, 80 m), and runs the nine-sortie gate. Mail to
+  `leader` in `C:\ops\mailboxes\leader\inbox\`.
+- The gate before any batch: nine sorties, `python -m sim.pathcheck` on
+  each, pictures opened, every flag classed bug, finding or realistic.
+- Then one 108-sortie batch overnight on this computer (not the cloud: the
+  camera needs the graphics card and `data/` is not in git), started only
+  on a word in chat. Same axes as `paper2`, new name. Then figures;
+  `sim/figures.py` has no drift axis yet.
+
+Findings so far, for the paper:
+- Every run uses fix spacings from the draft's Table 1, worked out for 2%
+  drift, and the Scout's filter assumes 2%. At 3 and 4% true drift the
+  fixes stop correcting. Open: say so in the paper, or recompute spacing
+  per drift.
+- A landmark uphill of the Scout is out of the mast's view; the fix
+  corrects nothing. Past about 10 m of error the published filter does
+  not recover (A24 Alg. 2 has no recovery step).
+- The clear-circle rule leaves dense ground 14 to 18% of its landmarks,
+  medium 54 to 59%, sparse 70 to 74%.
+- Proposed, not built: Scouts mark a crater that gave no rim as a poor
+  landmark in the shared map, so later sorties skip it. Needs runs of
+  several sorties to show.
+
 **Worker `routefix` is merged (17 Dec) and batch `paper2` is the rerun.**
 Report: `C:\ops\mailboxes\leader\archive\20261217-140317_routefix_report.md`.
 A due fix now takes the cheapest landmark ahead on the route (one behind

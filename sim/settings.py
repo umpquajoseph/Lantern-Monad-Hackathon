@@ -87,6 +87,14 @@ class Settings:
                                            "off the arc by lidar detours still counts")
     fix_reuse_slack_m: float = S(10.0, ASSUMED + "; among landmarks whose planned waste is within this of the "
                                          "least, one not yet used this sortie is taken; one image spacing")
+    fix_view_min_share: float = S(0.5, ASSUMED + "; a half circle is on a high side (docs/spec.md step 4) when, "
+                                         "on the Scout's map, at least this share of its viewpoints sees the near "
+                                         "rim hide CameraModel.disc_range_m or more of the bowl: the range jump "
+                                         "the camera finds a leading edge by (plan.floor_view)")
+    fix_view_dd: float = S(0.092, "C23 Table 1: mean depth/diameter of its ten craters (0.033 to 0.125); the "
+                                  "map holds no crater depths, so the Scout takes this one for its line of sight")
+    fix_view_points: int = S(36, NUMERICS + "; viewpoints round a landmark's circle for the line of sight, "
+                                            "every 10 deg")
     fix_due_grace: float = S(0.2, ASSUMED + "; a fix planned at a landmark is kept when lidar detours bring "
                                      "it due early, if the landmark is reached within this share of the "
                                      "spacing past due; otherwise the Scout fixes at the landmark ahead (Sortie.due_landmark)")

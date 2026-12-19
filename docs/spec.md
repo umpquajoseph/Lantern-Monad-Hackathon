@@ -47,7 +47,14 @@ it is, so its position error changes what its camera and lidar see.
    late at the first landmark in reach. A landmark is taken for a half
    circle only when its whole circle is clear of ground the map holds
    no-go (other craters, steep ground), since a fix that sees no rim
-   completes it. If no rim is seen, it completes the circle once. If that sees none either, it fixes at the next
+   completes it. The half circle is driven on a high side: one from which,
+   on the Scout's map (its elevations, each mapped crater laid on as a
+   bowl of typical depth), the near rim hides enough of the bowl from the
+   mast for the camera's range jump at the leading edge, from at least a
+   named share of its viewpoints (`assumed`). The Scout keeps the side
+   nearer its route when that side is a high side, and otherwise drives
+   round to the high side. A crater with no high side is not a landmark,
+   for half circles or passes. If no rim is seen, it completes the circle once. If that sees none either, it fixes at the next
    landmark. A landmark whose drive back from the Scout is itself the
    spacing or more is skipped. How much of a landmark a pass must see to
    count is a named parameter marked `assumed`.
@@ -83,7 +90,12 @@ design choice, with how many landmarks it removes at each crater density.
 - **High side.** The Scout drives its half circle on the side from which
   the map shows the crater floor in view from the mast. A crater with no
   such side is not a landmark. A landmark uphill of the Scout gave an
-  image with no rim in it, and the fix corrected nothing.
+  image with no rim in it, and the fix corrected nothing. Built as step 4
+  says: "in view" means the near rim hides enough of the bowl for the
+  camera's leading-edge range jump, since the camera finds a crater by
+  that jump. On the map it removes 0 to 3 landmarks per world and moves
+  no half circle: a planar slope leaves every sight line over the rim
+  unchanged, and the 5 m map is close to planar at crater scale.
 
 ## What Lantern produces
 

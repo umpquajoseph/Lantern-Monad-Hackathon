@@ -95,11 +95,16 @@ class Check:
 
     def motion(self):
         P = self.P
+        so = next((x for x in self.r["sorties"] if x["sortie_id"] == self.sid), self.r["sorties"][0])
+        slip = so.get("slip", 0)
         d_true = np.hypot(np.diff(P[:, C["x"]]), np.diff(P[:, C["y"]]))
         d_odo = np.diff(P[:, C["odo"]])
-        ratio_bad = d_true > d_odo * 1.0001 + 5e-3     # poses are float32: about 2 mm at 25 km
-        self.out(not ratio_bad.any(), "3a true motion matches odometry less slip",
-                 f"{int(ratio_bad.sum())} steps moved further than odometry counted; max step {d_true.max():.2f} m")
+        # A24 Eqs. 4-6: true step = odometry step - r, r ~ N(slip d d-hat, diag(slip d |d-hat|)),
+        # so a step differs from its odometry count by at most slip d plus 6 sigma of the noise
+        lim = d_odo * (1.0 + slip) + 6.0 * np.sqrt(slip * d_odo) + 5e-3     # poses are float32
+        ratio_bad = d_true > lim
+        self.out(not ratio_bad.any(), "3a true motion is odometry less A24 drift",
+                 f"{int(ratio_bad.sum())} steps moved further than odometry and drift allow; max step {d_true.max():.2f} m")
         # believed motion equals odometry except at fix images
         db = np.hypot(np.diff(P[:, C["bx"]]), np.diff(P[:, C["by"]]))
         jump = np.abs(db - d_odo) > 0.05
@@ -108,9 +113,22 @@ class Check:
         stray = jump & ~at_img
         self.out(not stray.any(), "3b belief moves only by odometry and fixes",
                  f"{int(stray.sum())} belief jumps away from a fix image", [tuple(P[k + 1, [C['x'], C['y']]]) for k in np.flatnonzero(stray)[:5]])
-        # odometry error growth between fixes against the world's drift
-        slip = self.r["sorties"][0].get("slip", 0)
-        self.out(True, "3c dead reckoning", f"slip {slip:.3f} of distance (world draw), heading exact")
+        # the sortie's summed drift (odometry minus truth) against A24's model: slip x distance
+        # along d-hat, noise variance at most slip x distance on either component; 4 sigma
+        if "drift_sum_m" in so:
+            D = float(so["odo_m"])
+            a = math.radians(so["drift_dir_deg"])
+            r = np.asarray(so["drift_sum_m"])
+            along = float(r @ (math.cos(a), math.sin(a)))
+            cross = float(r @ (-math.sin(a), math.cos(a)))
+            tol = 4.0 * math.sqrt(slip * D) + 1e-6
+            ok = abs(along - slip * D) <= tol and abs(cross) <= tol
+            self.out(ok, "3c dead reckoning",
+                     f"drift {100 * slip:.2f}% toward {so['drift_dir_deg']:.0f} deg (A24 Eqs. 4-6), heading exact: "
+                     f"{along:.1f} m along (model {slip * D:.1f} m), {cross:.1f} m across, over {D:.0f} m "
+                     f"(4 sigma {tol:.1f} m)")
+        else:
+            self.out(True, "3c dead reckoning", f"slip {slip:.3f} of distance (world draw), heading exact")
 
     def fixes(self):
         starts = self.of("fix_start")

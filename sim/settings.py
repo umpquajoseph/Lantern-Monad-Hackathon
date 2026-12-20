@@ -48,8 +48,11 @@ class Settings:
 
     drift_frac: float = S(0.02, "C23 sec. 1 'around 2% drift'; draft 4.1")
     true_drift_frac: float = S(0.0, ASSUMED + "; the world's true wheel drift when set above 0, in place of the "
-                                        "world seed's draw (WorldRanges.drift_frac); the Scout still plans with "
-                                        "drift_frac. Swept by sim/batch.py --drift")
+                                        "world seed's draw (WorldRanges.drift_frac): the rate p of A24's odometry "
+                                        "bias (Motion Model, Eqs. 4-6), mean p per metre along one direction drawn "
+                                        "per sortie, so the error grows with distance driven and does not cancel "
+                                        "on the way home. The Scout still plans with drift_frac. Swept by "
+                                        "sim/batch.py --drift")
     dock_reg_sigma_m: float = S(2.0, ASSUMED + "; draft item 15 open")
     drill_limit_m: float = S(10.0, "draft Table 1, 5 or 10 m; draft item 4 open")
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "
@@ -120,8 +123,9 @@ class Settings:
     reading_sigma_wt: float = S(0.2, ASSUMED + "; 1-sigma noise of one spectrometer reading")
     find_merge_m: float = S(20.0, ASSUMED + "; a strong reading this close to a known find is the same find")
     survey_block_m: float = S(400.0, ASSUMED + "; side of the square survey blocks the dock assigns")
-    odometry_slip_from_world: bool = S(True, ASSUMED + "; wheel slip makes odometry over-count by the world's "
-                                             "drift_frac on every metre (WorldRanges.drift_frac, draft 4.6)")
+    odometry_slip_from_world: bool = S(True, ASSUMED + "; odometry carries A24's bias (Motion Model, Eqs. 4-6) at "
+                                             "the world's drift_frac per metre, in a direction drawn per sortie "
+                                             "(WorldRanges.drift_frac, draft 4.6); False: odometry exact")
 
     home_check_m: float = S(100.0, NUMERICS + "; the way home and its fixes are re-planned this often")
     step_m: float = S(1.0, NUMERICS + "; one drive step, the run ground's cell")
@@ -184,7 +188,7 @@ class WorldRanges:
                                        "3 finds")
     deposit_radius_m: tuple = S((3.0, 12.0), ASSUMED)
     deposit_peak_wt: tuple = S((1.0, 5.6), "upper end brief p.12 (LCROSS); lower end the find threshold")
-    drift_frac: tuple = S((0.01, 0.04), "draft 4.6 'odometry drift from 1 to 4%'")
+    drift_frac: tuple = S((0.01, 0.04), "draft 4.6 'odometry drift from 1 to 4%'; the rate p of A24 Eq. 5")
     dock_reg_sigma_m: tuple = S((0.5, 5.0), ASSUMED + "; draft item 15 open")
     ice_reach_m: float = S(3000.0, ASSUMED + "; deposits lie on PSR floor within this driving distance of the dock")
     dock_clear_m: float = S(10.0, ASSUMED + "; no crater rim this close to the dock")

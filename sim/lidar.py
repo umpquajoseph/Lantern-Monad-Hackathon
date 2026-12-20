@@ -139,8 +139,8 @@ class Lidar:
         (move_xy) from the Scout: "core" (a core hazard on any cell the move
         crosses), "clear" (padding or clear) or "unseen" (a crossed cell not
         in a scan from here; self.unseen_bearing is then the bearing of the
-        first such cell). Every cell on the way is tested, since wheel slip
-        can stop the Scout short of the commanded end. The lidar measures
+        first such cell). Every cell on the way is tested. Sortie.step passes
+        the true move (the odometry step less the wheel drift). The lidar measures
         relative to the Scout, so no frame enters."""
         i0, j0 = self.g.ij(*true_xy)
         n = max(int(math.ceil(4 * math.hypot(*move_xy) / self.g.cell)), 1)

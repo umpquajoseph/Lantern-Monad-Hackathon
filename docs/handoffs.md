@@ -93,6 +93,11 @@ Written by `sim/record.py`, under `DATA/runs/<run_id>/`:
 
 - `record.json`: settings, world draws, scouts, sorties, events, finds,
   crater map. Event types and fields are listed in `sim/record.py`.
+  `world_draws.drift_dir_deg` maps each sortie id to the direction of its
+  odometry bias (A24 Eqs. 4-6), degrees from +x, drawn from the world seed
+  in the order sorties start. Each sortie summary holds `slip` (the true
+  drift rate, odometry bias per metre driven), `drift_dir_deg` and
+  `drift_sum_m` (odometry minus truth summed over the sortie, x and y).
 - `poses_<sortie_id>.npy`: float32 rows, columns in `record.json`
   `pose_columns`.
 - `frames/<sortie_id>/<k>.jpg`: each fix image's thumb, numbered by the

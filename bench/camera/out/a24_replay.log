@@ -1,0 +1,16 @@
+traverse: landmarks 1781 (19.0 m) and 26 (8.7 m), 356 m apart
+  traverse map exact   drift 1%: 621 m, final error mean 1.49 sd 0.70 max 3.17 m, >5 m 0%, >10 m 0%; per survey error 3.6 -> 0.9 m (median), -0.41 m per image; inside r95 100% (11 s)
+  traverse map exact   drift 2%: 621 m, final error mean 3.68 sd 2.98 max 18.28 m, >5 m 10%, >10 m 3%; per survey error 5.2 -> 1.3 m (median), -0.58 m per image; inside r95 100% (7 s)
+  traverse map exact   drift 3%: 621 m, final error mean 9.97 sd 6.51 max 21.02 m, >5 m 70%, >10 m 37%; per survey error 7.6 -> 2.2 m (median), -0.54 m per image; inside r95 100% (7 s)
+  traverse map lantern drift 1%: 621 m, final error mean 2.82 sd 1.52 max 6.61 m, >5 m 10%, >10 m 0%; per survey error 3.8 -> 2.2 m (median), -0.15 m per image; inside r95 100% (7 s)
+  traverse map lantern drift 2%: 621 m, final error mean 5.91 sd 4.87 max 20.21 m, >5 m 50%, >10 m 17%; per survey error 6.4 -> 2.9 m (median), -0.56 m per image; inside r95 93% (7 s)
+  traverse map lantern drift 3%: 621 m, final error mean 10.47 sd 6.88 max 22.53 m, >5 m 83%, >10 m 30%; per survey error 8.3 -> 3.7 m (median), -0.19 m per image; inside r95 93% (7 s)
+  A24: Table 2 half survey, 2% drift: mean 2.1-3.8 m, sd 1.0-1.3, max 4.2-5.6, >5 m in 0-13%; Fig. 11: 1 and 2% under 5 m in nearly all, 3% seven of 30 over 10 m
+loop: landmarks 652 (14.3 m) and 26 (8.7 m), 408 m apart
+  loop     map exact   drift 1%: 4521 m, final error mean 5.37 sd 2.23 max 9.93 m, >5 m 57%, >10 m 0%; per survey error 4.5 -> 0.9 m (median), -0.63 m per image; inside r95 100% (32 s)
+  loop     map exact   drift 2%: 4521 m, final error mean 23.94 sd 28.44 max 112.91 m, >5 m 100%, >10 m 60%; per survey error 9.2 -> 1.5 m (median), -1.15 m per image; inside r95 100% (28 s)
+  loop     map exact   drift 3%: 4521 m, final error mean 109.31 sd 36.90 max 162.27 m, >5 m 100%, >10 m 100%; per survey error 34.8 -> 36.1 m (median), +0.12 m per image; inside r95 100% (61 s)
+  loop     map lantern drift 1%: 4521 m, final error mean 5.29 sd 2.87 max 11.96 m, >5 m 53%, >10 m 7%; per survey error 4.8 -> 2.1 m (median), -0.44 m per image; inside r95 100% (29 s)
+  loop     map lantern drift 2%: 4521 m, final error mean 45.78 sd 36.18 max 107.60 m, >5 m 93%, >10 m 77%; per survey error 10.6 -> 4.2 m (median), -0.51 m per image; inside r95 100% (30 s)
+  loop     map lantern drift 3%: 4521 m, final error mean 120.15 sd 31.99 max 167.66 m, >5 m 100%, >10 m 100%; per survey error 44.5 -> 44.7 m (median), +0.16 m per image; inside r95 100% (65 s)
+  A24: Table 3 south vA 5loop, 2%: mean 13.0 m, sd 15.0, max 57.0, >5 m in 40%; Fig. 12c, 1%: never diverges

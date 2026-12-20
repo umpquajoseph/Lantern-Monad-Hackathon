@@ -58,6 +58,42 @@ runs, 68 home with reserve, 26 lost, 8 stuck) but is not for the paper: it
 carries the livelock. Rerun the batch under a new name once the leader has
 checked the worker's before and after sorties.
 
+**20 Dec, 00:20. For the session taking over: start here.**
+
+Batch `paper3` (108 sorties, merge 38816cb) finished on 19 Dec: routes are
+sound (no loops, none stuck), 69 home and 39 lost. Its home and lost
+counts are NOT for the paper. Audit: `C:\ops\docs\reports\prelim-paper3.md`.
+The sim's true drift shortens each step along the heading
+(`Sortie.step`), so error is drift times distance from the dock and
+cancels on the way home. A24 Eqs. 3-6, C23 and the draft give drift times
+distance driven, in a direction fixed per run. In the sim since the engine
+was written (7a3e860, 14 Dec); the spec's step 3 never said which kind.
+The first audit flagged it on 18 Dec as unverified and the leader did not
+chase it.
+
+Tonight: worker `driftfix` (brief `docs/briefs/drift.md`, mail in
+`C:\ops\mailboxes\`) switches the truth to A24's model, shows it on a
+no-fix sortie, fixes the "fixes per sortie" count, traces Scouts turning
+home late, and runs the nine-sortie gate (`gate6-*`). On its report the
+leader checks the pictures, merges into `lantern-rebuild`, and starts
+`paper4` (the `paper3` command with the new name), as approved in chat on
+20 Dec before the requester went to bed.
+
+Asked for the morning, not yet done: go through every physical assumption
+in the sim beside its source and look for the next fault of this kind.
+Start with: the drift noise term, heading taken as exact (A24 cites
+0.02 deg), the assumed 2 m per axis map error, the one-image correction
+of 4 to 7% against C23's reported 1.7 to 3.8 m final error (if fixes are
+this weak under real drift, check the filter against A24 Alg. 1 and 2
+before believing a batch where nearly every Scout is lost), the camera
+and lamp, the lidar's assumed 20 m range, battery and reserve. The
+requester's words: "It's a proposal, it doesn't have to be foolproof, but
+we also don't want lazy numbers."
+
+Still open from `paper3`: 13 runs end "no way to the believed dock",
+cause not traced. The draft says "about 140 m over a sortie" at 2%; the
+sim's sorties are about 15 km, which would be about 300 m.
+
 **18 Dec, 18:25: gate passed on merge 38816cb; the batch waits for a word in chat.**
 Branch `claude/lantern-highside-20435e` is merged: lidar refusals are held
 to the give-up distance and seen by every planner, a Scout stops on an

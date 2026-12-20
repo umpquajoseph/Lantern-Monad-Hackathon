@@ -33,7 +33,7 @@ from sim.lidar import Lidar
 from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import CameraModel, Footprint, Settings, WorldRanges
-from sim.terrain import campaign_world
+from sim.terrain import _world_rng, campaign_world
 
 OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in ACTIVITIES)
 
@@ -52,6 +52,9 @@ class Flat(Exception):
 
 class Confirmed(Exception):
     """A strong reading during a search."""
+
+
+DRIFT_DIR_KEY, DRIFT_NOISE_KEY = 5, 6     # world-seed streams of the drift (sim/terrain.py _world_rng keys 0, 3, 4 are taken)
 
 
 class World:
@@ -90,9 +93,12 @@ class World:
         self.block_read = {}            # block id -> open cells read so far, all sorties (Sortie.block_reads)
         self.block_share = {}           # block id -> share of its open cells read so far
         self.finds = []
+        # A24 "Motion Model": one drift direction per sortie, drawn from the world seed in the
+        # order sorties start (Sortie.__init__), recorded with the world's draws
+        self.drift_dirs = {}            # sortie id -> direction of the odometry bias, degrees from +x
         self.rec = Recorder(run_id, {
             "ground": ground_name, "site": g.meta["site"], "seed": seed, "nav": nav_kind,
-            "settings": asdict(settings), "camera_model": asdict(CameraModel()), "world_draws": self.w.draws,
+            "settings": asdict(settings), "camera_model": asdict(CameraModel()), "world_draws": {**self.w.draws, "drift_dir_deg": self.drift_dirs},
             "dock_true": self.dock_true, "dock_map": self.dock_map,
             "ground_box": [g.x0, g.x_max, g.y0, g.y_max],
             "ice": self.w.ice,
@@ -100,6 +106,16 @@ class World:
             "crater_map_truth": self.crater_map_truth,
             "blocks": [{k: b[k] for k in ("id", "dist_m", "cells")} for b in self.blocks],
         })
+
+    def sortie_drift(self, sortie_id: str):
+        """The true wheel drift of one sortie (A24 Eqs. 4-6): a unit direction
+        d-hat drawn uniform over all directions "at the start of a replay of a
+        trajectory", and the random stream of its noise, both from the world
+        seed and the sortie's place in the run."""
+        k = len(self.drift_dirs)
+        a = float(_world_rng(self.seed, DRIFT_DIR_KEY, k).uniform(0.0, 2 * math.pi))
+        self.drift_dirs[sortie_id] = math.degrees(a)
+        return np.array([math.cos(a), math.sin(a)]), _world_rng(self.seed, DRIFT_NOISE_KEY, k)
 
     def make_nav(self, rng):
         if self.nav_kind == "standin":
@@ -127,7 +143,13 @@ class Sortie:
         self.reserve = self.s.reserve_frac * self.s.battery_kwh * 1000.0
         self.true = world.dock_true.copy()
         self.heading = 0.0
+        # true wheel drift, A24 "Motion Model" Eqs. 4-6: odometry counts each true step s plus a
+        # bias r ~ N(mu, diag(|mu|)), mu = slip |s| d-hat, d-hat fixed for the sortie. slip is the
+        # world's drift_frac (Settings.true_drift_frac when set); the Scout plans and filters
+        # with Settings.drift_frac
         self.slip = world.w.draws["drift_frac"] if self.s.odometry_slip_from_world else 0.0
+        self.drift_dir, self.drift_rng = world.sortie_drift(sortie_id)
+        self.drift_sum = np.zeros(2)       # odometry minus truth, summed over the sortie
         self.nav = world.make_nav(rng)
         self.crater_map = world.crater_map.copy()          # the map this Scout carries this sortie
         self.nav.start(tuple(world.dock_map), world.w.draws["dock_reg_sigma_m"], self.crater_map)
@@ -353,20 +375,27 @@ class Sortie:
         if heading != self.heading:
             self.heading = heading
             self.look()
-        seen = self.lidar.ahead(self.true, u * d)
+        # truth: heading exact; the true step is the odometry step u d less A24's bias r (Eq. 4),
+        # mean slip d d-hat (Eq. 5; |s| taken as d, which differs by slip squared), variance
+        # |mu| per axis (Eq. 6: diag(|mu|), read as m^2 numerically equal to |mu| in m)
+        mu = self.slip * d * self.drift_dir
+        r = self.drift_rng.normal(mu, np.sqrt(np.abs(mu))) if self.slip > 0 else np.zeros(2)
+        move = u * d - r
+        # the lidar sees the ground round the true Scout, so the step it checks is the true one
+        seen = self.lidar.ahead(self.true, move)
         if seen == "unseen":
             self.look(math.atan2(u[1], u[0]))
-            seen = self.lidar.ahead(self.true, u * d)
+            seen = self.lidar.ahead(self.true, move)
         for _ in range(3):
             if seen != "unseen":
                 break
             self.look(self.lidar.unseen_bearing)     # a cell the step clips at its corner: look straight at it
-            seen = self.lidar.ahead(self.true, u * d)
+            seen = self.lidar.ahead(self.true, move)
         if seen != "clear":             # a core hazard, or ground no scan has seen
             self.lidar.refused(b, u * d, self.corr, self.odo)
             return 0.0
-        # truth: heading exact, distance short of what odometry counts by the slip
-        self.true += u * d * (1.0 - self.slip)
+        self.true += move
+        self.drift_sum += r
         tn = time.perf_counter()
         self.nav.move(float(u[0] * d), float(u[1] * d))
         self.timing["nav"] += time.perf_counter() - tn
@@ -1371,6 +1400,7 @@ class Sortie:
                    "outcome": outcome, "odo_m": self.odo, "energy_end_wh": self.energy, "fixes": self.fix_no,
                    "frames": self.frame_no, "wall_s": time.perf_counter() - t_wall,
                    "timing_s": {k: round(v, 2) for k, v in self.timing.items()}, "slip": self.slip,
+                   "drift_dir_deg": self.W.drift_dirs[self.id], "drift_sum_m": self.drift_sum.tolist(),
                    "blocks": self.blocks_used, "finds": [f["find"] for f in self.new_finds],
                    "sightings": len(self.sightings), "max_gap_m": self.max_gap}
         W.rec.sorties.append(summary)

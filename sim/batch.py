@@ -31,7 +31,8 @@ once and reused. Without --density a seed's ground has its seed's drawn
 density.
 
 Writes DATA/runs/batches/<name>.json: every run's parameters and, per
-run, the share of sorties home with the reserve, fixes per sortie, the
+run, the share of sorties home with the reserve, fixes per sortie (half
+circles plus counted passes), the
 share of distance driven in fixes, the 95th-percentile position error
 over all poses, and wall time. sim/figures.py draws the paper's figures
 from it.
@@ -160,7 +161,11 @@ def summarise(rid):
     return {"slip": r["world_draws"]["drift_frac"], "sorties": len(so), "home": ok,
             "home_with_reserve": with_reserve,
             "outcomes": [s["outcome"] for s in so],
-            "fixes_per_sortie": float(np.mean([s["fixes"] for s in so])) if so else 0.0,
+            # half circles plus counted passes; the sortie summary's "fixes" numbers every pass started
+            "fixes_per_sortie": (sum(1 for e in r["events"] if e["type"] in ("fix_start", "pass_fix")) / len(so)
+                                 if so else 0.0),
+            "half_circles_per_sortie": sum(1 for e in r["events"] if e["type"] == "fix_start") / len(so) if so else 0.0,
+            "passes_counted_per_sortie": sum(1 for e in r["events"] if e["type"] == "pass_fix") / len(so) if so else 0.0,
             "odo_per_sortie_m": odo_m / len(so) if so else 0.0,
             "fix_share": fix_m / odo_m if odo_m else 0.0,
             "err_p95_m": float(np.percentile(errs, 95)), "craters_added": sum(

@@ -102,7 +102,10 @@ def run_stats(rid):
             "sortie": sid, "n": sortie_no(sid), "outcome": so["outcome"],
             "with_reserve": bool(home and home[0]["outcome"] == "home" and home[0]["energy_wh"] >= reserve),
             "lost": so["outcome"] == "lost",
-            "odo_m": so["odo_m"], "fixes": so["fixes"],
+            # fixes: half circles (fix_start) plus passes that counted (pass_fix); the summary's
+            # "fixes" also numbers every landmark pass started, counted or not
+            "odo_m": so["odo_m"], "fixes": len(starts) + sum(1 for e in ev if e["type"] == "pass_fix"),
+            "half_circles": len(starts), "passes_counted": sum(1 for e in ev if e["type"] == "pass_fix"),
             "fix_m": sum(e["odo_spent"] for e in ev if e["type"] == "fix_end"),
             "late": sum(1 for e in starts if e.get("late")),
             "since_fix_at_start": [e["since_fix"] for e in starts],
@@ -260,7 +263,8 @@ def numbers(runs, rows_a, rows_b, standin):
     fe = [e for s in so for e in s["find_err"]]
     w(f"  95th-percentile position error at finds: {p95(fe):.1f} m ({len(fe)} finds)")
     w(f"  95th-percentile position error at drill sites: {p95(de):.1f} m ({len(de)} drills)")
-    w(f"  fixes per sortie: {np.mean([s['fixes'] for s in so]):.1f}")
+    w(f"  fixes per sortie: {np.mean([s['fixes'] for s in so]):.1f} (half circles "
+      f"{np.mean([s['half_circles'] for s in so]):.1f}, counted passes {np.mean([s['passes_counted'] for s in so]):.1f})")
     gap = np.array([s["max_gap_m"] for s in so], float)
     w(f"  longest driving between used corrections, per sortie: median {np.nanmedian(gap):.0f} m, "
       f"max {np.nanmax(gap):.0f} m" if np.isfinite(gap).any() else

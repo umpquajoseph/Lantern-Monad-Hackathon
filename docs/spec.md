@@ -31,6 +31,12 @@ it is, so its position error changes what its camera and lidar see.
    from the map, then given up.
 3. **Dead reckoning.** Between fixes, wheel odometry gives distance with 2%
    drift. A star tracker and inertial unit give heading, taken as exact.
+   The true drift is ShadowNav's (A24 "Motion Model", Eqs. 4-6): each
+   step's odometry is the true step plus a bias of the drift rate times
+   the step, in one direction drawn per sortie, plus zero-mean noise of
+   variance the bias's size per axis. The error grows with distance
+   driven, about 10 m after 500 m at 2% (C23 sec. 1, draft 4.1), and does
+   not cancel on the way home. The Scout plans and filters with 2%.
 4. **Position fixes.** The paper's Table 1 spacing is the most a Scout
    drives between fixes. Any stretch of route that passes a mapped
    landmark crater 7.5 to 20 m across, 10 m outside its rim, is a fix:

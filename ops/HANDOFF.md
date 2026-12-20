@@ -58,6 +58,15 @@ runs, 68 home with reserve, 26 lost, 8 stuck) but is not for the paper: it
 carries the livelock. Rerun the batch under a new name once the leader has
 checked the worker's before and after sorties.
 
+**20 Dec, 09:25. Batch `paper4` finished: 108 of 108 ran, no failures.**
+Outcomes: 7 home (6 with reserve), 91 lost, 10 stuck. Home with reserve
+by true drift: 6 of 27 at 1%, 0 of 27 at 2, 3 and 4%. Median 95th
+percentile position error: 67, 266, 409 and 558 m. No sparse-ground
+(106 per km2) Scout got home. Spacing shows no effect (1, 2 and 3 of 36).
+Not yet done on `paper4`: the route check over all 108, a look at the 10
+stuck runs (the gate's two stuck Scouts were 136 and 550 m off their
+belief), and figures.
+
 **20 Dec, 01:35. Latest; read before the 00:20 entry below.**
 
 Done overnight: the true drift follows A24 Eqs. 4-6 (merge 3901f30; a

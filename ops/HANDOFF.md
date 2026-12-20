@@ -58,6 +58,41 @@ runs, 68 home with reserve, 26 lost, 8 stuck) but is not for the paper: it
 carries the livelock. Rerun the batch under a new name once the leader has
 checked the worker's before and after sorties.
 
+**20 Dec, 01:35. Latest; read before the 00:20 entry below.**
+
+Done overnight: the true drift follows A24 Eqs. 4-6 (merge 3901f30; a
+2 km drive with no fixes now ends 29 m off and does not cancel). Batch
+`paper4` is running on it (`data\runs\batches\paper4.json`; resume with
+the `paper3` command and `--name paper4`). Nine gate sorties on that code
+(`gate6-*`): routes clean, but 8 of 9 Scouts lost or stuck, three at 1%.
+
+The filter is not at fault. `bench/camera/a24_replay.py` replays A24's
+own tests with Lantern's filter, 30 replays each
+(`bench/camera/out/a24_replay.log` on branch
+`claude/lantern-driftfix-74b37f`, merged): 621 m traverse at 2%, final
+error mean 3.7 m (A24 Table 2: 2.1 to 3.8); 4.5 km loop at 2%, mean 24 m
+and 60% over 10 m at the end (A24 Table 3: mean 13, 40% over 5 m). The
+published method itself diverges at 2% over 4.4 km. Report:
+`C:\ops\mailboxes\leader\archive\20261220-012644_driftfix_report.md`.
+
+So the batch's likely result, "most Scouts lost on a 14 km sortie", is a
+finding about ShadowNav at sortie length, and the paper's opening. Causes
+named by the worker, not yet split by experiment: no recovery step once
+the filter diverges (A24 Alg. 2); the assumed 2 m per axis map error
+(doubles the error on A24's own tests; A24 maps landmarks exactly); fixes
+taken late when no landmark is within the spacing (spec step 4); most
+fixes at 348 m are passes, A24's weaker "straight" kind, and the true
+stand-off runs 3.7 to 17 m against A24's tested 7 to 13 m.
+
+Decisions waiting for the requester:
+1. The map error is assumed and drives the result. Find a source for
+   crater-centre accuracy from orbital images at these sizes, or report
+   the batch at two map errors.
+2. Which innovations to test so a Scout holds its position over a whole
+   sortie: a recovery step, scoring every mapped crater in view, the
+   shared map marking and correcting bad landmarks over sorties. Each is
+   a workflow change and needs approval before it is built.
+
 **20 Dec, 00:20. For the session taking over: start here.**
 
 Batch `paper3` (108 sorties, merge 38816cb) finished on 19 Dec: routes are

@@ -3,7 +3,9 @@
 Every image is rendered at the TRUE pose (render.py), run through ShadowNav's
 stereo (stereo.py) and rim detection (rims.py). A fix image then updates
 ShadowNav's particle filter (pf.py) against the mapped craters in view of the
-believed pose; a drive frame does not. Both log sightings (sightings.py):
+believed pose; a drive frame does not. With fix_scoring "all_craters" both
+kinds of frame are scored against every mapped crater near them
+(joint.py). Both log sightings (sightings.py):
 rims that lie near no mapped rim.
 
 The Scout knows its heading and attitude exactly (docs/spec.md step 3), so
@@ -13,18 +15,20 @@ position is believed.
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import numpy as np
 from scipy.spatial import cKDTree
 
 from sim.camera import draw, rims as rims_mod
 from sim.camera.geometry import Intrinsics, camera_to_rover, rig, rover_to_world_xy
+from sim.camera.joint import JointFilter
 from sim.camera.pf import ParticleFilter, arc_distance, front_arcs
 from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings, WorldRanges
-from sim.orbital_map import landmark_r95_m
+from sim.orbital_map import landmark_r95_m, map_sigmas_m
 from sim.terrain_display import build_for_ground
 
 class CameraNav:
@@ -35,8 +39,16 @@ class CameraNav:
         self.K = Intrinsics.make(self.s, self.cm)
         self.R = renderer or Renderer(ground, build_for_ground(ground.path), self.s, self.cm)
         self.st = Stereo(self.K, self.s, self.cm)
-        self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng,
-                                 self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
+        if self.s.fix_scoring:
+            self.cm = replace(self.cm, fix_scoring=self.s.fix_scoring)
+        self.joint = self.cm.fix_scoring == "all_craters"
+        if self.joint:
+            self.pf = JointFilter(self.s.drift_frac, *map_sigmas_m(), self.cm)
+        elif self.cm.fix_scoring == "landmark":
+            self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng,
+                                     self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
+        else:
+            raise ValueError(self.cm.fix_scoring)
         self.map = np.zeros((0, 3))
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
@@ -52,6 +64,8 @@ class CameraNav:
     def start(self, est_xy, sigma_m, crater_map):
         self.map = np.asarray(crater_map, float).reshape(-1, 3)
         self._tree = cKDTree(self.map[:, :2]) if len(self.map) else None
+        if self.joint:
+            self.pf.set_map(self.map)
         self.pf.start(est_xy, float(sigma_m))
         self.tied = False
 
@@ -67,6 +81,8 @@ class CameraNav:
 
     def bound(self) -> float:
         r = self.pf.r95()
+        if self.joint:
+            return float(r)         # each crater's map error is already in the state
         return float(np.hypot(r, self.map_r95)) if self.tied else float(r)
 
     def fix_image(self, pose_true, landmark: int | None = None) -> dict:
@@ -74,6 +90,8 @@ class CameraNav:
         A24 sec. III-E2 labels only the planned landmark craters and ignores others along the way.
         The update still runs only if the landmark passes in_view's 20 m gate."""
         t0 = time.perf_counter()
+        if self.joint:
+            return self._score_all(pose_true, landmark)
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
         prior = self.pf.mean()
@@ -93,7 +111,26 @@ class CameraNav:
         return dict(rims=int(rs.n), used=used, matched=matched, sightings=sights,
                     thumb=draw.thumb(fr["enh"], rs.uv), seconds=time.perf_counter() - t0)
 
+    def _score_all(self, pose_true, landmark=None) -> dict:
+        """One frame scored against every mapped crater near it (sim/camera/joint.py). `used` is true when a rim
+        piece was matched to a mapped crater, for a fix image to its landmark or any other."""
+        t0 = time.perf_counter()
+        fr = self._perceive(pose_true)
+        rs, hdg = fr["rims"], float(pose_true[2])
+        prior = self.pf.mean()
+        t1 = time.perf_counter()
+        upd = self.pf.update_all(rs.rover[:, :2], rs.comp, hdg) if rs.n else dict(pieces=0, hypotheses=0, matched=[])
+        t2 = time.perf_counter()
+        used = bool(upd["matched"])
+        self.tied = self.tied or used
+        self.last = dict(fr, prior=prior, view=np.array(upd["matched"], int), update=upd, used=used)
+        return dict(rims=int(rs.n), used=used, matched=upd["matched"], pieces=upd["pieces"],
+                    sightings=self._sightings(fr, hdg), thumb=draw.thumb(fr["enh"], rs.uv),
+                    seconds=time.perf_counter() - t0, filter_s=t2 - t1)
+
     def sighting_image(self, pose_true) -> dict:
+        if self.joint:
+            return self._score_all(pose_true)       # every frame of the drive corrects the belief
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
         sights = self._sightings(fr, float(pose_true[2]))

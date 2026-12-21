@@ -544,8 +544,14 @@ class Sortie:
 
     def sighting_frame(self):
         tn = time.perf_counter()
+        before = self.nav.estimate()
         r = self.nav.sighting_image((float(self.true[0]), float(self.true[1]), self.heading))
         self.timing["nav"] += time.perf_counter() - tn
+        if r.get("used"):               # a drive frame scored against the map (Settings.fix_scoring all_craters)
+            after = self.nav.estimate()
+            self.corr += np.array(after[:2]) - np.array(before[:2])
+            self.ev("drive_image", true=[*self.true, self.heading], before=before, after=after, rims=r["rims"],
+                    matched=r["matched"], seconds=r["seconds"])
         self._log_sightings(r.get("sightings"), in_fix=False)
 
     # ------------------------------------------------------------ moving

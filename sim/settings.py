@@ -63,6 +63,10 @@ class Settings:
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "
                                    "table's spacings")
     fix_crater_d_m: tuple = S((7.5, 20.0), "A24 sec. V-B: craters 7.5-20 m across are detected reliably")
+    fix_scoring: str = S("landmark", "'landmark': A24 sec. III-E2 as published, a fix image is scored against its one "
+                                     "planned landmark and drive frames correct nothing. 'all_craters': every frame is "
+                                     "scored against every mapped crater near it (sim/camera/joint.py; docs/spec.md "
+                                     "'Rules on trial'). Copied into CameraModel.fix_scoring")
     fix_survey_offset_m: float = S(10.0, "draft 4.1: a half circle 10 m outside the landmark")
     fix_survey_spacing_m: float = S(10.0, "draft 4.1 and A24 sec. V-D: an image every 10 m")
     fix_landmark_off_m: float = S(10.0, ASSUMED + "; a landmark's centre lies at most its circle radius plus "

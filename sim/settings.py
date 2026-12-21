@@ -58,6 +58,11 @@ class Settings:
                                         "per sortie, so the error grows with distance driven and does not cancel "
                                         "on the way home. The Scout still plans with drift_frac. Swept by "
                                         "sim/batch.py --drift")
+    map_err_px: float = S(-1.0, ASSUMED + "; the run's 1-sigma error of a mapped crater's centre, per axis, and of its "
+                                    "diameter, in orbital pixels (WorldRanges.orbital_dem_px_m), in place of "
+                                    "WorldRanges.orbital_pos_err_px and orbital_diam_err_px when set to 0 or more; 0 is "
+                                    "A24's exact map (sec. III-E2). Below 0: WorldRanges' own. The random draws do not "
+                                    "change, so runs at different values share one map with its errors scaled")
     dock_reg_sigma_m: float = S(2.0, ASSUMED + "; draft item 15 open")
     drill_limit_m: float = S(10.0, "draft Table 1, 5 or 10 m; draft item 4 open")
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "

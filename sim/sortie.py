@@ -33,6 +33,7 @@ from sim.lidar import Lidar
 from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import CameraModel, Footprint, Settings, WorldRanges
+from sim.orbital_map import with_map_err
 from sim.terrain import _world_rng, campaign_world
 
 OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in ACTIVITIES)
@@ -77,6 +78,8 @@ class World:
         # a set true drift replaces the seed's draw; the seed's other draws stay as they were
         if settings.true_drift_frac > 0:
             ranges = replace(ranges or WorldRanges(), drift_frac=(settings.true_drift_frac,) * 2)
+        # a set map error replaces the assumed one; the map's random draws stay as they were
+        ranges = with_map_err(settings, ranges)
         self.w = campaign_world(g.meta["site"], int(g.meta["seed"]), ranges)
         if int(g.meta["seed"]) != seed:
             raise ValueError(f"ground {ground_name} was built for world seed {g.meta['seed']}, not {seed}")

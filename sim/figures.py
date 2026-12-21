@@ -519,7 +519,7 @@ def fig_error(batches, path, standin):
             p.annotate(f"{b[1][-1]:.0f} m", (xb[-1], b[1][-1]), textcoords="offset points", xytext=(3, -1),
                        va="center", fontsize=7, color=INK, annotation_clip=False)
         a[0].set_ylabel((f"{name}\n" if len(batches) > 1 else "") + "position error, m")
-        a[0].set_ylim(bottom=0)
+    ax[0][0].set_ylim(bottom=0)     # shared by every panel, so set once all are drawn
     for p in ax[-1]:
         p.set_xlabel("distance driven, km")
     h, lab = ax[0][0].get_legend_handles_labels()

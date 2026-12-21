@@ -1,5 +1,21 @@
 # Where things stand
 
+**Start here (written 20 Dec, evening).** The newest entries are not at the
+top of this file. Search for "20 Dec, 09:25", "20 Dec, 01:35" and
+"20 Dec, 00:20" and read those three, newest first. Everything above them
+in the file, down to the first of them, is older history: `paper1`,
+`paper2` and `paper3` are not for the paper.
+
+Two audits are running, one worker each, briefs `docs/briefs/sources.md`
+(every physical assumption beside its source) and `docs/briefs/batch4.md`
+(batch `paper4`'s routes, stuck runs and the causes of its losses). A
+session that took over on the evening of 20 Dec was discarded whole at the
+requester's direction: its commit fe22ef2 is reverted (dde343b), its mail
+and report are removed, and its run folders sit in
+`C:\Monad-Hackathon-Project\data\_discarded-20dec\`. Do not build on any
+of it.
+
+
 **The paper batch is approved in outline and not started.** It is 108
 one-Scout, one-sortie camera runs: fix spacing 80, 108 and 348 m; crater
 density 106, 336 and 1,540 per km2; true wheel drift 1, 2, 3 and 4% (set,

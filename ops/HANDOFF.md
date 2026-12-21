@@ -6,6 +6,18 @@ top of this file. Search for "20 Dec, 09:25", "20 Dec, 01:35" and
 in the file, down to the first of them, is older history: `paper1`,
 `paper2` and `paper3` are not for the paper.
 
+**21 Dec, 03:40. Batch `paper5` finished: 108 of 108 ran, no failures.**
+It ran on merge fcbf40a: the paper's 7 km sortie (turn home at 5.5 km
+driven), the `edge` outcome, the all-round scan before giving up, fixes
+counted only when an image was taken. Median sortie 7.0 km. Outcomes:
+12 home, 90 lost, 4 stuck, 2 edge. Home with reserve by true drift: 12 of
+27 at 1%, 0 of 27 at 2, 3 and 4%. At 1% by density: 0 of 9 at 106 per
+km2, 6 of 9 at 336, 6 of 9 at 1,540. At 1% by spacing: 3, 5 and 4 of 9
+at 80, 108 and 348 m. Not yet done on `paper5`: route check over all 108,
+a look at the stuck and edge runs, figures. The requester has not yet
+decided on the map error (2 m per axis, no source) or on which
+improvements to test (recovery step, scoring every crater in view).
+
 Three audits reported on the evening of 20 Dec. Reports in
 `C:\ops\docs\reports\`: `sources-assumptions.md`, `batch4-paper4.md`,
 `claims-paper4.md`. Nothing in the sim has been changed since. What they

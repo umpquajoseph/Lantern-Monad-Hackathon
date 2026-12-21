@@ -405,6 +405,14 @@ class CameraModel:
     amcl_alpha_slow: float = S(0.02, ASSUMED + "; Table 8.3 long-term average rate, 0 <= alpha_slow << alpha_fast; "
                                      "about 50 images, eight fix surveys")
     amcl_alpha_fast: float = S(0.5, ASSUMED + "; Table 8.3 short-term average rate; about two images")
+    reloc_particles: int = S(2000, NUMERICS + "; sim/camera/relocate.py")
+    reloc_points: int = S(60, NUMERICS + "; rim points scored per image, spread evenly over those detected")
+    reloc_image_obs: float = S(4.0, ASSUMED + "; one image counts as this many independent rim points: a rim piece's "
+                                    "points share their stereo and map errors")
+    reloc_floor: float = S(0.2, ASSUMED + "; likelihood floor for a rim point on no mapped rim")
+    reloc_map_sigma_m: float = S(2.0, ASSUMED + "; spread of a mapped rim about its true place, "
+                                      "WorldRanges.orbital_pos_err_px of one 2 m pixel")
+    reloc_jitter_m: float = S(0.3, NUMERICS + "; spread given to resampled copies")
     q_eps: float = S(1e-6, "A24 Alg. 1: 'negligibly small, positive value'")
     gate_m: float = S(20.0, "A24 sec. III-E2: the filter runs only with a mapped rim within 20 m of the belief")
     range_rms_m: tuple = S(((5.0, 0.56), (15.0, 2.24), (25.0, 1.73), (35.0, 2.20)),

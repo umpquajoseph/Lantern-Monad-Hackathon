@@ -50,6 +50,10 @@ class Flat(Exception):
     """The battery is empty: the Scout stops where it is."""
 
 
+class OffGround(Exception):
+    """The true Scout reached the edge of the simulated ground: the sortie ends there."""
+
+
 class Confirmed(Exception):
     """A strong reading during a search."""
 
@@ -381,6 +385,9 @@ class Sortie:
         mu = self.slip * d * self.drift_dir
         r = self.drift_rng.normal(mu, np.sqrt(np.abs(mu))) if self.slip > 0 else np.zeros(2)
         move = u * d - r
+        # the simulated ground ends at its box; beyond it there is nothing for the lidar or camera to see
+        if not self.g.inside(*(self.true + move)):
+            raise OffGround()
         # the lidar sees the ground round the true Scout, so the step it checks is the true one
         seen = self.lidar.ahead(self.true, move)
         if seen == "unseen":
@@ -1379,7 +1386,7 @@ class Sortie:
             # Settings.stall_m of driving beyond the straight way there (docs/spec.md step 2)
             left = float(np.hypot(*(W.dock_map - self.believed())))
             if self.goto(W.dock_map, tol=1.0, max_m=left + self.s.stall_m) != "arrived":
-                self.ev("goal_dropped", goal="dock", reason="no way to the believed dock", believed=self.believed())
+                raise Stuck("no way to the believed dock")
             err = float(np.hypot(*(self.true - W.dock_true)))
             outcome = "lost" if err > self.s.dock_find_m else ("flat" if self.energy <= 0 else "home")
             self.ev("home", true_err_m=err, energy_wh=self.energy, outcome=outcome,
@@ -1387,6 +1394,10 @@ class Sortie:
         except Stuck as e:
             outcome = "stuck"
             self.ev("stuck", reason=str(e), believed=self.believed(), true=self.true)
+        except OffGround:
+            outcome = "off_ground"
+            self.ev("off_ground", believed=self.believed(), true=self.true, energy_wh=self.energy,
+                    true_err_m=float(np.hypot(*(self.true - W.dock_true))))
         except Flat:
             outcome = "flat"
             self.ev("flat", believed=self.believed(), true=self.true, energy_wh=self.energy,

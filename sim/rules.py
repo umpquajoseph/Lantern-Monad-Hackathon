@@ -282,9 +282,11 @@ class Check:
         else:
             st = self.of("stuck")
             fl = self.of("flat")
+            og = self.of("off_ground")
             why = (st[0]["reason"] if st else f"battery empty {fl[0]['true_err_m']:.0f} m from the true dock"
-                   if fl else "unknown")
-            ev = st or fl
+                   if fl else f"reached the edge of the simulated ground {og[0]['true_err_m']:.0f} m from the true dock"
+                   if og else "unknown")
+            ev = st or fl or og
             self.out(False, "7b home with the reserve", f"never home: {why}",
                      [tuple(ev[0]["true"][:2])] if ev and "true" in ev[0] else [])
 

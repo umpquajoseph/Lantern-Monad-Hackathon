@@ -21,6 +21,11 @@ file DATA/runs/batches/<name>.stop: campaigns under way finish, no new one
 starts. Delete the file before resuming. The batch file is rewritten after
 every campaign, so it always holds every finished run.
 
+A bug stops the batch. After each campaign sim/truth.py judges it against
+the truth; a run with a bug (the impossible, or a record that contradicts
+itself) writes the stop file with the cause, and the outcome tally so far
+is printed after every run. --keep-going turns the stop off.
+
 Fix spacings default to the five of the draft's Table 1 (TABLE1_SPACINGS);
 each run's drill_limit_m is the limit of the column its spacing comes from.
 A run ground belongs to one world seed. Each seed and crater density is a
@@ -137,6 +142,8 @@ def run_one(job, log_dir, min_free_gb=0.0, stop_file=None):
         cmd += ["--set", f"drill_limit_m={job['limit']}"]
     if job.get("drift") is not None:
         cmd += ["--set", f"true_drift_frac={job['drift'] / 100}"]
+    for pair in job.get("set", ()):
+        cmd += ["--set", pair]
     if not job["refine"]:
         cmd.append("--no-refine")
     t0 = time.perf_counter()
@@ -148,6 +155,8 @@ def run_one(job, log_dir, min_free_gb=0.0, stop_file=None):
 def summarise(rid):
     r = load(rid)
     so = r["sorties"]
+    from sim.truth import sortie_truth
+    truth = [sortie_truth(r, s["sortie_id"]) for s in so]
     reserve = r["settings"]["battery_kwh"] * 1000 * r["settings"]["reserve_frac"]
     homes = {e["sortie"]: e for e in r["events"] if e["type"] == "home"}
     ok = sum(1 for s in so if s["sortie_id"] in homes and homes[s["sortie_id"]]["outcome"] == "home"
@@ -170,7 +179,13 @@ def summarise(rid):
             "fix_share": fix_m / odo_m if odo_m else 0.0,
             "err_p95_m": float(np.percentile(errs, 95)), "craters_added": sum(
                 1 for e in r["events"] if e["type"] == "crater_added"),
-            "sim_wall_s": float(sum(s["wall_s"] for s in so))}
+            "sim_wall_s": float(sum(s["wall_s"] for s in so)),
+            # sim/truth.py: what truly happened; a run with a bug is not to be used
+            "bugs": [f"{t['sortie']}: {b}" for t in truth for b in t["bugs"]],
+            "images_landmark_in_reach_share": (sum(t["images_landmark_in_reach"] for t in truth)
+                                               / max(sum(t["images"] for t in truth), 1)),
+            "in_bound_share": float(np.mean([t["in_bound_share"] for t in truth])) if truth else 0.0,
+            "first_over_lost_m": [t["first_over_lost_m"] for t in truth]}
 
 
 def main():
@@ -194,6 +209,8 @@ def main():
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--min-free-gb", type=float, default=4.0,
                     help="launch a campaign only when the system can commit this much more memory")
+    ap.add_argument("--keep-going", action="store_true",
+                    help="do not stop the batch when a run has a bug (sim/truth.py)")
     a = ap.parse_args()
     jobs = []
     densities = a.density or [None]
@@ -242,6 +259,21 @@ def main():
             n_done += 1
             if not status.startswith("not started"):
                 save(futs[fu], wall, status)
+                row = rows[rid]
+                # a bug in any run stops the batch: no new campaign starts, and the cause is printed
+                if row.get("bugs") and not a.keep_going and not stop_file.exists():
+                    stop_file.write_text("\n".join([rid] + row["bugs"]))
+                    print(f"  BATCH STOPPED by a bug in {rid} (sim/truth.py). Campaigns under way finish; no new one "
+                          f"starts. Fix it, delete {stop_file}, run the same command again.", flush=True)
+                for b in row.get("bugs", ()):
+                    print(f"  {rid} BUG {b}", flush=True)
+                done_rows = [r for r in rows.values() if "outcomes" in r]
+                tally = {}
+                for r in done_rows:
+                    for o in r["outcomes"]:
+                        tally[o] = tally.get(o, 0) + 1
+                print("  so far: " + ", ".join(f"{v} {k}" for k, v in sorted(tally.items()))
+                      + f"; {sum(1 for r in done_rows if r.get('bugs'))} runs with a bug", flush=True)
             print(f"  {rid}: {status}, {wall:.0f} s  ({n_done}/{len(todo)}, {time.perf_counter() - t0:.0f} s in)",
                   flush=True)
     rows = [rows[j["id"]] for j in jobs if j["id"] in rows]

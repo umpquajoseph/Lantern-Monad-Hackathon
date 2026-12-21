@@ -41,6 +41,11 @@ class Settings:
 
     battery_kwh: float = S(7.9, "brief p.6 '~7.9 kWh'")
     reserve_frac: float = S(0.25, "brief p.6 'return with at least 25 % battery in reserve'")
+    # the sortie the paper proposes: the Scout turns home once it has driven descent_m + survey_m
+    # since leaving the dock (odometry), or when the battery rule says so, whichever comes first
+    descent_m: float = S(1500.0, "brief p.6 '22 h sortie: 1.5 km descent, 4 km survey, 2 drill sites, return'; "
+                                 "draft 4.1 'a 1.5 km descent, a 4 km survey ... and the return, covers about 7 km'")
+    survey_m: float = S(4000.0, "brief p.6 '4 km survey'; draft 4.1 'a 4 km survey'")
     drive_w: float = S(150.0, ASSUMED + "; draft item 17 open")
     hotel_w: float = S(60.0, ASSUMED + "; lamp, computer and instruments, always on")
     drill_w: float = S(300.0, ASSUMED)
@@ -140,6 +145,9 @@ class Settings:
                                      "driven, not cut: the chord of 30 deg of a 16 m circle lies 0.5 m inside it, "
                                      "within fix_pass_band_m")
     edge_margin_m: float = S(30.0, NUMERICS + "; ground kept clear of the run ground's edge")
+    true_edge_m: float = S(20.0, NUMERICS + "; a sortie ends (outcome edge) when the true Scout would come this "
+                                 "close to the run ground's edge: its lidar (lidar_range_m) would scan ground the "
+                                 "sim does not hold")
     max_steps: int = S(200000, NUMERICS + "; a sortie stops here if nothing else ends it")
 
     lidar_range_m: float = S(20.0, ASSUMED + "; brief p.5 and draft 4.1 give a lidar but no range")

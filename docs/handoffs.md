@@ -108,12 +108,23 @@ Written by `sim/record.py`, under `DATA/runs/<run_id>/`:
   Mission Control (ground image and extent, true craters, crater map at
   the start, ice, dock). `sim.sortie` and `sim.campaign` write them.
 
-Each sortie summary's `outcome` is one of: `home` (back within
-`dock_find_m` of the true dock), `lost` (back at the believed dock, further
-than that from the true one), `stuck` (no route; a `stuck` event says
-why), or `flat` (the battery emptied on the way; a `flat` event holds
-where the Scout stopped and its distance from the true dock). A Scout
-ending `lost`, `stuck` or `flat` flies no later sortie.
+Each sortie summary's `outcome` is one of:
+
+- `home`: the drive home ended within `dock_find_m` of the true dock.
+- `lost`: the drive home ended further than `dock_find_m` from the true
+  dock. The drive home ends when the Scout reaches its believed dock, or
+  when it gives up the last stretch to it (a `goal_dropped` event; the
+  `home` event's `reached_believed_dock` is then false).
+- `stuck`: the Scout found no route before its drive home ended; a
+  `stuck` event says why.
+- `flat`: the battery emptied on the way; a `flat` event holds where the
+  Scout stopped and its distance from the true dock.
+- `edge`: the true Scout would have come within `true_edge_m` of the edge
+  of the run ground; an `edge` event holds where.
+
+A Scout ending anything but `home` flies no later sortie. The `turn_home`
+event's `reason` is `sortie length` (odometer past `descent_m + survey_m`)
+or `battery`.
 
 `sim/campaign.py` adds dock events (`dock`, `crater_added`,
 `find_assigned`) with `sortie` set to the sortie just home, and the

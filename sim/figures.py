@@ -43,7 +43,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from sim.record import RUNS_DIR, load
+from sim.record import RUNS_DIR, fix_counts, load
 
 # lantern-camera sim/settings.py CameraModel.max_range_m (120 m): the lamp's
 # light falls under 0.5 DN beyond it, so no rim is seen further. Assumed as
@@ -98,14 +98,15 @@ def run_stats(rid):
                 if not any(in_view(e["true"], truth[k], half_fov) for k in rows):
                     false += 1
         starts = [e for e in ev if e["type"] == "fix_start"]
+        circles, passes = fix_counts(ev)
         out.append({
             "sortie": sid, "n": sortie_no(sid), "outcome": so["outcome"],
             "with_reserve": bool(home and home[0]["outcome"] == "home" and home[0]["energy_wh"] >= reserve),
             "lost": so["outcome"] == "lost",
-            # fixes: half circles (fix_start) plus passes that counted (pass_fix); the summary's
-            # "fixes" also numbers every landmark pass started, counted or not
-            "odo_m": so["odo_m"], "fixes": len(starts) + sum(1 for e in ev if e["type"] == "pass_fix"),
-            "half_circles": len(starts), "passes_counted": sum(1 for e in ev if e["type"] == "pass_fix"),
+            # fixes that took an image (sim/record.py fix_counts): half circles plus counted passes;
+            # the summary's "fixes" numbers every fix and pass started
+            "odo_m": so["odo_m"], "fixes": circles + passes,
+            "half_circles": circles, "passes_counted": passes,
             "fix_m": sum(e["odo_spent"] for e in ev if e["type"] == "fix_end"),
             "late": sum(1 for e in starts if e.get("late")),
             "since_fix_at_start": [e["since_fix"] for e in starts],
@@ -167,8 +168,9 @@ def fig1a(runs, path, standin):
             so = [s for r in rr if r["density"] == c for s in r["sorties"]]
             lost, stuck = sum(s["lost"] for s in so), sum(s["outcome"] == "stuck" for s in so)
             flat = sum(s["outcome"] == "flat" for s in so)
+            edge = sum(s["outcome"] == "edge" for s in so)
             tag = " ".join(t for t in (f"L{lost}" if lost else "", f"S{stuck}" if stuck else "",
-                                       f"F{flat}" if flat else "") if t)
+                                       f"F{flat}" if flat else "", f"E{edge}" if edge else "") if t)
             if tag:
                 ax[0].annotate(tag, (x, y), textcoords="offset points", xytext=(4, 4 + 7 * k), fontsize=7,
                                color=col)

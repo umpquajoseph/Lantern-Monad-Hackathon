@@ -50,7 +50,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sim.record import POSE_COLUMNS, RUNS_DIR, load
+from sim.record import POSE_COLUMNS, RUNS_DIR, fix_counts, load
 
 C = {k: i for i, k in enumerate(POSE_COLUMNS)}
 ROOT = Path(__file__).resolve().parents[1]
@@ -156,16 +156,17 @@ def summarise(rid):
                        and homes[s["sortie_id"]]["energy_wh"] >= reserve)
     fix_m = sum(e["odo_spent"] for e in r["events"] if e["type"] == "fix_end")
     odo_m = sum(s["odo_m"] for s in so)
+    circles, passes = fix_counts(r["events"])
     errs = np.concatenate([np.hypot(P[:, C["x"]] - P[:, C["bx"]], P[:, C["y"]] - P[:, C["by"]])
                            for P in r["poses"].values()]) if r["poses"] else np.zeros(1)
     return {"slip": r["world_draws"]["drift_frac"], "sorties": len(so), "home": ok,
             "home_with_reserve": with_reserve,
             "outcomes": [s["outcome"] for s in so],
-            # half circles plus counted passes; the sortie summary's "fixes" numbers every pass started
-            "fixes_per_sortie": (sum(1 for e in r["events"] if e["type"] in ("fix_start", "pass_fix")) / len(so)
-                                 if so else 0.0),
-            "half_circles_per_sortie": sum(1 for e in r["events"] if e["type"] == "fix_start") / len(so) if so else 0.0,
-            "passes_counted_per_sortie": sum(1 for e in r["events"] if e["type"] == "pass_fix") / len(so) if so else 0.0,
+            # fixes that took an image (sim/record.py fix_counts): half circles plus counted passes;
+            # the sortie summary's "fixes" numbers every fix and pass started
+            "fixes_per_sortie": (circles + passes) / len(so) if so else 0.0,
+            "half_circles_per_sortie": circles / len(so) if so else 0.0,
+            "passes_counted_per_sortie": passes / len(so) if so else 0.0,
             "odo_per_sortie_m": odo_m / len(so) if so else 0.0,
             "fix_share": fix_m / odo_m if odo_m else 0.0,
             "err_p95_m": float(np.percentile(errs, 95)), "craters_added": sum(

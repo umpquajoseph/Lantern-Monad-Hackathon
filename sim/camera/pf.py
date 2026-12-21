@@ -7,7 +7,10 @@ Belief: Ns particles b = (x, y), world frame, with log-domain weights.
   axis when the particle is drawn or resampled, times the distance moved, so
   the cloud spreads by drift_frac per metre (docs/handoffs.md nav.move).
   A24 Eqs. 4-6 simulate odometry error as a bias of fixed direction per run;
-  a per-particle rate is that bias, one hypothesis per particle.
+  a per-particle rate is that bias, one hypothesis per particle. With
+  step_noise (Settings.filter_spread "matched") each particle also takes
+  Eq. 6's zero-mean noise, variance drift_frac times the distance per axis,
+  which the rate alone leaves out.
 - Q-score (Alg. 1): each rim point, placed in the world from the particle,
   is paired with the nearest point of a reference arc; Q = min(1, m / (eps +
   sum of distances)), so every belief within 1 m on average scores 1.
@@ -70,7 +73,9 @@ def front_arcs(craters: np.ndarray, heading: float) -> np.ndarray:
 
 class ParticleFilter:
     def __init__(self, n: int, neff_thresh: float, q_eps: float, drift_frac: float, rng: np.random.Generator,
-                 recovery: str = "none", alpha_slow: float = 0.02, alpha_fast: float = 0.5):
+                 recovery: str = "none", alpha_slow: float = 0.02, alpha_fast: float = 0.5,
+                 step_noise: bool = False):
+        self.step_noise = step_noise
         self.n, self.neff_thresh, self.q_eps, self.drift = n, neff_thresh, q_eps, drift_frac
         self.recovery, self.a_slow, self.a_fast = recovery, alpha_slow, alpha_fast
         self.w_slow = self.w_fast = None
@@ -96,6 +101,8 @@ class ParticleFilter:
     def move(self, dx, dy):
         dist = float(np.hypot(dx, dy))
         self.b += np.array([dx, dy]) + self.v * dist
+        if self.step_noise:
+            self.b += self.rng.normal(0.0, np.sqrt(self.drift * dist), self.b.shape)
         self.anchor = self.anchor + np.array([dx, dy])
         self.since += dist
 

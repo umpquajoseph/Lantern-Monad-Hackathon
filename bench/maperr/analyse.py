@@ -41,7 +41,13 @@ def read(e, s, c, d):
     so = r["sorties"][0]
     return dict(odo=odo, err=err, first=first, sig=(m - t).std(0), outcome=so["outcome"], km=odo[-1] / 1000,
                 end=float(err[-1]), inside=float(np.mean(err <= P[:, k["r95"]])), n=len(m), truth=t,
-                drift_dir=so["drift_dir_deg"])
+                drift_dir=so["drift_dir_deg"], draws=r["world_draws"], box=r["ground_box"])
+
+
+def inner(r):
+    """The mapped craters 10 m or more inside the ground: a crater on the edge joins the map or not with its map error."""
+    t, (x0, x1, y0, y1) = r["truth"], r["box"]
+    return t[(t[:, 0] > x0 + 10) & (t[:, 0] < x1 - 10) & (t[:, 1] > y0 + 10) & (t[:, 1] < y1 - 10)]
 
 
 def main():
@@ -58,7 +64,7 @@ def main():
                     rows[e, s, c, d] = r
                     twin = rows.get((ERRS[0], s, c, d))
                     if twin is not None:       # same craters and same drift direction as the exact-map twin
-                        assert np.array_equal(twin["truth"], r["truth"]) and twin["drift_dir"] == r["drift_dir"]
+                        assert np.array_equal(inner(twin), inner(r)) and twin["draws"] == r["draws"]
                     print(f"{s} {c:5d} | {e:.1f}: {r['sig'][0]:.2f} {r['sig'][1]:.2f} {r['sig'][2]:.2f} | {r['outcome']:5s} "
                           f"{r['km']:.1f} | {r['end']:6.1f} | {f(r['first'][5])}, {f(r['first'][10])}, {f(r['first'][20])} | {r['inside']:.0%}")
         for e in ERRS:

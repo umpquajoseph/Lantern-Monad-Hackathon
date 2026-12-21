@@ -6,15 +6,38 @@ top of this file. Search for "20 Dec, 09:25", "20 Dec, 01:35" and
 in the file, down to the first of them, is older history: `paper1`,
 `paper2` and `paper3` are not for the paper.
 
-Two audits are running, one worker each, briefs `docs/briefs/sources.md`
-(every physical assumption beside its source) and `docs/briefs/batch4.md`
-(batch `paper4`'s routes, stuck runs and the causes of its losses). A
-session that took over on the evening of 20 Dec was discarded whole at the
-requester's direction: its commit fe22ef2 is reverted (dde343b), its mail
-and report are removed, and its run folders sit in
-`C:\Monad-Hackathon-Project\data\_discarded-20dec\`. Do not build on any
-of it.
+Three audits reported on the evening of 20 Dec. Reports in
+`C:\ops\docs\reports\`: `sources-assumptions.md`, `batch4-paper4.md`,
+`claims-paper4.md`. Nothing in the sim has been changed since. What they
+agree on, with the leader's own recount where marked:
 
+- No fault changes which `paper4` Scouts got home (6 of 27 at 1% drift,
+  0 of 81 above).
+- Bug: the true Scout drives off the edge of the simulated ground in 29
+  of 108 runs (leader recounted: 29, each 309 m or more off its belief
+  when it left). Nothing stops the true position leaving the terrain.
+- Bug: 2 runs sealed in by held lidar hazards on open ground
+  (`w3-c1540-d1-f80`, `w3-c1540-d2-f348`).
+- Reporting faults: 21 runs recorded `lost` that gave up short of the
+  believed dock; "fixes per sortie" counts 743 of 4,511 half circles that
+  took no image; the batch's path picture shows only the true track.
+- Sortie length: about 15 km in the sim; the team brief (p. 6) and the
+  draft (4.1) mean about 7 km in 22 h. The sim has no time or distance
+  bound, only the battery. Waiting for the requester's decision.
+- Map error of 2 m per axis: still no source.
+- Finding: past about 15 m of error the camera aims past its landmark and
+  the filter still updates on those images (80% of the batch's fix
+  images), so the 95% bound stays near 10 m while the error reaches
+  hundreds of metres. No Scout recovers.
+- Error first passes 20 m at a median 3.7, 1.6, 1.0 and 0.7 km at 1, 2, 3
+  and 4% drift (leader recounted). Earliest in the batch: 400 m.
+- Not usable from `paper4`: final and 95th-percentile error, error at
+  finds, fixes per sortie, `stuck` as its own outcome.
+
+A session that took over on the evening of 20 Dec was discarded whole at
+the requester's direction: its commit fe22ef2 is reverted (dde343b) and
+its mail removed. Do not build on it. Worker `claims` re-tested its bug
+claims from the records; only what `claims-paper4.md` confirms stands.
 
 **The paper batch is approved in outline and not started.** It is 108
 one-Scout, one-sortie camera runs: fix spacing 80, 108 and 348 m; crater

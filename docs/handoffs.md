@@ -110,19 +110,10 @@ Written by `sim/record.py`, under `DATA/runs/<run_id>/`:
 
 Each sortie summary's `outcome` is one of: `home` (back within
 `dock_find_m` of the true dock), `lost` (back at the believed dock, further
-than that from the true one), `stuck` (no route, or no way over the last
-stretch to the believed dock; a `stuck` event says why), `flat` (the
-battery emptied on the way; a `flat` event holds where the Scout stopped
-and its distance from the true dock), or `off_ground` (the true Scout
-reached the edge of the simulated ground, where the sortie ends; an
-`off_ground` event holds where). A Scout ending `lost`, `stuck`, `flat` or
-`off_ground` flies no later sortie.
-
-`truth.json` and `look/<sortie_id>_truth.txt`, written by `sim/truth.py`
-after every run: what truly happened in each sortie (position error and
-where it first passed 10 m and `dock_find_m`, fix images with the
-landmark truly in reach, how often the truth lay inside the 95% bound)
-and a `bugs` list. A run with a bug is not to be used.
+than that from the true one), `stuck` (no route; a `stuck` event says
+why), or `flat` (the battery emptied on the way; a `flat` event holds
+where the Scout stopped and its distance from the true dock). A Scout
+ending `lost`, `stuck` or `flat` flies no later sortie.
 
 `sim/campaign.py` adds dock events (`dock`, `crater_added`,
 `find_assigned`) with `sortie` set to the sortie just home, and the

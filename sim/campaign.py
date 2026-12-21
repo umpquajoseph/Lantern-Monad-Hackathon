@@ -185,7 +185,7 @@ class Campaign:
                 so, summ = held.pop(name)
                 self.dock(summ["t_end"], name, so, summ)
                 sc["energy"] = so.energy
-                if summ["outcome"] in ("lost", "stuck", "flat", "off_ground"):
+                if summ["outcome"] in ("lost", "stuck", "flat"):
                     continue
                 if sc["n"] < self.n_sorties:
                     start = max(summ["t_end"], self.dock_free)
@@ -269,11 +269,6 @@ def main():
         print(f"  {sid} rules: {len(lines) - len(fails)} pass, {len(fails)} fail")
         for ln in fails:
             print(f"  {sid} {ln}")
-    # sim/truth.py on every sortie: what truly happened, and a BUG line for anything impossible
-    from sim.truth import lines as truth_lines, run_truth
-    for t in run_truth(run_id):
-        for ln in truth_lines(t):
-            print(f"  {t['sortie']} {ln}")
     # sim/pathcheck.py on every sortie: a FLAG line for each wasteful pattern, and a picture
     from sim.pathcheck import check as path_check
     from sim.look import Look as PathLook

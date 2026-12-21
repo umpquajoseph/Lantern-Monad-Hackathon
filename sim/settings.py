@@ -415,6 +415,19 @@ class CameraModel:
                                   "bench/camera/shared_range_error.py: RMS of the range error a whole rim piece "
                                   "shares, 0-10/10-20/20-30/30-40/40-80 m bands at their centres (0-10 m from 4 "
                                   "pieces only); beyond, it grows with range squared")
+    fix_scoring: str = S("landmark", "'landmark': A24 sec. III-E2, one planned landmark scores a fix image. "
+                                     "'all_craters': every rim piece of every frame against every mapped crater near "
+                                     "it, the map's error carried per crater (sim/camera/joint.py; docs/spec.md "
+                                     "'Rules on trial')")
+    joint_particles: int = S(100, "C23 sec. 6B: Ns = 100; Neff threshold half of it, as there")
+    joint_piece_max_m: float = S(15.0, "bench/camera/rim_pieces.py: share of rim pieces within 1 m of a true crater rim, "
+                                       "0.84 at 5-10 m, 0.48 at 10-15 m, 0.13 at 15-20 m")
+    joint_point_rms_m: tuple = S(((5.0, 0.3), (10.0, 0.6), (15.0, 0.9)), ASSUMED)
+    joint_piece_rms_m: tuple = S(((5.0, 0.4), (10.0, 0.7), (15.0, 1.0)), ASSUMED)
+    joint_none_share: tuple = S(((5.0, 0.2), (10.0, 0.3), (15.0, 0.6)), ASSUMED)
+    joint_none_spread_m: float = S(5.0, ASSUMED)
+    joint_slip_memory_m: float = S(0.0, ASSUMED + "; distance over which a particle's drift rate is forgotten. 0: redrawn "
+                                        "at every resampling, as the published filter here")
     sight_match_m: float = S(2.0, ASSUMED + "; a rim within this (or the belief's r95, if larger) of a mapped "
                                             "rim is that crater, not a sighting")
     sight_min_px: int = S(20, ASSUMED + "; rim points a sighting needs")

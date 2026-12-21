@@ -1,5 +1,27 @@
-"""Figure 1a, Figure 1b and the section 4.5 numbers from one batch
-(docs/spec.md, "What Lantern produces").
+"""The paper's figures and numbers from a batch (docs/spec.md, "What Lantern
+produces").
+
+    python -m sim.figures --batch paper5
+    python -m sim.figures --batch paper5 --improved paper6
+
+A batch swept over true wheel drift (sim/batch.py --drift, one Scout and one
+sortie a run) gives, in docs/paper/figures/ (--out), one row or panel per
+batch when --improved names a second:
+
+    <name>_home.png    share of Scouts home with the reserve against drift,
+                       by crater density and by fix spacing
+    <name>_error.png   true position error against distance driven, by
+                       drift, with the filter's own 95% bound and the error
+                       of drift alone (drift times distance, A24 Eqs. 4-5)
+    <name>_miss.png    distance from the true dock at the end, every Scout
+                       that turned home
+    <name>_fixes.png   fixes per sortie, share of driving spent on fixes,
+                       share of fix images that truly show their landmark
+    <name>_numbers.csv every number above, per setting and pooled
+
+With two batches the name is <batch>-vs-<improved>.
+
+Any other batch gives Figure 1a, Figure 1b and the section 4.5 numbers:
 
     python -m sim.figures --batch sweep1
 
@@ -40,6 +62,7 @@ import argparse
 import json
 import math
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 
@@ -326,12 +349,330 @@ def numbers(runs, rows_a, rows_b, standin):
     return "\n".join(L)
 
 
+# ---------------------------------------------------------------- batches swept over true drift
+# Colours: one ordered ramp per setting, light to dark as the value rises (dataviz reference palette;
+# lightness order, hue and contrast checked with its validator).
+INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+DENSITY_RAMP = ("#84b9f3", "#257de0", "#0e3d7e")
+SPACING_RAMP = ("#f39a63", "#d9591a", "#7d2e08")
+ERR_COLOR, BOUND_COLOR = "#257de0", "#f47230"
+GRID_M = 100.0          # spacing along the odometer at which each sortie's error is sampled for the curves
+CURVE_MIN_SHARE = 0.95  # assumed: a curve stops where fewer than this share of its sorties are still driving,
+#                         so sorties that end early do not move the median
+
+
+def drift_stats(row):
+    """One sortie of a drift-swept batch (batch file row, one Scout and one sortie per run)."""
+    rid = row["id"]
+    r = load(rid)
+    if len(r["sorties"]) != 1:
+        raise ValueError(f"{rid}: {len(r['sorties'])} sorties; the drift figures take one-sortie runs")
+    st = r["settings"]
+    so = r["sorties"][0]
+    P = r["poses"][so["sortie_id"]].astype(np.float64)
+    c = {k: i for i, k in enumerate(r["pose_columns"])}
+    odo = P[:, c["odo"]]
+    err = np.hypot(P[:, c["x"]] - P[:, c["bx"]], P[:, c["y"]] - P[:, c["by"]])
+    g = np.arange(0.0, 20000.0 + GRID_M, GRID_M)
+    k = np.minimum(np.searchsorted(odo, g), len(odo) - 1)
+    driving = g <= odo[-1]
+    ev = r["events"]
+    home = [e for e in ev if e["type"] == "home"]
+    reserve = st["battery_kwh"] * 1000 * st["reserve_frac"]
+    # does each fix image show its planned landmark: rim within the camera gate (CameraModel.gate_m, A24
+    # sec. III-E2) of the true position, and part of the crater inside the true field of view
+    truth = map_truth_rows(r)
+    lm = {e["fix"]: e["map_id"] for e in ev if e["type"] in ("fix_start", "pass_start")}
+    images = shown = used = used_blind = 0
+    half = math.radians(st["hfov_deg"]) / 2
+    gate = r["camera_model"]["gate_m"]
+    for e in ev:
+        if e["type"] != "fix_image" or e["fix"] not in lm:
+            continue
+        x, y, h = e["true"]
+        cx, cy, d = truth[lm[e["fix"]]]
+        dist = math.hypot(cx - x, cy - y)
+        off = abs((math.atan2(cy - y, cx - x) - h + math.pi) % (2 * math.pi) - math.pi)
+        sees = dist - d / 2 <= gate and off <= half + math.asin(min(d / 2 / max(dist, 1e-6), 1.0))
+        images += 1
+        shown += sees
+        used += e["used"]
+        used_blind += e["used"] and not sees
+    circles, passes = fix_counts(ev)
+    out = np.flatnonzero(err > st["dock_find_m"])
+    return {
+        "id": rid, "nav": r["nav"], "cell": (row["seed"], row["density"], row["drift"], row["spacing"], row["rep"]),
+        "seed": row["seed"], "density": row["density"], "drift": row["drift"], "spacing": row["spacing"],
+        "outcome": so["outcome"],
+        "home": bool(home and home[0]["outcome"] == "home" and home[0]["energy_wh"] >= reserve),
+        "returning": any(e["type"] == "turn_home" for e in ev),
+        "miss_m": float(np.hypot(P[-1, c["x"]] - r["dock_true"][0], P[-1, c["y"]] - r["dock_true"][1])),
+        "find_m": st["dock_find_m"], "odo_m": so["odo_m"],
+        "err": np.where(driving, err[k], np.nan), "bound": np.where(driving, P[k, c["r95"]], np.nan),
+        "inside": float((err <= P[:, c["r95"]]).mean()),
+        "past_find_odo": float(odo[out[0]]) if len(out) else float("nan"),
+        "fixes": circles + passes, "circles": circles, "passes": passes,
+        "fix_m": sum(e["odo_spent"] for e in ev if e["type"] == "fix_end"),
+        "images": images, "shown": shown, "used": used, "used_blind": used_blind,
+    }
+
+
+def load_drift_batch(name):
+    from concurrent.futures import ProcessPoolExecutor
+    b = json.loads((RUNS_DIR / "batches" / f"{name}.json").read_text())
+    rows = [r for r in b["runs"] if (RUNS_DIR / r["id"] / "record.json").exists()]
+    with ProcessPoolExecutor(4) as ex:
+        return list(ex.map(drift_stats, rows, chunksize=4))
+
+
+def drift_axes(nrow, ncol, w, h, **kw):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Segoe UI", "Arial", "DejaVu Sans"],
+                         "font.size": 8, "axes.titlesize": 8.5, "axes.labelcolor": INK2, "xtick.color": INK2,
+                         "ytick.color": INK2, "text.color": INK, "axes.edgecolor": AXIS, "axes.titlecolor": INK})
+    fig, ax = plt.subplots(nrow, ncol, figsize=(w, h), squeeze=False, layout="constrained", **kw)
+    for a in ax.flat:
+        a.spines[["top", "right"]].set_visible(False)
+        a.grid(axis="y", color=GRID, lw=0.6)
+        a.set_axisbelow(True)
+        a.tick_params(length=0)
+    return fig, ax
+
+
+def drift_save(fig, path, standin):
+    import matplotlib.pyplot as plt
+    label(standin, fig)
+    fig.savefig(path, dpi=200, facecolor="white")
+    plt.close(fig)
+    print(f"wrote {path}")
+
+
+def drift_bars(ax, sorties, xkey, xs, skey, ss, ramp, value, tag):
+    """Columns grouped over xs, one per value of skey; tag(list of sorties) writes the label on the cap."""
+    w = 0.8 / len(ss)
+    for i, v in enumerate(ss):
+        for j, x in enumerate(xs):
+            k = [s for s in sorties if s[skey] == v and s[xkey] == x]
+            if not k:
+                continue
+            y = value(k)
+            at = j + (i - (len(ss) - 1) / 2) * w
+            ax.bar(at, y, w * 0.9, color=ramp[i], label=f"{v:,g}" if j == 0 else None)
+            ax.annotate(tag(k, y), (at, y), textcoords="offset points", xytext=(0, 2), ha="center", fontsize=6.5,
+                        color=INK2)
+    ax.set_xticks(range(len(xs)))
+
+
+def row_title(ax, name, text, many):
+    ax.set_title(f"{name}: {text}" if many else text, loc="left")
+
+
+SETTINGS = (("density", DENSITY_RAMP, "craters per km$^2$"), ("spacing", SPACING_RAMP, "metres between fixes"))
+
+
+def fig_home(batches, path, standin):
+    """Share of Scouts home with the reserve against drift, by crater density and by fix spacing."""
+    fig, ax = drift_axes(len(batches), 2, 7.2, 2.6 * len(batches), sharey=True)
+    for a, (name, so) in zip(ax, batches):
+        for p, (key, ramp, unit) in zip(a, SETTINGS):
+            xs = sorted({s["drift"] for s in so})
+            drift_bars(p, so, "drift", xs, key, sorted({s[key] for s in so}), ramp,
+                       lambda k: np.mean([s["home"] for s in k]), lambda k, y: f"{sum(s['home'] for s in k)}/{len(k)}")
+            p.set_xticklabels([f"{x:g}%" for x in xs])
+            p.set_xlabel("true wheel drift")
+            p.set_ylim(0, 1.05)
+            p.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+            row_title(p, name, "by crater density" if key == "density" else "by fix spacing", len(batches) > 1)
+            p.legend(title=unit, frameon=False, fontsize=7, title_fontsize=7, loc="upper right")
+        a[0].set_ylabel("Scouts home with the reserve")
+    drift_save(fig, path, standin)
+
+
+def curve(sorties, key):
+    """Quartiles over sorties of a sampled column, cut where too few are still driving."""
+    M = np.array([s[key] for s in sorties])
+    n = np.sum(~np.isnan(M), 0)
+    m = max(int(np.argmax(n < CURVE_MIN_SHARE * len(M))), 1)
+    return np.arange(m) * GRID_M / 1000, np.nanpercentile(M[:, :m], [25, 50, 75], axis=0)
+
+
+def fig_error(batches, path, standin):
+    """True position error against distance driven, with the filter's own 95% bound, one panel per drift."""
+    drifts = sorted({s["drift"] for _, so in batches for s in so})
+    fig, ax = drift_axes(len(batches), len(drifts), 7.2, 2.7 * len(batches) + 0.3, sharey=True, sharex=True)
+    for a, (name, so) in zip(ax, batches):
+        for p, d in zip(a, drifts):
+            k = [s for s in so if s["drift"] == d]
+            p.set_title(f"{d:g}% drift", loc="left")
+            if not k:
+                continue
+            x, q = curve(k, "err")
+            p.plot(x, d / 100 * x * 1000, color=INK2, lw=1.2, ls=(0, (4, 3)), label="drift alone, no fixes")
+            p.fill_between(x, q[0], q[2], color=ERR_COLOR, alpha=0.18, lw=0, label="true error, middle half of Scouts")
+            p.plot(x, q[1], color=ERR_COLOR, lw=2, label="true error, median")
+            xb, b = curve(k, "bound")
+            p.plot(xb, b[1], color=BOUND_COLOR, lw=2, label="filter's own 95% bound, median")
+            p.annotate(f"{q[1][-1]:.0f} m", (x[-1], q[1][-1]), textcoords="offset points", xytext=(3, 0), va="center",
+                       fontsize=7, color=INK, annotation_clip=False)
+            p.annotate(f"{b[1][-1]:.0f} m", (xb[-1], b[1][-1]), textcoords="offset points", xytext=(3, -1),
+                       va="center", fontsize=7, color=INK, annotation_clip=False)
+        a[0].set_ylabel((f"{name}\n" if len(batches) > 1 else "") + "position error, m")
+        a[0].set_ylim(bottom=0)
+    for p in ax[-1]:
+        p.set_xlabel("distance driven, km")
+    h, lab = ax[0][0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="outside upper left", ncols=4, frameon=False, fontsize=7)
+    drift_save(fig, path, standin)
+
+
+def fig_miss(batches, path, standin):
+    """How far from the dock every Scout that turned home ended, by drift and crater density."""
+    from matplotlib.lines import Line2D
+    fig, ax = drift_axes(1, len(batches), 3.6 * len(batches) + 1.2, 3.2, sharey=True)
+    find = batches[0][1][0]["find_m"]
+    for p, (name, so) in zip(ax[0], batches):
+        drifts, dens = sorted({s["drift"] for s in so}), sorted({s["density"] for s in so})
+        for i, c in enumerate(dens):
+            for j, d in enumerate(drifts):
+                v = sorted(s["miss_m"] for s in so if s["density"] == c and s["drift"] == d and s["returning"])
+                at = j + (i - (len(dens) - 1) / 2) * 0.25 + np.linspace(-0.07, 0.07, len(v))
+                p.plot(at, v, "o", ms=5, color=DENSITY_RAMP[i], mec="white", mew=0.6)
+        p.axhline(find, color=INK2, lw=1.2, ls=(0, (4, 3)), zorder=1)
+        p.annotate(f"dock found within {find:g} m (assumed)", (1, find), xycoords=("axes fraction", "data"),
+                   textcoords="offset points", xytext=(0, -9), ha="right", fontsize=7, color=INK2)
+        p.set_yscale("log")
+        p.set_yticks([1, 3, 10, 30, 100, 300], ["1", "3", "10", "30", "100", "300"])
+        p.minorticks_off()
+        p.set_xticks(range(len(drifts)), [f"{d:g}%" for d in drifts])
+        p.set_xlabel("true wheel drift")
+        left = sum(not s["returning"] for s in so)
+        row_title(p, name, f"{len(so) - left} Scouts that turned home", len(batches) > 1)
+    ax[0][0].set_ylabel("distance from the dock at the end, m")
+    fig.legend([Line2D([], [], marker="o", ls="", color=DENSITY_RAMP[i], ms=5) for i in range(len(dens))],
+               [f"{c:,g}" for c in dens], title="craters per km$^2$", frameon=False, fontsize=7, title_fontsize=7,
+               loc="outside right center")
+    drift_save(fig, path, standin)
+
+
+def fig_fixes(batches, path, standin):
+    """Fixes per sortie, the share of driving they take, and the share of fix images that show the landmark."""
+    fig, ax = drift_axes(len(batches), 3, 7.2, 2.6 * len(batches), sharey="col")
+    for a, (name, so) in zip(ax, batches):
+        sp, dens, drifts = (sorted({s[k] for s in so}) for k in ("spacing", "density", "drift"))
+        drift_bars(a[0], so, "spacing", sp, "density", dens, DENSITY_RAMP,
+                   lambda k: np.mean([s["fixes"] for s in k]), lambda k, y: f"{y:.0f}")
+        drift_bars(a[1], so, "spacing", sp, "density", dens, DENSITY_RAMP,
+                   lambda k: sum(s["fix_m"] for s in k) / sum(s["odo_m"] for s in k), lambda k, y: f"{100 * y:.0f}")
+        drift_bars(a[2], so, "drift", drifts, "density", dens, DENSITY_RAMP,
+                   lambda k: sum(s["shown"] for s in k) / max(sum(s["images"] for s in k), 1),
+                   lambda k, y: f"{100 * y:.0f}")
+        for p in a[:2]:
+            p.set_xticklabels([f"{x:g} m" for x in sp])
+            p.set_xlabel("fix spacing")
+        a[2].set_xticklabels([f"{x:g}%" for x in drifts])
+        a[2].set_xlabel("true wheel drift")
+        a[2].set_ylim(0, 1)
+        for p, t in zip(a, ("fixes per sortie", "driving spent on fixes", "images showing their landmark")):
+            p.set_title(t, loc="left")
+        for p in a[1:]:
+            p.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
+        if len(batches) > 1:
+            a[0].set_ylabel(name, color=INK)
+    h, lab = ax[0][0].get_legend_handles_labels()
+    fig.legend(h, lab, title="craters per km$^2$", ncols=3, frameon=False, fontsize=7, title_fontsize=7,
+               loc="outside upper left")
+    drift_save(fig, path, standin)
+
+
+def drift_table(batches, path):
+    """One row per batch, drift, density and spacing, and per pooling ("all") of each."""
+    import csv
+    cols = ["batch", "drift_pct", "craters_per_km2", "fix_spacing_m", "sorties", "home_with_reserve", "lost", "stuck",
+            "edge", "flat", "median_end_distance_from_dock_m", "median_error_2km_m", "median_error_4km_m",
+            "median_error_6km_m", "median_bound_6km_m", "drift_alone_6km_m", "time_inside_95_bound_pct",
+            "median_km_to_first_error_over_dock_find", "fixes_per_sortie", "half_circles_per_sortie",
+            "driving_on_fixes_pct", "fix_images", "images_showing_landmark_pct", "used_images_not_showing_landmark_pct"]
+
+    def med(v):
+        v = [x for x in v if not math.isnan(x)]
+        return round(float(np.median(v)), 1) if v else ""
+
+    def pct(a, b):
+        return round(100 * a / b, 1) if b else ""
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(cols)
+        for name, so in batches:
+            opts = [["all"] + sorted({s[k] for s in so}) for k in ("drift", "density", "spacing")]
+            for d in opts[0]:
+                for c in opts[1]:
+                    for sp in opts[2]:
+                        k = [s for s in so if d in ("all", s["drift"]) and c in ("all", s["density"])
+                             and sp in ("all", s["spacing"])]
+                        if not k:
+                            continue
+                        n = len(k)
+                        out = [sum(s["outcome"] == o for s in k) for o in ("lost", "stuck", "edge", "flat")]
+                        # a Scout never past the dock-finding distance counts as beyond every other one
+                        past = float(np.median([np.inf if math.isnan(s["past_find_odo"]) else s["past_find_odo"]
+                                                for s in k]))
+                        w.writerow([name, d, c, sp, n, sum(s["home"] for s in k), *out,
+                                    med([s["miss_m"] for s in k if s["returning"]]),
+                                    *(med([s["err"][int(m / GRID_M)] for s in k]) for m in (2000, 4000, 6000)),
+                                    med([s["bound"][int(6000 / GRID_M)] for s in k]),
+                                    "" if d == "all" else round(d / 100 * 6000, 1),
+                                    round(100 * float(np.mean([s["inside"] for s in k])), 1),
+                                    round(past / 1000, 2) if math.isfinite(past) else "not reached",
+                                    round(float(np.mean([s["fixes"] for s in k])), 1),
+                                    round(float(np.mean([s["circles"] for s in k])), 1),
+                                    pct(sum(s["fix_m"] for s in k), sum(s["odo_m"] for s in k)),
+                                    sum(s["images"] for s in k),
+                                    pct(sum(s["shown"] for s in k), sum(s["images"] for s in k)),
+                                    pct(sum(s["used_blind"] for s in k), sum(s["used"] for s in k))])
+    print(f"wrote {path}")
+
+
+def drift_figures(names, labels, out_dir):
+    """The paper's figures from one drift-swept batch, or a baseline and an improved one drawn alike."""
+    batches = [(lab, load_drift_batch(n)) for n, lab in zip(names, labels)]
+    for (lab, so), n in zip(batches, names):
+        print(f"{lab} ({n}): {len(so)} sorties, {sum(s['home'] for s in so)} home with the reserve")
+    if len(batches) == 2:
+        a, b = ({s["cell"]: s for s in so} for _, so in batches)
+        both = sorted(a.keys() & b.keys())
+        print(f"cells in both batches: {len(both)} (figures draw every cell of each batch)")
+        for d in sorted({c[2] for c in both}):
+            k = [c for c in both if c[2] == d]
+            print(f"  {d:g}% drift: home {sum(a[c]['home'] for c in k)} -> {sum(b[c]['home'] for c in k)} of {len(k)}; "
+                  f"gained {sum(b[c]['home'] and not a[c]['home'] for c in k)}, "
+                  f"lost {sum(a[c]['home'] and not b[c]['home'] for c in k)}")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    standin = any(s["nav"] == "standin" for _, so in batches for s in so)
+    stem = "-vs-".join(names)
+    for tag, fn in (("home", fig_home), ("error", fig_error), ("miss", fig_miss), ("fixes", fig_fixes)):
+        fn(batches, out_dir / f"{stem}_{tag}.png", standin)
+    drift_table(batches, out_dir / f"{stem}_numbers.csv")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--batch", required=True, help="batch name under DATA/runs/batches/")
+    ap.add_argument("--improved", help="a second batch, drawn beside --batch (drift-swept batches only)")
+    ap.add_argument("--labels", nargs=2, default=["Published method", "Improved"], metavar=("BATCH", "IMPROVED"),
+                    help="names of the two batches in the figures and the table")
+    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[1] / "docs" / "paper" / "figures",
+                    help="folder of the drift figures")
     a = ap.parse_args()
     d = RUNS_DIR / "batches"
     b = json.loads((d / f"{a.batch}.json").read_text())
+    if b["args"].get("drift"):
+        names = [a.batch] + ([a.improved] if a.improved else [])
+        drift_figures(names, a.labels, a.out)
+        return
+    if a.improved:
+        ap.error(f"--improved needs a drift-swept batch; {a.batch} has no --drift axis")
     runs = [run_stats(r["id"]) for r in b["runs"] if (RUNS_DIR / r["id"] / "record.json").exists()]
     standin = any(r["nav"] == "standin" for r in runs)
     ra = fig1a(runs, d / f"{a.batch}_fig1a.png", standin)

@@ -39,8 +39,7 @@ def one(z, cm, drift, seed, wander, trace=False):
     joint = cm.fix_scoring == "all_craters"
     px = r.orbital_dem_px_m
     if joint:
-        f = JointFilter(cm.joint_particles, cm.joint_particles / 2, s.drift_frac, np.random.default_rng([seed, 6]),
-                        r.orbital_pos_err_px * px, r.orbital_diam_err_px * px / 2, cm)
+        f = JointFilter(s.drift_frac, r.orbital_pos_err_px * px, r.orbital_diam_err_px * px / 2, cm)
         f.set_map(cmap)
     else:
         f = ParticleFilter(cm.n_particles, cm.neff_thresh, cm.q_eps, s.drift_frac, np.random.default_rng([seed, 6]))
@@ -62,7 +61,7 @@ def one(z, cm, drift, seed, wander, trace=False):
             h = F[k, 3]
             if b > a:
                 if joint:
-                    f.update_all(pts[a:b], comp[a:b], h, (0.0, 0.0))
+                    f.update_all(pts[a:b], comp[a:b], h)
                     ns += 1
                 elif F[k, 4] and F[k, 5] >= 0:
                     c = cmap[int(F[k, 5])]

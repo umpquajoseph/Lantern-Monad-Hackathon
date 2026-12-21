@@ -419,15 +419,24 @@ class CameraModel:
                                      "'all_craters': every rim piece of every frame against every mapped crater near "
                                      "it, the map's error carried per crater (sim/camera/joint.py; docs/spec.md "
                                      "'Rules on trial')")
-    joint_particles: int = S(100, "C23 sec. 6B: Ns = 100; Neff threshold half of it, as there")
-    joint_piece_max_m: float = S(15.0, "bench/camera/rim_pieces.py: share of rim pieces within 1 m of a true crater rim, "
-                                       "0.84 at 5-10 m, 0.48 at 10-15 m, 0.13 at 15-20 m")
-    joint_point_rms_m: tuple = S(((5.0, 0.3), (10.0, 0.6), (15.0, 0.9)), ASSUMED)
-    joint_piece_rms_m: tuple = S(((5.0, 0.4), (10.0, 0.7), (15.0, 1.0)), ASSUMED)
-    joint_none_share: tuple = S(((5.0, 0.2), (10.0, 0.3), (15.0, 0.6)), ASSUMED)
-    joint_none_spread_m: float = S(5.0, ASSUMED)
-    joint_slip_memory_m: float = S(0.0, ASSUMED + "; distance over which a particle's drift rate is forgotten. 0: redrawn "
-                                        "at every resampling, as the published filter here")
+    joint_hypotheses: int = S(30, NUMERICS + "; matches of rims to craters kept open at once")
+    joint_landmarks: int = S(40, NUMERICS + "; craters one hypothesis holds; the furthest is dropped for a new one")
+    joint_prune: float = S(1e-4, NUMERICS + "; a hypothesis lighter than this share of the heaviest is dropped")
+    joint_merge_m: float = S(0.3, NUMERICS + "; hypotheses whose positions agree this closely, with spreads alike, are one")
+    joint_piece_max_m: float = S(15.0, "bench/camera/rim_pieces.py: rim pieces further than this are mostly not crater rims")
+    joint_odds: tuple = S((20.86, -0.79, -4.69, 12.39, 6.18), "bench/camera/rim_pieces.py: logistic weights (1, range m, "
+                          "ln marks, marks per image column, ln width m) for a rim piece being a real crater rim, fitted "
+                          "on world seed 1; on seed 2, pieces given 0.8 to 0.95 are real 89% of the time, above 0.95 all")
+    joint_min_odds: float = S(0.8, ASSUMED + "; rim pieces less likely than this to be real are not scored")
+    joint_mapped_share: float = S(0.5, "a real crater (7.5-20 m, cumulative slope 2, WorldRanges) is over the map's 10 m "
+                                       "cut with share (7.5/10)^2 = 0.56, less the 0-20% also missing")
+    joint_point_rms_m: tuple = S(((7.0, 0.11), (9.0, 0.19), (11.0, 0.30), (13.5, 0.42)),
+                                 "bench/camera/rim_pieces.py: scatter of a real piece's marks about its rim")
+    joint_piece_rms_m: tuple = S(((7.0, 0.26), (9.0, 0.26), (11.0, 0.31), (13.5, 0.33)),
+                                 "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
+    joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
+                                          "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
+                                          "a long memory would lean on that; bench/camera/track_replay.py --wander")
     sight_match_m: float = S(2.0, ASSUMED + "; a rim within this (or the belief's r95, if larger) of a mapped "
                                             "rim is that crater, not a sighting")
     sight_min_px: int = S(20, ASSUMED + "; rim points a sighting needs")

@@ -22,7 +22,9 @@ it is, so its position error changes what its camera and lidar see.
    the Scout off ground steeper than 15° and out of crater interiors. A
    hazard it has seen, or ground it refused, is held until the Scout has
    driven the give-up distance below beyond it, so a route is not planned
-   back through it before the route is given up.
+   back through it before the route is given up. When the planner finds no
+   path from where the Scout is, the Scout turns in place and scans all
+   round, then plans once more before it gives up.
    Headway is measured along the route as planned, to the furthest point
    reached. A route on which the Scout gains no headway over a named
    distance of driving, or over a named number of fixes in a row (both
@@ -66,9 +68,13 @@ it is, so its position error changes what its camera and lidar see.
 6. **Ice readings.** The neutron spectrometer reads every 5 m. Each reading
    stores the Scout's estimated position and 95th-percentile position
    bound. A reading over the threshold is a candidate find.
-7. **Turn home.** The Scout turns home when its battery holds the energy
-   to reach the dock plus a 25% reserve. A Scout whose battery empties stops where
-   it is.
+7. **Turn home.** The sortie the paper proposes is a 1.5 km descent, a
+   4 km survey and the return, about 7 km. The Scout turns home once it has
+   driven 5.5 km since leaving the dock, by its odometer, or earlier when its
+   battery holds just the energy to reach the dock plus a 25% reserve. A
+   Scout whose battery empties stops where it is. A sortie also ends where
+   the true Scout would come within 20 m of the edge of the simulated
+   ground (outcome `edge`), since the sim holds no ground beyond.
 8. **Map refinement.** At the dock, crater sightings from all Scouts are
    merged. A crater joins the shared map when two independent sightings
    agree. Later sorties plan and navigate on the improved map.
@@ -142,7 +148,7 @@ These are not in the paper, so they are not modelled:
 
 - part faults and swaps
 - communication gaps and data storage
-- a sortie clock apart from the battery rule
+- a sortie clock, and the time spent drilling
 - caps on checks or drills per sortie
 - stuck-rover and retrace rules
 - rocks, which the paper leaves out for now (its open item 23)

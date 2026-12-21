@@ -39,7 +39,7 @@ OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in AC
 
 
 class TurnHome(Exception):
-    """The battery rule fired."""
+    """The sortie turns home: its length (Settings.descent_m + survey_m) or the battery rule."""
 
 
 class Stuck(Exception):
@@ -48,6 +48,11 @@ class Stuck(Exception):
 
 class Flat(Exception):
     """The battery is empty: the Scout stops where it is."""
+
+
+class Edge(Exception):
+    """The true Scout would come within Settings.true_edge_m of the run ground's edge: the sim
+    holds no ground beyond, so the sortie ends where the Scout is."""
 
 
 class Confirmed(Exception):
@@ -394,6 +399,8 @@ class Sortie:
         if seen != "clear":             # a core hazard, or ground no scan has seen
             self.lidar.refused(b, u * d, self.corr, self.odo)
             return 0.0
+        if not self.g.inside(*(self.true + move), margin=self.s.true_edge_m):
+            raise Edge()
         self.true += move
         self.drift_sum += r
         tn = time.perf_counter()
@@ -457,13 +464,20 @@ class Sortie:
         return 0.0
 
     def check_battery(self):
-        """docs/spec.md step 7. Every Settings.home_check_m the way home is
+        """docs/spec.md step 7. The Scout turns home once it has driven the
+        sortie's length (Settings.descent_m + survey_m), or by the battery
+        rule. For the battery rule, every Settings.home_check_m the way home is
         planned in full (home_plan); in between, the driving distance to the
         dock on the map is scaled by the last plan's ratio, and only brings the
         next full plan forward (every 20 m near the turn, every 5 m at it). The
         Scout turns when a full plan finds that what is left above the reserve
         would not also cover the next 20 m."""
         b = self.believed()
+        # the paper's sortie (brief p.6, draft 4.1): home once the descent and the survey are driven
+        if self.odo >= self.s.descent_m + self.s.survey_m:
+            self.ev("turn_home", reason="sortie length", energy_wh=self.energy, reserve_wh=self.reserve,
+                    odo=self.odo, sortie_out_m=self.s.descent_m + self.s.survey_m, believed=b)
+            raise TurnHome()
         i, j = self.W.geom.cell_of(*b)
         home_m = self.W.home[i, j]
         if not np.isfinite(home_m):
@@ -493,7 +507,7 @@ class Sortie:
             return
         m, n_fix, L = self.home_last
         if self.energy - self.reserve <= m * self.e_per_m + ahead / 5:
-            self.ev("turn_home", energy_wh=self.energy, needed_wh=m * self.e_per_m, reserve_wh=self.reserve,
+            self.ev("turn_home", reason="battery", energy_wh=self.energy, needed_wh=m * self.e_per_m, reserve_wh=self.reserve,
                     home_m=m, route_m=L, fixes=n_fix, believed=b, lookahead_wh=ahead / 5, detour=self.detour(),
                     fix_factor=self.fix_cost_factor())
             raise TurnHome()
@@ -537,8 +551,24 @@ class Sortie:
     # ------------------------------------------------------------ moving
     def local_path(self, target, margin_m=40.0):
         """Straight-segment path (believed xy) from here to target around the
-        orbital map and the lidar's hazards, or None."""
+        orbital map and the lidar's hazards, or None. With no path, the Scout
+        turns in place and scans all round (the forward lidar sees
+        Settings.lidar_hfov_deg at a time), then plans once more: a held or
+        aged record and the map's craters it has not seen clear can seal it
+        in on open ground."""
         tp = time.perf_counter()
+        out = self._plan(target, margin_m)
+        if out is None:
+            n = int(math.ceil(360.0 / self.s.lidar_hfov_deg))
+            for k in range(1, n + 1):
+                self.look(self.heading + k * 2 * math.pi / n)
+            out = self._plan(target, margin_m)
+            self.ev("look_around", believed=self.believed(), scans=n, found=out is not None)
+        self.timing["plan"] += time.perf_counter() - tp
+        return out
+
+    def _plan(self, target, margin_m):
+        """local_path's planner over the record as it stands."""
         geom = self.W.geom
         b = self.believed()
         a = geom.cell_of(*b)
@@ -587,7 +617,6 @@ class Sortie:
                 else:
                     out[0] = b
                 break
-        self.timing["plan"] += time.perf_counter() - tp
         return out
 
     def leg_clear(self, p, q, blocked=None):
@@ -1378,18 +1407,25 @@ class Sortie:
             # the last stretch to the believed dock is given up, as a route is, after
             # Settings.stall_m of driving beyond the straight way there (docs/spec.md step 2)
             left = float(np.hypot(*(W.dock_map - self.believed())))
-            if self.goto(W.dock_map, tol=1.0, max_m=left + self.s.stall_m) != "arrived":
+            reached = self.goto(W.dock_map, tol=1.0, max_m=left + self.s.stall_m) == "arrived"
+            if not reached:
                 self.ev("goal_dropped", goal="dock", reason="no way to the believed dock", believed=self.believed())
+            # docs/handoffs.md: the drive home is over (at the believed dock, or the last stretch
+            # given up); home or lost by the distance from the true dock
             err = float(np.hypot(*(self.true - W.dock_true)))
             outcome = "lost" if err > self.s.dock_find_m else ("flat" if self.energy <= 0 else "home")
             self.ev("home", true_err_m=err, energy_wh=self.energy, outcome=outcome,
-                    reserve_used_wh=max(self.reserve - self.energy, 0.0))
+                    reserve_used_wh=max(self.reserve - self.energy, 0.0), reached_believed_dock=reached)
         except Stuck as e:
             outcome = "stuck"
             self.ev("stuck", reason=str(e), believed=self.believed(), true=self.true)
         except Flat:
             outcome = "flat"
             self.ev("flat", believed=self.believed(), true=self.true, energy_wh=self.energy,
+                    true_err_m=float(np.hypot(*(self.true - W.dock_true))), returning=self.returning)
+        except Edge:
+            outcome = "edge"
+            self.ev("edge", believed=self.believed(), true=self.true, energy_wh=self.energy,
                     true_err_m=float(np.hypot(*(self.true - W.dock_true))), returning=self.returning)
         self.activity = DOCKED
         self.pose_row()

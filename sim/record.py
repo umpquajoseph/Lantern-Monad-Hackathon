@@ -22,7 +22,8 @@ Event types (every event has t, type, and scout and sortie when it has one):
                    in_fix
     divert         lidar hazard on the local path; replanned
     find           find, believed [x, y], r95, value, true [x, y], true_wt
-    turn_home      energy_wh, needed_wh, reserve_wh, home_m, route_m, fixes
+    turn_home      reason (sortie length | battery), energy_wh, reserve_wh; battery: needed_wh,
+                   home_m, route_m, fixes; sortie length: odo, sortie_out_m
     search_start   find, radius_m, r95_find, r95_self, centre [x, y]
     search_end     find, result (confirmed | rejected | open), believed [x, y], value, true [x, y],
                    true_wt, searched_m
@@ -31,10 +32,12 @@ Event types (every event has t, type, and scout and sortie when it has one):
     dock           campaign events (sortie = the one just home):
     crater_added   x, y, d, sorties, true_id, true [x, y, d]
     find_assigned  find, to, kind (check | drill)
-    home           true_err_m, energy_wh, outcome (home | lost | flat)
+    home           true_err_m, energy_wh, outcome (home | lost | flat), reached_believed_dock
+    look_around    no path from here: believed, scans (all-round lidar scans), found
     stuck          reason
     flat           battery empty where the Scout stopped: believed, true, energy_wh, true_err_m
                    (from the true dock), returning
+    edge           the true Scout at the run ground's edge: believed, true, energy_wh, true_err_m, returning
 """
 from __future__ import annotations
 
@@ -51,6 +54,16 @@ RUNS_DIR = DATA / "runs"
 POSE_COLUMNS = ["t", "x", "y", "bx", "by", "heading", "r95", "energy_wh", "activity", "odo", "since_fix", "fix"]
 READING_COLUMNS = ["t", "odo", "x", "y", "bx", "by", "r95", "value", "true_wt"]
 ACTIVITIES = ["out", "survey", "fix", "home", "docked", "search", "drill"]
+
+
+def fix_counts(events):
+    """(half circles, counted passes) among events that took at least one image: a half
+    circle whose fix_end has images > 0, and every pass_fix (a pass counts only on its
+    images). A half circle aborted or abandoned before its first image is no fix."""
+    imaged = {e["fix"] for e in events if e["type"] == "fix_end" and e.get("images", 0) > 0}
+    circles = sum(1 for e in events if e["type"] == "fix_start" and e["fix"] in imaged)
+    passes = sum(1 for e in events if e["type"] == "pass_fix")
+    return circles, passes
 
 
 class Recorder:

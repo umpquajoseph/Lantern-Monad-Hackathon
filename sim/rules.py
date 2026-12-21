@@ -93,6 +93,19 @@ class Check:
                  + (f" (by activity: {by}); worst tilt {g.tilt[i, j][bad].max():.1f} deg" if bad.any() else ""),
                  [(x, y) for x, y, _ in cl])
 
+    def on_ground(self):
+        """The sim holds no ground past the run ground's edge (sim/ground.py): every true pose
+        stays inside it, Settings.true_edge_m clear of the edge where the record has it."""
+        g = self.L.g
+        P = self.P
+        m = float(self.s.get("true_edge_m", 0.0))
+        x, y = P[:, C["x"]], P[:, C["y"]]
+        clear = np.minimum.reduce([x - g.x0, g.x_max - x, y - g.y0, g.y_max - y])
+        bad = clear < m - 1e-3
+        self.out(not bad.any(), "2b stays on the simulated ground",
+                 f"{int(bad.sum())} true poses within {m:g} m of the run ground's edge or past it; "
+                 f"nearest the edge {clear.min():.1f} m", [tuple(P[k, [C['x'], C['y']]]) for k in np.flatnonzero(bad)[:5]])
+
     def motion(self):
         P = self.P
         so = next((x for x in self.r["sorties"] if x["sortie_id"] == self.sid), self.r["sorties"][0])
@@ -255,7 +268,18 @@ class Check:
         th = self.of("turn_home")
         home = self.of("home")
         res = self.s["reserve_frac"] * self.s["battery_kwh"] * 1000
-        if th:
+        out_m = self.s.get("descent_m", 0.0) + self.s.get("survey_m", 0.0)
+        if th and th[0].get("reason") == "sortie length":
+            e = th[0]
+            P = self.P
+            k = int(np.searchsorted(P[:, C["t"]], e["t"]))
+            driven = P[-1, C["odo"]] - P[k, C["odo"]]
+            # docs/spec.md step 7: home once the descent and survey are driven, at the step that reaches it
+            ok = out_m <= e["odo"] <= out_m + self.s["step_m"] + 1e-6 and e["energy_wh"] - e["reserve_wh"] > 0
+            self.out(ok, "7a turns home at the sortie's length or by the battery rule",
+                     f"turned at {e['odo']:.0f} m driven (sortie length {out_m:.0f} m) with {e['energy_wh']:.0f} Wh, "
+                     f"reserve {e['reserve_wh']:.0f} Wh; drove {driven:.0f} m home")
+        elif th:
             e = th[0]
             margin = e["energy_wh"] - e["reserve_wh"] - e["needed_wh"]
             P = self.P
@@ -282,14 +306,41 @@ class Check:
         else:
             st = self.of("stuck")
             fl = self.of("flat")
-            why = (st[0]["reason"] if st else f"battery empty {fl[0]['true_err_m']:.0f} m from the true dock"
-                   if fl else "unknown")
-            ev = st or fl
+            ed = self.of("edge")
+            why = (st[-1]["reason"] if st else f"battery empty {fl[0]['true_err_m']:.0f} m from the true dock"
+                   if fl else f"reached the run ground's edge {ed[0]['true_err_m']:.0f} m from the true dock"
+                   if ed else "unknown")
+            ev = st or fl or ed
             self.out(False, "7b home with the reserve", f"never home: {why}",
                      [tuple(ev[0]["true"][:2])] if ev and "true" in ev[0] else [])
 
+    def outcome(self):
+        """docs/handoffs.md: the sortie summary's outcome against the event that ended it."""
+        so = next((x for x in self.r["sorties"] if x["sortie_id"] == self.sid), self.r["sorties"][0])
+        o = so["outcome"]
+        home = self.of("home")
+        last = {k: self.of(k) for k in ("stuck", "flat", "edge")}
+        lim = self.s["dock_find_m"]
+        if o in ("home", "lost"):
+            e = home[0] if home else None
+            ok = bool(e) and e["outcome"] == o and ((e["true_err_m"] <= lim) == (o == "home")) and e["energy_wh"] > 0
+            gave_up = any(g["goal"] == "dock" for g in self.of("goal_dropped"))
+            reached = e.get("reached_believed_dock", not gave_up) if e else False
+            msg = (f"{o}: drive home ended {e['true_err_m']:.1f} m from the true dock (limit {lim:g} m), "
+                   f"believed dock {'reached' if reached else 'not reached, last stretch given up'}"
+                   if e else f"{o} with no home event")
+        elif o == "flat" and home:
+            # the battery emptied on the last step to the dock: the home event says flat
+            ok = home[0]["outcome"] == "flat" and home[0]["energy_wh"] <= 0
+            msg = f"flat: home event outcome {home[0]['outcome']}, {home[0]['energy_wh']:.0f} Wh left"
+        else:
+            ok = bool(last[o]) and not home
+            msg = f"{o}: {len(last[o])} {o} event, {len(home)} home events"
+        self.out(ok, "8 outcome fits its definition", msg)
+
     def run(self):
-        for f in (self.start, self.hazards, self.motion, self.fixes, self.sightings, self.readings, self.battery):
+        for f in (self.start, self.hazards, self.on_ground, self.motion, self.fixes, self.sightings, self.readings,
+                  self.battery, self.outcome):
             f()
         return self.lines
 

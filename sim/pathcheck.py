@@ -37,9 +37,11 @@ not a result):
              position's 95% bound, and the largest error. Reported, not
              flagged here: rules.py and the camera work judge it.
 
-Picture: the true track grey, re-driven stretches red, churn windows
-magenta, revisited landmarks labelled with their fix count, the dwell disc
-dashed orange.
+Picture: the true track grey and the believed track cyan (docs/spec.md
+"Seeing a run"), re-driven stretches red, churn windows magenta, revisited
+landmarks labelled with their fix count, the dwell disc dashed orange. The
+checks read the true track; where the two tracks part, the Scout was lost and
+its plan was drawn in the believed frame.
 """
 from __future__ import annotations
 
@@ -192,12 +194,15 @@ def check(L: Look, sid: str):
 
     # picture
     pad = 40
-    x0, x1, y0, y1 = x.min() - pad, x.max() + pad, y.min() - pad, y.max() + pad
+    bxs, bys = P[:, C["bx"]], P[:, C["by"]]
+    x0, x1 = min(x.min(), bxs.min()) - pad, max(x.max(), bxs.max()) + pad
+    y0, y1 = min(y.min(), bys.min()) - pad, max(y.max(), bys.max()) + pad
     side = max(x1 - x0, y1 - y0)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     fig, ax = plt.subplots(figsize=(12, 12), dpi=150)
     L.ground(ax, (cx - side / 2, cx + side / 2, cy - side / 2, cy + side / 2), detail=side < 900)
     ax.plot(x, y, "-", color="#dddddd", lw=0.8, label="true track")
+    ax.plot(bxs, bys, "-", color="#33ccff", lw=0.6, alpha=0.8, label="believed track")
     for mask, col, lab in ((red & away, "#ff3030", "re-driven"), (churn, "#ff4dff", "going nowhere")):
         seg = np.where(mask, y, np.nan)
         ax.plot(x, seg, "-", color=col, lw=2.0, alpha=0.8, label=lab)

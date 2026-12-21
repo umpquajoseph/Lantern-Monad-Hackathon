@@ -24,7 +24,10 @@ it is, so its position error changes what its camera and lidar see.
    driven the give-up distance below beyond it, so a route is not planned
    back through it before the route is given up. When the planner finds no
    path from where the Scout is, the Scout turns in place and scans all
-   round, then plans once more before it gives up.
+   round, then plans once more. With still no path, it drops the held
+   hazards and refusals those scans did not see again, and plans a last
+   time before it gives up: held hazards age with driving, so a Scout
+   they close in would otherwise never be let out.
    Headway is measured along the route as planned, to the furthest point
    reached. A route on which the Scout gains no headway over a named
    distance of driving, or over a named number of fixes in a row (both

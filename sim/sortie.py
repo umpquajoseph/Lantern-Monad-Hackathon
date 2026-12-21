@@ -553,9 +553,11 @@ class Sortie:
         """Straight-segment path (believed xy) from here to target around the
         orbital map and the lidar's hazards, or None. With no path, the Scout
         turns in place and scans all round (the forward lidar sees
-        Settings.lidar_hfov_deg at a time), then plans once more: a held or
-        aged record and the map's craters it has not seen clear can seal it
-        in on open ground."""
+        Settings.lidar_hfov_deg at a time), then plans once more: the map's
+        craters it has not seen clear can seal it in on open ground. With
+        still no path it drops the hazards and refused steps those scans did
+        not see (Lidar.forget_unseen) and plans a last time: held hazards,
+        widened as they age, can close a ring round it that is open."""
         tp = time.perf_counter()
         out = self._plan(target, margin_m)
         if out is None:
@@ -563,7 +565,10 @@ class Sortie:
             for k in range(1, n + 1):
                 self.look(self.heading + k * 2 * math.pi / n)
             out = self._plan(target, margin_m)
-            self.ev("look_around", believed=self.believed(), scans=n, found=out is not None)
+            forgot = out is None and self.lidar.forget_unseen()
+            if forgot:
+                out = self._plan(target, margin_m)
+            self.ev("look_around", believed=self.believed(), scans=n, found=out is not None, forgot=forgot)
         self.timing["plan"] += time.perf_counter() - tp
         return out
 

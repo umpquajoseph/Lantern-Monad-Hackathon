@@ -33,7 +33,8 @@ Event types (every event has t, type, and scout and sortie when it has one):
     crater_added   x, y, d, sorties, true_id, true [x, y, d]
     find_assigned  find, to, kind (check | drill)
     home           true_err_m, energy_wh, outcome (home | lost | flat), reached_believed_dock
-    look_around    no path from here: believed, scans (all-round lidar scans), found
+    look_around    no path from here: believed, scans (all-round lidar scans), found, forgot (held
+                   hazards the scans did not see were dropped to plan)
     stuck          reason
     flat           battery empty where the Scout stopped: believed, true, energy_wh, true_err_m
                    (from the true dock), returning

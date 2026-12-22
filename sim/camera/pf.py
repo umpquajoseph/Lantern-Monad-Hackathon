@@ -13,7 +13,7 @@ Belief: Ns particles b = (x, y), world frame, with log-domain weights.
   sum of distances)), so every belief within 1 m on average scores 1.
 - Update (Alg. 2): w_i += log Q_i - min_j log Q_j. If Neff < Neff,thresh,
   systematic resampling (Alg. 3) and equal weights.
-- Recovery (CameraModel.filter_recovery, off by default): Augmented MCL,
+- Recovery (Settings.filter_recovery, off by default): Augmented MCL,
   Thrun, Burgard and Fox (2005), Probabilistic Robotics, Table 8.3. Each
   image's average likelihood, w_avg = sum_i w_i Q_i over the normalised
   prior weights (Q is absolute, before Alg. 2 subtracts its minimum), feeds

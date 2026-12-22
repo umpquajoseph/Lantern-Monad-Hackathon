@@ -20,6 +20,7 @@ from scipy.spatial import cKDTree
 from sim.camera import draw, rims as rims_mod
 from sim.camera.geometry import Intrinsics, camera_to_rover, rig, rover_to_world_xy
 from sim.camera.pf import ParticleFilter, arc_distance, front_arcs
+from sim.camera.relocate import Relocator
 from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
@@ -36,7 +37,10 @@ class CameraNav:
         self.R = renderer or Renderer(ground, build_for_ground(ground.path), self.s, self.cm)
         self.st = Stereo(self.K, self.s, self.cm)
         self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng,
-                                 self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
+                                 self.s.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
+        # Settings.filter_recovery 'relocate': the belief is the Relocator's, which trusts an image only as far
+        # as it fits the map (sim/camera/relocate.py)
+        self.rel = Relocator(self.cm, self.s.drift_frac, rng) if self.s.filter_recovery == "relocate" else None
         self.map = np.zeros((0, 3))
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
@@ -53,20 +57,27 @@ class CameraNav:
         self.map = np.asarray(crater_map, float).reshape(-1, 3)
         self._tree = cKDTree(self.map[:, :2]) if len(self.map) else None
         self.pf.start(est_xy, float(sigma_m))
+        if self.rel is not None:
+            self.rel.start(est_xy, float(sigma_m), self.map)
         self.tied = False
 
     def move(self, dx, dy):
-        self.pf.move(float(dx), float(dy))
+        self.belief.move(float(dx), float(dy))
+
+    @property
+    def belief(self):
+        """The filter that holds the Scout's believed position."""
+        return self.pf if self.rel is None else self.rel
 
     def estimate(self):
         """Believed (x, y) and the 95% bound: the filter's own, and after a fix also the mapped
         landmark's error (map_r95), in quadrature. The filter places the Scout against the mapped arc,
         so its spread cannot hold the map's error."""
-        m = self.pf.mean()
+        m = self.belief.mean()
         return float(m[0]), float(m[1]), self.bound()
 
     def bound(self) -> float:
-        r = self.pf.r95()
+        r = self.belief.r95()
         return float(np.hypot(r, self.map_r95)) if self.tied else float(r)
 
     def fix_image(self, pose_true, landmark: int | None = None) -> dict:
@@ -76,12 +87,20 @@ class CameraNav:
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
-        prior = self.pf.mean()
+        prior = self.belief.mean()
         view = self.in_view(prior, hdg)
         if landmark is not None:
             view = view[view == int(landmark)]
         used, matched, upd = False, [], None
-        if rs.n and len(view):
+        if self.rel is not None:
+            # every image weighs the belief; it counts as a fix only when a rim it shows fits the landmark
+            # (any crater in view with landmark None) from where the Scout now believes it is
+            if self.rel.update(rs.rover[:, :2], rs.comp, hdg):
+                fit = self.rel.fits(rs.rover[:, :2], rs.comp, hdg)
+                matched = [k for k in fit if landmark is None or k == int(landmark)]
+                used = bool(matched)
+                self.tied = self.tied or used
+        elif rs.n and len(view):
             arcs = front_arcs(self.map[view], hdg)
             upd = self.pf.update(rs.rover[:, :2], hdg, arcs)
             used = self.tied = True
@@ -96,8 +115,10 @@ class CameraNav:
     def sighting_image(self, pose_true) -> dict:
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
+        if self.rel is not None:        # the camera runs all sortie (docs/spec.md step 5): drive frames weigh it too
+            self.rel.update(fr["rims"].rover[:, :2], fr["rims"].comp, float(pose_true[2]))
         sights = self._sightings(fr, float(pose_true[2]))
-        self.last = dict(fr, prior=self.pf.mean(), view=None, update=None, used=False)
+        self.last = dict(fr, prior=self.belief.mean(), view=None, update=None, used=False)
         return dict(rims=int(fr["rims"].n), sightings=sights, thumb=draw.thumb(fr["enh"], fr["rims"].uv),
                     seconds=time.perf_counter() - t0)
 
@@ -136,7 +157,7 @@ class CameraNav:
         rs = fr["rims"]
         if rs.n == 0:
             return []
-        mean = self.pf.mean()
+        mean = self.belief.mean()
         r95 = self.bound()
         pts = rover_to_world_xy(rs.rover[:, :2], mean, heading)
         tol = max(self.cm.sight_match_m, r95)

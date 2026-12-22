@@ -544,7 +544,9 @@ class Sortie:
 
     def sighting_frame(self):
         tn = time.perf_counter()
+        before = self.believed()
         r = self.nav.sighting_image((float(self.true[0]), float(self.true[1]), self.heading))
+        self.corr += self.believed() - before       # nothing unless Settings.filter_recovery is 'relocate'
         self.timing["nav"] += time.perf_counter() - tn
         self._log_sightings(r.get("sightings"), in_fix=False)
 

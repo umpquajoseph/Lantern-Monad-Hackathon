@@ -82,6 +82,12 @@ class Settings:
                                   "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
+    filter_recovery: str = S("none", "'none': A24 Alg. 2 as published. 'augmented_mcl': Thrun, Burgard and Fox "
+                                     "(2005), Probabilistic Robotics, Table 8.3, fresh particles when images stop "
+                                     "matching (sim/camera/pf.py). 'relocate': a second filter scores every image "
+                                     "against the whole map, tells when ShadowNav's is lost and puts it back "
+                                     "(sim/camera/relocate.py; docs/spec.md 'Rules on trial'). A24 sec. VI names "
+                                     "both as open")
     fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "
                                     "pass is a stretch of route within this of the stand-off (fix_survey_offset_m, "
                                     "widened as fix_offset_adds_r95 says) outside a landmark's rim")
@@ -399,17 +405,25 @@ class CameraModel:
                                  "and 1.6%, the best of 1-5 on both (bench/camera/stereo_check.py --texture-gain)")
     n_particles: int = S(100, "C23 sec. 6B: Ns = 100")
     neff_thresh: float = S(50.0, "C23 sec. 6B: Neff,thresh = 50")
-    filter_recovery: str = S("none", "'none': A24 Alg. 2 as published. 'augmented_mcl': Thrun, Burgard and Fox "
-                                     "(2005), Probabilistic Robotics, Table 8.3, fresh particles when images stop "
-                                     "matching (sim/camera/pf.py)")
     amcl_alpha_slow: float = S(0.02, ASSUMED + "; Table 8.3 long-term average rate, 0 <= alpha_slow << alpha_fast; "
                                      "about 50 images, eight fix surveys")
     amcl_alpha_fast: float = S(0.5, ASSUMED + "; Table 8.3 short-term average rate; about two images")
     reloc_particles: int = S(2000, NUMERICS + "; sim/camera/relocate.py")
     reloc_points: int = S(60, NUMERICS + "; rim points scored per image, spread evenly over those detected")
-    reloc_image_obs: float = S(4.0, ASSUMED + "; one image counts as this many independent rim points: a rim piece's "
-                                    "points share their stereo and map errors")
-    reloc_floor: float = S(0.2, ASSUMED + "; likelihood floor for a rim point on no mapped rim")
+    reloc_range_m: float = S(10.0, "A24 Table 1: stereo is best at 0-10 m. Beyond 10 m a growing share of marks are on no true rim "
+                                   "(reloc_rim_share), 27% at 10-11 m and 75% at 14-17 m")
+    reloc_rim_share: tuple = S(((6.0, 0.98), (8.5, 0.85), (10.5, 0.70), (13.0, 0.45), (15.5, 0.25)),
+                               "bench/recovery/rim_reliability.py: share of detected rim points within 1.5 m of a true "
+                               "crater rim, by range, over 3,008 frames of four paper5 sorties")
+    reloc_mapped_share: float = S(0.5, "draft 4.2: the map lacks craters under 10 m and some above; of the near true rims in "
+                                       "the same frames 48 to 64% are of mapped craters (bench/recovery/peaks.py)")
+    reloc_drift_corr_m: float = S(1000.0, ASSUMED + "; distance over which a drift rate keeps its value")
+    reloc_image_obs: float = S(4.0, ASSUMED + "; a rim piece counts as this many independent points: its points "
+                                    "share their stereo and map errors")
+    reloc_see_m: tuple = S((4.0, 8.5), ASSUMED + "; a mapped crater whose rim is this far ahead should show it. At the "
+                                       "true position 94-100% did in four paper5 sorties")
+    reloc_see_deg: float = S(15.0, ASSUMED + "; and whose centre is within this of the view's axis")
+    reloc_p_miss: float = S(0.2, ASSUMED + "; likelihood that it shows none: shallow craters, map errors")
     reloc_map_sigma_m: float = S(2.0, ASSUMED + "; spread of a mapped rim about its true place, "
                                       "WorldRanges.orbital_pos_err_px of one 2 m pixel")
     reloc_jitter_m: float = S(0.3, NUMERICS + "; spread given to resampled copies")

@@ -8,12 +8,16 @@ measures what the images hold, not whether a Scout gets home.
 """
 from __future__ import annotations
 
+import os
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
+for _k in ("NUMBA_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ.setdefault(_k, "2")
+import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sim.camera.pf import ParticleFilter, arc_distance, front_arcs  # noqa: E402
@@ -30,7 +34,8 @@ def cached(run):
     z = np.load(RUNS_DIR / "recover-cache" / f"{run}.npz")
     fr = z["frames"]
     cut = np.concatenate([[0], np.cumsum(fr[:, F["n"]]).astype(int)])
-    return fr, [z["pts"][a:b] for a, b in zip(cut[:-1], cut[1:])], z["map"], z["truth"], z["dock"]
+    allp = z["pts"]         # an npz member is unpacked again at every access
+    return fr, [allp[a:b] for a, b in zip(cut[:-1], cut[1:])], z["map"], z["truth"], z["dock"]
 
 
 def world(p, h):
@@ -105,41 +110,52 @@ class Reloc:
 
     def image(self, p, h, fix, lm):
         if fix or self.drive:
-            self.r.update(p[:, :2].astype(float), h)
+            self.r.update(p[:, :2].astype(float), p[:, 2], h)
 
     def est(self):
         return self.r.mean(), float(np.hypot(self.r.r95(), landmark_r95_m()))
 
 
-def run(modes, kv, seeds=4):
-    cm = replace(CameraModel(), **{k: type(getattr(CameraModel(), k))(float(v)) for k, v in kv.items()})
-    for name in RUNS:
-        fr, pts, M, T, dock = cached(name)
-        for mode in modes:
-            E, R = [], []
-            t0 = time.perf_counter()
-            for sd in range(seeds):
-                rng = np.random.default_rng(sd)
-                f = {"a24": lambda: A24(cm, rng, M, dock), "amcl": lambda: A24(cm, rng, M, dock, "augmented_mcl"),
-                     "reloc": lambda: Reloc(cm, rng, M, dock), "relocfix": lambda: Reloc(cm, rng, M, dock, False)}[mode]()
-                e, r = [], []
-                for g, p in zip(fr, pts):
-                    f.move(g[F["dx"]], g[F["dy"]])
-                    f.image(p, g[F["h"]], g[F["fix"]] > 0, int(g[F["lm"]]))
-                    m, b = f.est()
-                    e.append(np.hypot(*(m - g[1:3])))
-                    r.append(b)
-                E.append(e)
-                R.append(r)
-            E, R = np.array(E), np.array(R)
-            km = [int(np.searchsorted(fr[:, 0], k * 1000)) for k in range(1, 8) if k * 1000 < fr[-1, 0]] + [len(fr) - 1]
-            print(f"{name[7:15]} {mode:8s} median err at each km " + " ".join(f"{np.median(E[:, k]):4.0f}" for k in km)
-                  + " | end " + " ".join(f"{x:4.0f}" for x in E[:, -1]) + f" | err p50 {np.median(E):.1f} p95 {np.percentile(E, 95):.1f}"
-                  + f" | in bound {np.mean(E <= R):.0%}, bound p50 {np.median(R):.0f} p95 {np.percentile(R, 95):.0f} | {time.perf_counter() - t0:.0f} s", flush=True)
+def run(modes, kv):
+    """One process per sortie, two threads each (NUMBA_NUM_THREADS), so four sorties replay at once."""
+    with ProcessPoolExecutor(4) as ex:
+        for out in ex.map(run_one, RUNS, [modes] * 4, [kv] * 4):
+            print(out, flush=True)
+
+
+def run_one(name, modes, kv):
+    seeds = int(kv.pop("seeds", 3))
+    lines = []
+    fr, pts, M, T, dock = cached(name)
+    for spec in modes:           # mode, or mode:name=value,name=value for CameraModel fields
+        mode, _, over = spec.partition(":")
+        over = {**kv, **dict(x.split("=") for x in over.split(",") if x)}
+        cm = replace(CameraModel(), **{k: tuple(map(float, v.split("_"))) if "_" in v else type(getattr(CameraModel(), k))(float(v)) for k, v in over.items()})
+        E, R = [], []
+        t0 = time.perf_counter()
+        for sd in range(seeds):
+            rng = np.random.default_rng(sd)
+            f = {"a24": lambda: A24(cm, rng, M, dock), "amcl": lambda: A24(cm, rng, M, dock, "augmented_mcl"),
+                 "reloc": lambda: Reloc(cm, rng, M, dock), "relocfix": lambda: Reloc(cm, rng, M, dock, False)}[mode]()
+            e, r = [], []
+            for g, p in zip(fr, pts):
+                f.move(g[F["dx"]], g[F["dy"]])
+                f.image(p, g[F["h"]], g[F["fix"]] > 0, int(g[F["lm"]]))
+                m, b = f.est()
+                e.append(np.hypot(*(m - g[1:3])))
+                r.append(b)
+            E.append(e)
+            R.append(r)
+        E, R = np.array(E), np.array(R)
+        km = [int(np.searchsorted(fr[:, 0], k * 1000)) for k in range(1, 8) if k * 1000 < fr[-1, 0]] + [len(fr) - 1]
+        lines.append(f"{name[7:15]} {spec:34s} km " + " ".join(f"{np.median(E[:, k]):4.0f}" for k in km)
+              + " | end " + " ".join(f"{x:4.0f}" for x in E[:, -1]) + f" | err p50 {np.median(E):.1f} p95 {np.percentile(E, 95):.1f}"
+              + f" | in bound {np.mean(E <= R):.0%}, bound p50 {np.median(R):.0f} p95 {np.percentile(R, 95):.0f} | {time.perf_counter() - t0:.0f} s")
+    return "\n".join(lines)
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "stats":
         stats()
     else:
-        run([a for a in sys.argv[2:] if "=" not in a], dict(a.split("=") for a in sys.argv[2:] if "=" in a))
+        run([a for a in sys.argv[2:] if "=" not in a or ":" in a], dict(a.split("=") for a in sys.argv[2:] if "=" in a and ":" not in a))

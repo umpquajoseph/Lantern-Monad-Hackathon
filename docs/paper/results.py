@@ -1,0 +1,166 @@
+"""The navigation section's numbers and figure from the two batches (docs/paper/build_area3.py reads them).
+
+    python docs/paper/results.py            # paper6-base (published) and paper6-all (every crater in view)
+
+Writes docs/paper/results.json and docs/paper/figures/section4_fig1.png. Only cells finished
+in BOTH batches are counted, so a part-finished pair is compared like for like; "complete" says
+whether every cell is in.
+"""
+import json
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from sim.record import RUNS_DIR
+
+HERE = Path(__file__).parent
+BATCHES = {"published": "paper6-base", "joint": "paper6-all"}
+SEEDS, DENS, DRIFT, SPACING = (1, 2, 3), (106, 336, 1540), (1, 2, 3, 4), (80, 108, 348)
+GRID = np.arange(0.0, 9001.0, 50.0)
+
+
+def one(job):
+    """One sortie (one Scout, one sortie a run), from its record."""
+    key, rid = job
+    d = RUNS_DIR / rid
+    try:
+        r = json.loads((d / "record.json").read_text())
+        P = np.load(d / "poses_S1-01.npy").astype(float)
+    except FileNotFoundError:
+        return key, None
+    c = {k: i for i, k in enumerate(r["pose_columns"])}
+    odo, err = P[:, c["odo"]], np.hypot(P[:, c["x"]] - P[:, c["bx"]], P[:, c["y"]] - P[:, c["by"]])
+    s, so = r["settings"], r["sorties"][0]
+    home = [e for e in r["events"] if e["type"] == "home"]
+    ok = bool(home and home[0]["outcome"] == "home"
+              and home[0]["energy_wh"] >= s["battery_kwh"] * 1000 * s["reserve_frac"])
+    cut = [e["odo_spent"] for e in r["events"] if e["type"] == "fix_end"]
+    k = np.minimum(np.searchsorted(odo, GRID), len(odo) - 1)
+    finds = [float(np.hypot(e["believed"][0] - e["true"][0], e["believed"][1] - e["true"][1]))
+             for e in r["events"] if e["type"] == "find"]
+    return key, dict(home=ok, outcome=so["outcome"], km=float(odo[-1] / 1000), end=float(err[-1]), max=float(err.max()),
+                     median=float(np.median(err)), inside=float(np.mean(err <= P[:, c["r95"]])),
+                     bound=float(np.median(P[:, c["r95"]])), circle_m=float(sum(cut)), finds=finds,
+                     images=sum(e["type"] == "fix_image" for e in r["events"]),
+                     past10=(float(odo[np.argmax(err > 10)]) if (err > 10).any() else None),
+                     back5=bool((err > 10).any() and (err[np.argmax(err > 10):] < 5).any()),
+                     err=[None if g > odo[-1] else round(float(err[i]), 2) for g, i in zip(GRID, k)])
+
+
+def load():
+    jobs = [((m, s, c, d, f), f"{b}-w{s}-c{c}-d{d}-n1-f{f}-on-r0") for m, b in BATCHES.items()
+            for s in SEEDS for c in DENS for d in DRIFT for f in SPACING]
+    with ProcessPoolExecutor(3) as ex:
+        got = {k: v for k, v in ex.map(one, jobs, chunksize=6) if v}
+    cells = [(s, c, d, f) for s in SEEDS for c in DENS for d in DRIFT for f in SPACING
+             if all((m, s, c, d, f) in got for m in BATCHES)]
+    return got, cells
+
+
+def summary(got, cells):
+    def group(m, pick):
+        v = [got[(m, *k)] for k in cells if pick(*k)]
+        if not v:
+            return None
+        return dict(n=len(v), home=sum(x["home"] for x in v), end_median=float(np.median([x["end"] for x in v])),
+                    inside_median=float(np.median([x["inside"] for x in v])),
+                    bound_median=float(np.median([x["bound"] for x in v])),
+                    circle_share=float(sum(x["circle_m"] for x in v) / sum(x["km"] * 1000 for x in v)),
+                    past10=sum(x["past10"] is not None for x in v), back5=sum(x["back5"] for x in v),
+                    images_median=float(np.median([x["images"] for x in v])))
+    out = {"complete": len(cells) == 108, "cells": len(cells)}
+    for m in BATCHES:
+        o = out[m] = {"all": group(m, lambda s, c, d, f: True)}
+        o["home_only_end_max"] = max([got[(m, *k)]["end"] for k in cells if got[(m, *k)]["home"]], default=None)
+        for d in DRIFT:
+            o[f"d{d}"] = group(m, lambda s, c, dd, f: dd == d)
+            for c in DENS:
+                o[f"c{c}-d{d}"] = group(m, lambda s, cc, dd, f: (cc, dd) == (c, d))
+            for f in SPACING:
+                o[f"f{f}-d{d}"] = group(m, lambda s, c, dd, ff: (ff, dd) == (f, d))
+                for c in DENS:
+                    o[f"c{c}-f{f}-d{d}"] = group(m, lambda s, cc, dd, ff: (cc, ff, dd) == (c, f, d))
+        for f in SPACING:
+            o[f"f{f}"] = group(m, lambda s, c, d, ff: ff == f)
+        for s in SEEDS:
+            o[f"s{s}"] = group(m, lambda ss, c, d, f: ss == s)
+        for k in ("home", "lost"):
+            v = [got[(m, *q)] for q in cells if got[(m, *q)]["home"] == (k == "home")]
+            o[f"inside_{k}"] = float(np.median([x["inside"] for x in v])) if v else None
+            f = sum((x["finds"] for x in v), [])
+            o[f"finds_{k}"] = dict(n=len(f), p95=float(np.percentile(f, 95)) if f else None)
+    return out
+
+
+# Two methods, two categorical hues (the default palette's first two slots), one panel each side.
+COL = {"published": "#eb6834", "joint": "#2a78d6"}
+NAME = {"published": "Published method [2, 8]", "joint": "Map-wide matching (PROSPECT)"}
+INK, INK2, GRIDC = "#0b0b0b", "#52514e", "#e1e0d9"
+
+
+def figure(got, cells, path):
+    """(a) position error along the sortie at 2% drift; (b) share home against drift. 11 pt type at full size."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    plt.rcParams.update({"font.family": "sans-serif", "font.sans-serif": ["Arial", "DejaVu Sans"], "font.size": 11,
+                         "axes.titlesize": 11, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2})
+    fig, (a, b) = plt.subplots(1, 2, figsize=(6.5, 3.0), layout="constrained", gridspec_kw=dict(width_ratios=[1.12, 1]))
+    x = GRID / 1000
+    for m in BATCHES:
+        E = np.array([[np.nan if v is None else v for v in got[(m, *k)]["err"]] for k in cells if k[2] == 2], float)
+        if not len(E):
+            continue
+        for e in E:
+            a.plot(x, np.maximum(e, 0.5), color=COL[m], lw=0.5, alpha=0.28)
+        n = np.sum(~np.isnan(E), 0)
+        w = max(int(np.argmax(n < 0.95 * len(E))), 1)       # the median stops when 5% of the Scouts have
+        a.plot(x[:w], np.nanmedian(E[:, :w], 0), color=COL[m], lw=2.2)
+    a.axhline(20, color=INK2, lw=0.9, ls=(0, (4, 3)))
+    a.text(8.0, 21.5, "20 m", ha="right", va="bottom", color=INK2)
+    a.set(yscale="log", ylim=(0.5, 400), xlim=(0, 8), xlabel="distance driven, km", ylabel="position error, m")
+    a.set_yticks([1, 10, 100], ["1", "10", "100"])
+    a.set_title("(a) Error at 2% drift", loc="left", color=INK)
+    a.grid(axis="y", color=GRIDC, lw=0.6)
+    for i, m in enumerate(BATCHES):
+        for j, d in enumerate(DRIFT):
+            v = [got[(m, *k)]["home"] for k in cells if k[2] == d]
+            if v:
+                h, at = 100 * np.mean(v), j + (i - 0.5) * 0.4
+                b.bar(at, h, 0.36, color=COL[m], label=NAME[m] if j == 0 else None)
+                b.annotate(f"{sum(v)}", (at, h), textcoords="offset points", xytext=(0, 2), ha="center", color=INK)
+    b.set_xticks(range(4), [f"{d}%" for d in DRIFT])
+    b.set(ylim=(0, 112), xlabel="wheel drift", ylabel="Scouts home, %")
+    b.set_yticks([0, 50, 100])
+    b.set_title("(b) Home with the reserve", loc="left", color=INK)
+    b.grid(axis="y", color=GRIDC, lw=0.6)
+    for p in (a, b):
+        p.set_axisbelow(True)
+        p.spines[["top", "right"]].set_visible(False)
+    fig.legend(*b.get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
+    path.parent.mkdir(exist_ok=True)
+    fig.savefig(path, dpi=220, facecolor="white")
+
+
+def main():
+    got, cells = load()
+    out = summary(got, cells)
+    (HERE / "results.json").write_text(json.dumps(out, indent=1))
+    figure(got, cells, HERE / "figures" / "section4_fig1.png")
+    print(f"{len(cells)} of 108 cells in both batches")
+    for m in BATCHES:
+        print(m, "all", out[m]["all"], "| inside bound, home and lost:", out[m]["inside_home"], out[m]["inside_lost"],
+              "| worst end error of those home", out[m]["home_only_end_max"])
+        for c in DENS:
+            print(f"  {c:5d}: " + "  ".join(f"{d}%: " + (f"{q['home']}/{q['n']}" if (q := out[m][f'c{c}-d{d}']) else "-")
+                                             + " (" + " ".join(f"{q['home']}/{q['n']}" if (q := out[m][f'c{c}-f{f}-d{d}']) else "-" for f in SPACING) + ")"
+                                             for d in DRIFT))
+        print("  by seed", {s: (out[m][f"s{s}"] or {}).get("home") for s in SEEDS})
+
+
+if __name__ == "__main__":
+    main()

@@ -13,6 +13,9 @@ campaigns run at once. Run ids are
 --drift sets the world's true wheel drift (Settings.true_drift_frac) in place
 of the seed's draw, so the seed varies only the ground.
 
+--set NAME=VALUE (repeatable) overrides a Settings field in every campaign of
+the batch and is written into each row.
+
 Stopping and resuming. A campaign writes its record only when it has
 finished, and a campaign whose record exists is skipped: run the same
 command again and the batch carries on from the campaigns still missing,
@@ -50,6 +53,7 @@ from pathlib import Path
 
 import numpy as np
 
+from sim.campaign import settings_with
 from sim.record import POSE_COLUMNS, RUNS_DIR, fix_counts, load
 
 C = {k: i for i, k in enumerate(POSE_COLUMNS)}
@@ -137,6 +141,8 @@ def run_one(job, log_dir, min_free_gb=0.0, stop_file=None):
         cmd += ["--set", f"drill_limit_m={job['limit']}"]
     if job.get("drift") is not None:
         cmd += ["--set", f"true_drift_frac={job['drift'] / 100}"]
+    for kv in job["set"]:
+        cmd += ["--set", kv]
     if not job["refine"]:
         cmd.append("--no-refine")
     t0 = time.perf_counter()
@@ -192,6 +198,8 @@ def main():
     ap.add_argument("--refine", nargs="+", default=["on"], choices=["on", "off"])
     ap.add_argument("--reps", type=int, default=1)
     ap.add_argument("--sorties", type=int, default=2, help="sorties per Scout")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
+                    help="override a Settings field in every campaign (sim/campaign.py --set); kept in each row's 'set'")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--min-free-gb", type=float, default=4.0,
                     help="launch a campaign only when the system can commit this much more memory")
@@ -204,7 +212,17 @@ def main():
         tag = ("" if c is None else f"-c{c:g}") + ("" if dr is None else f"-d{dr:g}")
         jobs.append({"id": f"{a.name}-w{w}{tag}-n{n}-f{f:g}-{rf}-r{rep}", "nav": a.nav, "ground": grounds[w, c],
                      "seed": w, "density": c, "drift": dr, "scouts": n, "spacing": f,
-                     "limit": TABLE1_SPACINGS.get(f), "refine": rf == "on", "rep": rep, "sorties": a.sorties})
+                     "limit": TABLE1_SPACINGS.get(f), "refine": rf == "on", "rep": rep, "sorties": a.sorties,
+                     "set": list(a.set)})
+    want = settings_with(a.set)         # an unknown name or a bad value fails here, before anything runs
+    for j in jobs:
+        if (RUNS_DIR / j["id"] / "record.json").exists():
+            had = load(j["id"])["settings"]
+            for kv in a.set:
+                k = kv.split("=", 1)[0]
+                if had.get(k) != getattr(want, k):
+                    raise SystemExit(f"{j['id']} already ran with {k}={had.get(k)!r}, not {getattr(want, k)!r}: "
+                                     "give this batch another --name")
     out_dir = RUNS_DIR / "batches"
     log_dir = out_dir / f"{a.name}_logs"
     log_dir.mkdir(parents=True, exist_ok=True)

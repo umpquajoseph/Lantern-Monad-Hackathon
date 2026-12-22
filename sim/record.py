@@ -17,6 +17,8 @@ Event types (every event has t, type, and scout and sortie when it has one):
                    late, behind (a half circle off the route to a landmark the Scout had passed)
     fix_image      fix, frame, true [x, y, h], before [x, y, r95], after [x, y, r95],
                    rims, used, matched, seconds
+    drive_image    a drive frame that corrected the belief (Settings.fix_scoring all_craters): true, before,
+                   after, rims, used (a mapped crater matched), matched, seconds
     fix_end        fix, result (fixed | circled | missed | aborted), images, used, odo_spent
     sighting       believed [x, y, d], sigma_xy, sigma_d, true_id (nearest true crater, harness only),
                    in_fix

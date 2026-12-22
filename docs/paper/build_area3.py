@@ -1,7 +1,7 @@
 """Build the revised area 3 draft as .docx, in the original PDF's layout.
 
     python docs/paper/results.py                                              # numbers and Figure 1 from the batches
-    python docs/paper/build_area3.py docs/paper/area3-navigation-draft.docx
+    python docs/paper/build_area3.py docs/paper/area3-navigation-draft.docx  # writes the .docx and a .md reading copy beside it
 """
 import json
 import re
@@ -131,7 +131,7 @@ def borders(table, inside=True):
 
 
 # ------------------------------------------------------------------ results
-# Lantern's numbers come from docs/paper/results.py. Until both batches are complete every one prints as
+# Lantern's numbers come from docs/paper/results.py. Until every batch is complete each one prints as
 # a highlighted [pending] with open item 7.
 R = json.loads((HERE / "results.json").read_text())
 DONE = R["complete"]
@@ -152,10 +152,10 @@ def total(method, dens, spacing, drift, key="home"):
     return sum(R[method][f"c{c}-f{f}-d{d}"][key] for c in dens for f in spacing for d in drift)
 
 
-# The two passages that read the results; rewrite them when the numbers change their meaning.
-RESULT_TEXT = LIMITS_TEXT = "==[Written when the batches are complete.]==^7"
+# The passages that read the results; rewrite them when the numbers change their meaning.
+RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = "==[Written when the batches are complete.]==^7"
 if DONE:
-    P, J = R["published"], R["joint"]
+    P, J, W, GAIN = R["published"], R["joint"], R["side"], R["side_vs_joint"]
     ALL_F, NEAR = (80, 108, 348), (80, 108)
     lost = 54 - total("joint", (106, 336, 1540), ALL_F, (2, 3))
     lost_sparse = 18 - total("joint", (106,), ALL_F, (2, 3))
@@ -179,16 +179,36 @@ if DONE:
         f"{total('published', (336, 1540), NEAR, (1, 2, 3))} with the published method, all of them at 1% drift. With "
         f"106 craters per km{{sup:2}}, all 9 returned at 1% drift but only "
         f"{total('joint', (106,), ALL_F, (2, 3))} of 18 at 2% and 3%, so a sparse PSR would need better odometry. At "
-        "4% drift no density was enough. The distance between fixes matters less clearly: at 2% and 3% drift on these "
+        "4% drift no density was enough with the forward camera alone. With side images, "
+        f"{total('side', (336, 1540), ALL_F, (4,))} of 18 returned at 4% drift where the map held at least 336 craters per "
+        f"km{{sup:2}}, and {total('side', (106,), ALL_F, (4,))} of 9 where it held 106. The distance between fixes matters less clearly: at 2% and 3% drift on these "
         f"denser grounds, {total('joint', (336, 1540), (348,), (2, 3))} of 12 returned with fixes every 348 m, against "
         f"{total('joint', (336, 1540), NEAR, (2, 3))} of 24 with fixes every 80 or 108 m. These limits are read from the same runs and ==need fresh sorties to "
         "confirm them==^29.")
+    mid = [sum(x[f"d{d}"]["home"] for d in (2, 3)) for x in (J, W)]
+    gl = [sum(GAIN[f"d{d}"][k] for d in (2, 3)) for k in ("gained", "lost")]
+    SIDE_TEXT = (
+        f"The gain is at 4% drift: {W['d4']['home']} of 27 Scouts returned, against {J['d4']['home']} with the forward image "
+        f"alone. {GAIN['d4']['gained']} were gained and none lost, in all three crater fields, and all "
+        f"{W['d4']['home']} were on ground with at least 336 craters per km{{sup:2}}. At 2% and 3% drift {mid[1]} of 54 "
+        f"returned against {mid[0]}, with {gl[0]} gained and {gl[1]} lost, which is too small a difference to claim. Over all "
+        f"drift rates {W['all']['home']} of 108 returned against {J['all']['home']}, mostly because of the 4% sorties.")
+    COST_TEXT = (
+        "The simulation charges no time, energy or wheel slip for the side images, so their cost must be added. The "
+        f"median sortie lasts {W['all']['hours_median']:.0f} h before drilling and has {W['all']['images_median']:.0f} image "
+        "positions. One camera pair could turn on the mast, as VIPER's navigation cameras do [16]; at ==an assumed 5° per "
+        f"second==^32 this lengthens the sortie to {W['all']['hours_turn']:.0f} h. If each image needs the 1 min "
+        f"stop planned in [8], three images in turn lengthen it to {W['all']['hours_3min']:.0f} h, beyond the 22 h sortie, "
+        f"while three cameras exposing together need {W['all']['hours_1min']:.0f} h. ==We therefore propose two fixed side "
+        "cameras, each a stereo pair with its own lamp, at a cost in mass and power==^32.")
+    assert GAIN["d4"]["lost"] == 0 and total("side", (336, 1540), ALL_F, (4,)) == W["d4"]["home"]
+    assert W["all"]["hours_3min"] > 22 > W["all"]["hours_1min"]
     assert total("published", (336, 1540), NEAR, (2, 3)) == 0 and J["c106-d1"]["home"] == 9 and J["d4"]["home"] <= 1
     assert sum(P[f"d{d}"]["home"] for d in (2, 3, 4)) == 0
     assert len({J[f"s{k}"]["home"] for k in (1, 2, 3)}) == 1
 
 
-STOP_TEXT = (f"The median sortie takes {R['joint']['all']['images_median']:.0f} images: at one minute each, "
+STOP_TEXT = (f"The median sortie takes {R['joint']['all']['images_median']:.0f} forward images: at one minute each, "
              f"{R['joint']['all']['images_median'] / 60:.1f} h of the 22 h." if DONE else "==[pending]==^7")
 
 
@@ -217,7 +237,9 @@ para("Orbital neutron data locate polar hydrogen at a resolution of 10 to 20 km,
      "estimate in the loop, and how it recovers from errors above 10 m [8].")
 para("We built a simulator, Lantern, to answer the first question for a complete sortie. At 2% wheel drift the "
      f"published method brought {'none of 27' if DONE else homes('published', 'd2', True)} Scouts home. PROSPECT changes how the Scout uses "
-     f"the same images, and brought {homes('joint', 'd2', True)} home. Around this method we build a workflow for a "
+     f"the same images, and brought {homes('joint', 'd2', True)} home. "
+     f"With a camera facing to each side as well, {num('{home} of {n}', 'side', 'd4')} returned at 4% drift, where the "
+     f"forward camera alone returned {homes('joint', 'd4')}. Around this method we build a workflow for a "
      "campaign from a single dock: (1) position fixes matched against the whole crater map, (2) a crater map "
      "refined over repeated sorties and shared between Scouts, (3) a resource map in which a second Scout "
      "confirms each find before it is drilled, and (4) the number of mapped craters as a criterion for "
@@ -256,7 +278,8 @@ para("We set the distance between fixes from ShadowNav's published accuracy. The
      f"{num('{:.0%}', 'joint', 'f348', 'circle_share')} at 348 m, and "
      f"{homes('joint', 'f80')}, {homes('joint', 'f108')} and {homes('joint', 'f348')} of 36 Scouts returned. The first two "
      "differ little in practice: the Scout must wait for the next landmark on its route, so a sortie started 28 and 26 half circles on average.")
-para("A forward lidar maps ==rocks==^19, crater interiors and steep slopes ahead of the Scout. The mass, power, "
+para("A forward lidar maps ==rocks==^19, crater interiors and steep slopes ahead of the Scout. It guides driving and is "
+     "not used to find position. The mass, power, "
      "volume and data rates of the navigation sensors are given in the ==system budget==^17. Although the "
      "battery holds 7.9 kWh, the dock's 3 h recharge at 1.5 kW supplies 4.5 kWh, which limits the average "
      "load to ==about 205 W==^3. Contact with Earth may be lost for up to 11 days, about eight sortie cycles, "
@@ -285,7 +308,7 @@ para("PROSPECT's Scouts match every image against the whole crater map instead. 
      "it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]==^27. It needs no added sensor, and ==its load on a flight computer has yet to be "
      "measured==^17.")
 
-para("Figure 1 and Table 1 compare the two methods over the same 108 sorties, on the same ground and with the "
+para("Figure 1 and Table 1 compare the methods over the same 108 sorties, on the same ground and with the "
      f"same drift. The published method brought {homes('published', 'all')} Scouts home and map-wide matching "
      f"{homes('joint', 'all')}. " + RESULT_TEXT)
 
@@ -300,12 +323,12 @@ else:
     runs(p, "==[Figure 1 is drawn when both batches are complete]==^7")
     box(p, style="dashed", color="A0A0A0")
 para("Figure 1. Simulated 7 km sorties, 27 per method at each drift rate. (a) True position error at 2% drift: each "
-     "Scout (thin) and the median (thick). A Scout within 20 m of the dock is assumed to find it. (b) Scouts "
-     "home with the 25% reserve, with the number of Scouts above each bar.", align=WD_ALIGN_PARAGRAPH.CENTER)
+     "Scout (thin) and the median (thick), without side images. A Scout within 20 m of the dock is assumed to find it. (b) Scouts "
+     "home with the 25% reserve, by method, with the number of Scouts above each bar.", align=WD_ALIGN_PARAGRAPH.CENTER)
 
 # Table 1: Scouts home out of 9, by drift, for each crater density and each distance between fixes
 def pair(group):
-    return (f"{R['published'][group]['home']} → {R['joint'][group]['home']}" if DONE else "==[pending]==")
+    return (f"{R['published'][group]['home']} → {R['joint'][group]['home']} → {R['side'][group]['home']}" if DONE else "==[pending]==")
 
 
 rows = [("", "1% drift", "2% drift", "3% drift", "4% drift")]
@@ -322,7 +345,8 @@ for i, row in enumerate(rows):
         c.paragraphs[0].paragraph_format.keep_with_next = True
 fix_widths(t, widths)
 borders(t)
-cap = para("Table 1. Scouts home with the reserve out of 9, published method → map-wide matching. The upper rows "
+cap = para("Table 1. Scouts home with the reserve out of 9, published method → map-wide matching → map-wide matching with "
+           "side images. The upper rows "
            "pool the three fix distances, the lower rows the three crater densities (craters 10 m and larger)." + ("" if DONE else "^7"),
            align=WD_ALIGN_PARAGRAPH.CENTER)
 cap.paragraph_format.space_before = Pt(4)
@@ -331,6 +355,13 @@ para("The published method does not fail because of the map error we assume. We 
      "error of 1.3 m (one standard deviation, per axis), from the scatter between experts who marked craters "
      "of similar size in pixels [15]. Even with an exact map, the published method brought none of 6 Scouts "
      "home at 2% drift.")
+
+para("At 4% drift the forward camera often misses its target: only 35% of fix images showed the planned landmark. We "
+     "therefore tested a second change. At each image position of a fix the Scout also takes one image "
+     "==50° to each side==^32 and matches all three against the crater map. Together they show 160° of ground instead of "
+     "60°. " + SIDE_TEXT)
+# 35%: images_showing_landmark_pct at 4% drift, paper6-base-vs-paper6-all_numbers.csv
+para(COST_TEXT)
 
 heading("4.3 A Crater Map Refined over Repeated Sorties", 12)
 para("The orbital elevation models available for PSRs resolve 0.5 to 5 m per pixel [2], so many craters the "
@@ -358,7 +389,8 @@ para("Terrestrial mining classifies resources by the confidence of the evidence 
 para("The search works only if the bound is honest, and ==it is still too narrow==^31. With map-wide matching the true "
      f"position lay inside the 95% bound for {num('{:.0%}', 'joint', 'd1', 'inside_mean')} of the sortie at 1% drift, "
      f"{num('{:.0%}', 'joint', 'd2', 'inside_mean')} at 2% and {num('{:.0%}', 'joint', 'd3', 'inside_mean')} at 3% "
-     "(means over all Scouts). Most of the shortfall comes from Scouts that were lost, which were inside it for only "
+     f"(means over all Scouts); side images raise the last two to {num('{:.0%}', 'side', 'd2', 'inside_mean')} and "
+     f"{num('{:.0%}', 'side', 'd3', 'inside_mean')}. Most of the shortfall comes from Scouts that were lost. With map-wide matching alone, these were inside it for only "
      f"{num('{:.0%}', 'joint', 'inside_lost')} (median), against {num('{:.0%}', 'joint', 'inside_home')} for those that "
      f"returned. Of the {num('{n}', 'joint', 'finds_home')} candidate deposits logged by Scouts that returned, 95% were "
      f"placed within {num('{:.0f} m', 'joint', 'finds_home', 'p95')}. Readings from a Scout "
@@ -383,20 +415,22 @@ para("ShadowNav has been evaluated on rendered images along three simulated trav
      "[9] on the share of ground steeper than 15°. At each fix, Lantern renders the lamp-lit view from the Scout's "
      "1.6 m mast with ShadowNav's camera geometry [8] and lunar soil reflectance [12], and detects crater rims "
      "in it. A simulated lidar rates the ground ahead for hazards [13], and routes are planned under VIPER's "
-     "15° slope limit [14]. Wheel drift follows ShadowNav's own model [8]. Given the paths its authors tested, our copy of the published "
-     "filter ended a 621 m traverse at 2% drift with a mean error of 3.7 m, within their 2.1 to 4.2 m.")
+     "15° slope limit [14]. Wheel drift follows ShadowNav's own model [8]. Given the paths its authors tested and an exact map, our copy of the "
+     "published filter ended a 621 m traverse at 2% drift with a mean error of 3.7 m; theirs averaged 2.1 to 4.2 m on "
+     "three similar traverses [8, Table 2].")
 para("The results carry these limits. The 108 sorties per method cover one PSR with three different crater "
      "fields, and one sortie for each combination of conditions, so a difference of one or two Scouts in a "
      "cell of Table 1 means little^29. The probability that a detected rim is real was fitted on one of the "
      "three fields, from rendered craters, not lunar images^30, although each field "
-     f"returned the same number of Scouts, {num('{home} of {n}', 'joint', 's1')}. Every Scout's filter assumes 2% drift "
-     "whatever its true drift, which may account for part of the losses at 4%^31. Drift points in one direction for a whole sortie, as in "
+     f"returned the same number of Scouts with map-wide matching, {num('{home} of {n}', 'joint', 's1')}. Every Scout's filter assumes 2% drift "
+     "whatever its true drift, which may account for part of the losses at 4%^31. No side angle other "
+     "than 50° was tried, and we have not separated the wider view from the effect of simply taking three images^32. Drift points in one direction for a whole sortie, as in "
      "ShadowNav's model, and heading is exact; real wheel slip changes with slope. ==Rocks are left out of the "
      "ground and of the lidar's detections==^23, and the time for drilling is not simulated.")
 
 heading("4.7 Technology Readiness and Risk", 12)
 para("ShadowNav has been tested in simulation [2] and on real night-time stereo images from a field test [8], "
-     "which we assess as TRL 3, with [8] ==possibly supporting TRL 4==^9. Map-wide matching has run only in "
+     "which we assess as TRL 3, with [8] ==possibly supporting TRL 4==^9. Map-wide matching, with or without side images, has run only in "
      "simulation, on rendered images, and we assess it ==at TRL 2==^9, as we do map refinement and deposit "
      "checks. ==The next step is to run it on night-time images of real craters, which the team's Earth mock-up "
      "could collect==^30. The principal risks are wheel drift above the rate the method tolerates, a crater "
@@ -436,6 +470,8 @@ refs = [
     "Consortium, NTRS 20240013903, 2024.",
     "[15] Robbins, S. J., et al., “The Variability of Crater Identification among Expert and Community Crater "
     "Analysts,” Icarus, 2014. doi:10.1016/j.icarus.2014.02.022.^26",
+    "[16] Colaprete, A., “Volatiles Investigating Polar Exploration Rover,” Project Implementation Plan, NASA, "
+    "NTRS 20210015009, 2021.",
 ]
 for r in refs:
     p = para(r, align=WD_ALIGN_PARAGRAPH.LEFT, size=10)
@@ -448,7 +484,7 @@ doc.add_page_break()
 p = doc.add_paragraph()
 runs(p, "Future work (not part of the draft)", font=SANS, size=14, bold=True)
 p = doc.add_paragraph()
-runs(p, "Each item is numbered as it appears in the draft. Items 1 to 6 are team decisions; the rest are tasks. "
+runs(p, "Each item is numbered as it appears in the draft. Items 1 to 6 and 32 are team decisions; the rest are tasks. "
         "Lantern's batch runs supply the section's numbers, and the blockchain stays out.", font=SANS, size=9.5)
 
 GROUPS = [
@@ -464,10 +500,14 @@ GROUPS = [
         ("6", "The workshop report [1] advises against the word “prospecting” (Finding 1) and says complex "
               "rovers should serve only as final verification (Finding 6). Decide whether the proposal answers "
               "this, given the project's name and rover-led design.", "All", "Kellen"),
+        ("32", "Choose how the side images are taken: two fixed side camera pairs with lamps, or one pair on a turning "
+               "mast. Give the mass, power and turn rate, and settle item 11 first, since the 1 min stop decides it. "
+               "Lantern then needs runs at other side angles, and with three forward images for comparison.",
+         "4.2, 4.6", "Areas 5, 6"),
     ]),
     ("You", False, [
-        ("7", ("Done: the numbers come from the two 108-sortie batches, published method and map-wide matching. To "
-               "redraw them, run" if DONE else "Fill in the numbers of the two 108-sortie batches: run")
+        ("7", ("Done: the numbers come from the three 108-sortie batches: published method, map-wide matching, and map-wide matching with side images. To "
+               "redraw them, run" if DONE else "Fill in the numbers of the three 108-sortie batches: run")
               + " docs/paper/results.py, then this script.", "4, 4.1–4.5"),
         ("8", "Find a primary source for VIPER's 10 cm/s wheel speed and 0.8 cm/s average speed.", "4.1"),
         ("9", "Read Atha et al. 2024 [8] in full before citing it or any TRL above 3. Complete authors and titles "
@@ -553,3 +593,44 @@ runs(p, "Also: log this draft in the team AI log. Lantern's code was largely wri
 doc.core_properties.title = "PROSPECT Area 3 Draft: Navigation and Autonomy in Permanent Shadow"
 doc.save(OUT)
 print("saved", OUT)
+
+
+# ------------------------------------------------------------------ markdown reading copy
+def md_runs(p):
+    """A paragraph's text with sub/superscripts, italics and highlights kept as HTML or markdown."""
+    parts = []
+    for r in p.runs:
+        t = r.text
+        if not t:
+            continue
+        hl = r.font.highlight_color is not None
+        t = f"<sub>{t}</sub>" if r.font.subscript else f"<sup>{t}</sup>" if r.font.superscript else f"*{t}*" if r.italic else t
+        if parts and parts[-1][0] == hl:
+            parts[-1][1] += t
+        else:
+            parts.append([hl, t])
+    return "".join(f"<mark>{t}</mark>" if hl else t for hl, t in parts)
+
+
+def write_md(path):
+    out = [f"<!-- Written by docs/paper/build_area3.py with {Path(OUT).name}. Edit that script, not this file. -->"]
+    level = {15: "# ", 14: "## ", 12: "## ", 11: "### "}
+    for b in doc.iter_inner_content():
+        if hasattr(b, "rows"):
+            rows = [[md_runs(c.paragraphs[0]) for c in r.cells] for r in b.rows]
+            rows.insert(1, ["---"] * len(rows[0]))
+            out.append("\n".join("| " + " | ".join(r) + " |" for r in rows))
+        elif b._p.findall(".//" + qn("w:drawing")):
+            out.append("![Figure 1](figures/section4_fig1.png)")
+        elif b.text.strip():
+            t = md_runs(b)
+            if b.runs[0].bold:
+                t = level[int(b.runs[0].font.size.pt)] + t
+            elif b._p.find(".//" + qn("w:pBdr")) is not None:
+                t = "> " + t
+            out.append(t)
+    path.write_text("\n\n".join(out) + "\n", encoding="utf-8")
+    print("saved", path)
+
+
+write_md(Path(OUT).with_suffix(".md"))

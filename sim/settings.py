@@ -426,6 +426,7 @@ class CameraModel:
     joint_hypotheses: int = S(30, NUMERICS + "; matches of rims to craters kept open at once")
     joint_landmarks: int = S(40, NUMERICS + "; craters one hypothesis holds; the furthest is dropped for a new one")
     joint_prune: float = S(1e-4, NUMERICS + "; a hypothesis lighter than this share of the heaviest is dropped")
+    joint_merge_any: int = S(1, NUMERICS)
     joint_merge_m: float = S(0.3, NUMERICS + "; hypotheses whose positions agree this closely, with spreads alike, are one")
     joint_piece_max_m: float = S(15.0, "bench/camera/rim_pieces.py: rim pieces further than this are mostly not crater rims")
     joint_odds: tuple = S((20.86, -0.79, -4.69, 12.39, 6.18), "bench/camera/rim_pieces.py: logistic weights (1, range m, "

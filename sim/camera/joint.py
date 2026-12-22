@@ -411,7 +411,7 @@ class JointFilter:
                 for q in kids:
                     dP = abs(q[1][0, 0] - P[0, 0]) + abs(q[1][1, 1] - P[1, 1])
                     if (np.hypot(*(q[0][:2] - X[:2])) < cm.joint_merge_m and dP < 0.2 * (P[0, 0] + P[1, 1]) + 0.01
-                            and q[6] == mk):
+                            and (q[6] == mk or not cm.joint_merge_any)):
                         q[5] += math.exp(lw[i])
                         dup = True
                         break

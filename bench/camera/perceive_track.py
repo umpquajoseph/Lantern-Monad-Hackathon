@@ -57,7 +57,8 @@ def main():
                 idx.append(np.full(rs.n, i))
         np.savez(OUT / f"{run}.npz", frames=np.array(frames), pts=np.concatenate(pts), comp=np.concatenate(comp),
                  idx=np.concatenate(idx), track=P[:, [9, 1, 2]], cmap=np.array(rec["crater_map_start"]),
-                 cmap_truth=np.array(rec["crater_map_truth"]), craters=g.craters)
+                 cmap_truth=np.array(rec["crater_map_truth"]), craters=g.craters,
+                 map_err_px=rec["settings"].get("map_err_px", 1.0))
         print(f"{run}: {len(frames)} frames, {time.perf_counter() - t0:.0f} s", flush=True)
 
 

@@ -1,0 +1,29 @@
+3% and 2% true drift, direction fixed (A24 Eq. 5)
+w1-c106-d1-n1-f348 2% m200           final med    1.8 max    3.3 | track med   3.0 p95    9.3 | past 20 m 0/8 | in bound 95% | 10.3 s
+w1-c106-d1-n1-f348 3% m200           final med    2.1 max    4.5 | track med   4.3 p95   16.1 | past 20 m 6/8 | in bound 89% | 11.0 s
+w1-c106-d1-n1-f348 2% m1000          final med    2.0 max    3.0 | track med   2.7 p95    9.2 | past 20 m 2/8 | in bound 94% | 7.8 s
+w1-c106-d1-n1-f348 3% m1000          final med    2.2 max    3.7 | track med   3.2 p95   12.6 | past 20 m 2/8 | in bound 91% | 9.6 s
+w1-c106-d1-n1-f348 2% m1e5           final med    1.5 max    3.0 | track med   2.4 p95    7.4 | past 20 m 0/8 | in bound 91% | 7.2 s
+w1-c106-d1-n1-f348 3% m1e5           final med    1.7 max    3.6 | track med   2.6 p95    9.4 | past 20 m 0/8 | in bound 87% | 8.0 s
+w1-c106-d1-n1-f80 2% m200           final med    4.2 max   14.6 | track med   2.3 p95    7.5 | past 20 m 0/8 | in bound 97% | 8.7 s
+w1-c106-d1-n1-f80 3% m200           final med    5.6 max   16.9 | track med   2.8 p95   11.6 | past 20 m 1/8 | in bound 93% | 9.6 s
+w1-c106-d1-n1-f80 2% m1000          final med    3.6 max   12.4 | track med   2.3 p95    6.4 | past 20 m 0/8 | in bound 97% | 8.0 s
+w1-c106-d1-n1-f80 3% m1000          final med    4.2 max   14.9 | track med   2.5 p95    7.6 | past 20 m 0/8 | in bound 96% | 8.8 s
+w1-c106-d1-n1-f80 2% m1e5           final med    1.8 max    3.2 | track med   2.0 p95    5.2 | past 20 m 0/8 | in bound 97% | 6.6 s
+w1-c106-d1-n1-f80 3% m1e5           final med    1.9 max    3.6 | track med   2.1 p95    6.1 | past 20 m 0/8 | in bound 94% | 8.0 s
+
+3% true drift, direction wandering over the distance named
+WANDER 200
+w1-c106-d1-n1-f348 3% m200           final med    3.4 max   16.0 | track med   3.8 p95   13.1 | past 20 m 3/8 | in bound 90% | 11.9 s
+w1-c106-d1-n1-f348 3% m1000          final med    3.5 max   15.9 | track med   4.7 p95   15.8 | past 20 m 5/8 | in bound 83% | 11.9 s
+w1-c106-d1-n1-f348 3% m1e5           final med   22.3 max   58.9 | track med   7.0 p95   31.1 | past 20 m 7/8 | in bound 55% | 13.0 s
+w1-c106-d1-n1-f80 3% m200           final med    5.2 max   10.7 | track med   3.2 p95   10.5 | past 20 m 2/8 | in bound 92% | 10.3 s
+w1-c106-d1-n1-f80 3% m1000          final med    6.4 max   10.3 | track med   3.1 p95   11.0 | past 20 m 2/8 | in bound 88% | 10.5 s
+w1-c106-d1-n1-f80 3% m1e5           final med    5.6 max   14.9 | track med   4.2 p95   14.4 | past 20 m 4/8 | in bound 65% | 12.1 s
+WANDER 1000
+w1-c106-d1-n1-f348 3% m200           final med    3.5 max   14.8 | track med   4.8 p95   13.9 | past 20 m 3/8 | in bound 88% | 11.0 s
+w1-c106-d1-n1-f348 3% m1000          final med    3.4 max   34.6 | track med   3.9 p95   12.7 | past 20 m 3/8 | in bound 89% | 10.2 s
+w1-c106-d1-n1-f348 3% m1e5           final med   24.8 max   57.8 | track med   5.3 p95   20.5 | past 20 m 6/8 | in bound 57% | 12.0 s
+w1-c106-d1-n1-f80 3% m200           final med    3.7 max    8.6 | track med   3.0 p95   10.5 | past 20 m 4/8 | in bound 94% | 11.2 s
+w1-c106-d1-n1-f80 3% m1000          final med    2.9 max   14.1 | track med   2.9 p95    9.7 | past 20 m 0/8 | in bound 92% | 13.5 s
+w1-c106-d1-n1-f80 3% m1e5           final med   44.8 max   67.2 | track med   5.2 p95   33.5 | past 20 m 7/8 | in bound 58% | 16.4 s

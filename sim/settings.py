@@ -453,7 +453,9 @@ class CameraModel:
                                  "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
     joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
                                           "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
-                                          "a long memory would lean on that; bench/camera/track_replay.py --wander")
+                                          "a long memory leans on that: remembered for the whole run it helps at a fixed "
+                                          "direction and loses the Scout when the direction wanders "
+                                          "(bench/camera/out/track_replay_slip_memory.log)")
     sight_match_m: float = S(2.0, ASSUMED + "; a rim within this (or the belief's r95, if larger) of a mapped "
                                             "rim is that crater, not a sighting")
     sight_min_px: int = S(20, ASSUMED + "; rim points a sighting needs")

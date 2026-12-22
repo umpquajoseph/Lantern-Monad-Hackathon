@@ -1,9 +1,10 @@
-"""The navigation section's numbers and figure from the two batches (docs/paper/build_area3.py reads them).
+"""The navigation section's numbers and figure from the three batches (docs/paper/build_area3.py reads them).
 
-    python docs/paper/results.py            # paper6-base (published) and paper6-all (every crater in view)
+    python docs/paper/results.py            # paper6-base (published), paper6-all (every crater in
+                                            # view), paper6-wide (that and an image to each side)
 
 Writes docs/paper/results.json and docs/paper/figures/section4_fig1.png. Only cells finished
-in BOTH batches are counted, so a part-finished pair is compared like for like; "complete" says
+in EVERY batch are counted, so part-finished batches are compared like for like; "complete" says
 whether every cell is in.
 """
 import json
@@ -18,7 +19,8 @@ sys.path.insert(0, str(ROOT))
 from sim.record import RUNS_DIR
 
 HERE = Path(__file__).parent
-BATCHES = {"published": "paper6-base", "joint": "paper6-all"}
+BATCHES = {"published": "paper6-base", "joint": "paper6-all", "side": "paper6-wide"}
+TURN_DEG, TURN_DEG_S = 200.0, 5.0      # out to 50 deg one side, across to the other and back; the rate is assumed
 SEEDS, DENS, DRIFT, SPACING = (1, 2, 3), (106, 336, 1540), (1, 2, 3, 4), (80, 108, 348)
 GRID = np.arange(0.0, 9001.0, 50.0)
 
@@ -46,6 +48,7 @@ def one(job):
                      median=float(np.median(err)), inside=float(np.mean(err <= P[:, c["r95"]])),
                      bound=float(np.median(P[:, c["r95"]])), circle_m=float(sum(cut)), finds=finds,
                      images=sum(e["type"] == "fix_image" for e in r["events"]),
+                     hours=float(so["t_end"] - so["t_start"]) / 3600,
                      past10=(float(odo[np.argmax(err > 10)]) if (err > 10).any() else None),
                      back5=bool((err > 10).any() and (err[np.argmax(err > 10):] < 5).any()),
                      err=[None if g > odo[-1] else round(float(err[i]), 2) for g, i in zip(GRID, k)])
@@ -74,6 +77,10 @@ def summary(got, cells):
                     circle_share=float(sum(x["circle_m"] for x in v) / sum(x["km"] * 1000 for x in v)),
                     past10=sum(x["past10"] is not None for x in v),
                     past10_home=sum(x["home"] and x["past10"] is not None for x in v), back5=sum(x["back5"] for x in v),
+                    hours_median=float(np.median([x["hours"] for x in v])),
+                    hours_turn=float(np.median([x["hours"] + x["images"] * TURN_DEG / TURN_DEG_S / 3600 for x in v])),
+                    hours_1min=float(np.median([x["hours"] + x["images"] / 60 for x in v])),
+                    hours_3min=float(np.median([x["hours"] + 3 * x["images"] / 60 for x in v])),
                     images_median=float(np.median([x["images"] for x in v])))
     out = {"complete": len(cells) == 108, "cells": len(cells)}
     for m in BATCHES:
@@ -96,12 +103,16 @@ def summary(got, cells):
             o[f"inside_{k}"] = float(np.median([x["inside"] for x in v])) if v else None
             f = sum((x["finds"] for x in v), [])
             o[f"finds_{k}"] = dict(n=len(f), p95=float(np.percentile(f, 95)) if f else None)
+    out["side_vs_joint"] = {f"d{d}": dict(
+        gained=sum(got[("side", *k)]["home"] and not got[("joint", *k)]["home"] for k in cells if k[2] == d),
+        lost=sum(got[("joint", *k)]["home"] and not got[("side", *k)]["home"] for k in cells if k[2] == d)) for d in DRIFT}
     return out
 
 
-# Two methods, two categorical hues (the default palette's first two slots), one panel each side.
-COL = {"published": "#eb6834", "joint": "#2a78d6"}
-NAME = {"published": "Published method [2, 8]", "joint": "Map-wide matching (PROSPECT)"}
+# One hue a method; the two PROSPECT methods take the cool pair (palette validator: all checks pass on white).
+COL = {"published": "#eb6834", "joint": "#2a78d6", "side": "#4a3aa7"}
+NAME = {"published": "Published method [2, 8]", "joint": "Map-wide matching",
+        "side": "Map-wide, side images"}
 INK, INK2, GRIDC = "#0b0b0b", "#52514e", "#e1e0d9"
 
 
@@ -114,7 +125,7 @@ def figure(got, cells, path):
                          "axes.titlesize": 11, "axes.labelcolor": INK2, "xtick.color": INK2, "ytick.color": INK2})
     fig, (a, b) = plt.subplots(1, 2, figsize=(6.5, 3.0), layout="constrained", gridspec_kw=dict(width_ratios=[1.12, 1]))
     x = GRID / 1000
-    for m in BATCHES:
+    for m in ("published", "joint"):
         E = np.array([[np.nan if v is None else v for v in got[(m, *k)]["err"]] for k in cells if k[2] == 2], float)
         if not len(E):
             continue
@@ -133,9 +144,9 @@ def figure(got, cells, path):
         for j, d in enumerate(DRIFT):
             v = [got[(m, *k)]["home"] for k in cells if k[2] == d]
             if v:
-                h, at = 100 * np.mean(v), j + (i - 0.5) * 0.4
-                b.bar(at, h, 0.36, color=COL[m], label=NAME[m] if j == 0 else None)
-                b.annotate(f"{sum(v)}", (at, h), textcoords="offset points", xytext=(0, 2), ha="center", color=INK)
+                h, at = 100 * np.mean(v), j + (i - 1) * 0.29
+                b.bar(at, h, 0.26, color=COL[m], label=NAME[m] if j == 0 else None)
+                b.annotate(f"{sum(v)}", (at, h), textcoords="offset points", xytext=(0, 2), ha="center", color=INK, fontsize=9.5)
     b.set_xticks(range(4), [f"{d}%" for d in DRIFT])
     b.set(ylim=(0, 112), xlabel="wheel drift", ylabel="Scouts home, %")
     b.set_yticks([0, 50, 100])
@@ -144,7 +155,7 @@ def figure(got, cells, path):
     for p in (a, b):
         p.set_axisbelow(True)
         p.spines[["top", "right"]].set_visible(False)
-    fig.legend(*b.get_legend_handles_labels(), loc="outside upper center", ncol=2, frameon=False)
+    fig.legend(*b.get_legend_handles_labels(), handlelength=1.2, columnspacing=1.2, loc="outside upper center", ncol=3, frameon=False)
     path.parent.mkdir(exist_ok=True)
     fig.savefig(path, dpi=220, facecolor="white")
 
@@ -154,7 +165,8 @@ def main():
     out = summary(got, cells)
     (HERE / "results.json").write_text(json.dumps(out, indent=1))
     figure(got, cells, HERE / "figures" / "section4_fig1.png")
-    print(f"{len(cells)} of 108 cells in both batches")
+    print(f"{len(cells)} of 108 cells in every batch")
+    print("side images against map-wide alone", out["side_vs_joint"])
     for m in BATCHES:
         print(m, "all", out[m]["all"], "| inside bound, home and lost:", out[m]["inside_home"], out[m]["inside_lost"],
               "| worst end error of those home", out[m]["home_only_end_max"])

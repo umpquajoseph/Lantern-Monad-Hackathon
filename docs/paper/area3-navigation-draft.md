@@ -1,0 +1,159 @@
+<!-- A reading copy of area3-navigation-draft.docx. Edit docs/paper/build_area3.py, not this file. -->
+
+# 4. Navigation and Autonomy in Permanent Shadow
+
+Orbital neutron data locate polar hydrogen at a resolution of 10 to 20 km, whereas planning extraction requires resource maps finer than 100 m, confirmed by measurements on the ground [1]. The Scouts must therefore cover several kilometres of the floor of a permanently shadowed region (PSR) on each battery charge and tie every measurement to a known position. ShadowNav, developed at JPL, finds a rover's position in darkness by matching lamp-lit crater rims to an orbital map [2, 8]. Its authors tested it along fixed paths and left two questions open: whether it stays stable over long distances with its own estimate in the loop, and how it recovers from errors above 10 m [8].
+
+We built a simulator, Lantern, to answer the first question for a complete sortie. At 2% wheel drift the published method brought none of 27 Scouts home. PROSPECT changes how the Scout uses the same images, and brought 20 of 27 home. Around this method we build a workflow for a campaign from a single dock: (1) position fixes matched against the whole crater map, (2) a crater map refined over repeated sorties and shared between Scouts, (3) a resource map in which a second Scout confirms each find before it is drilled, and (4) the number of mapped craters as a criterion for selecting the target crater.
+
+## 4.1 A Sortie
+
+VIPER's wheels were designed to turn at 10 cm/s, but because each drive segment is planned by operators on Earth, its average speed over a mission day is about 0.8 cm/s [ref]<sup>8</sup>. The Scouts instead operate in sorties, round trips from the charging dock on the crater rim into the PSR and back. A baseline sortie, consisting of a 1.5 km descent, a 4 km survey with drilling at two sites, and the return, covers about 7 km in 22 h. This is an average of 8.8 cm/s<sup>1</sup>, roughly eleven times VIPER's rate, and requires the Scouts to plan and execute their own drives. We baseline a top speed of 15 cm/s<sup>2</sup>.
+
+A Scout leaves the dock and drives a planned route, avoiding hazards detected by its lidar. At fixed distances it takes a position fix on a landmark crater. Along the way it logs every crater rim missing from the map and reads its neutron spectrometer every 5 m. It turns back after 5.5 km, or earlier if its energy falls to the amount needed to reach the dock with a 25% reserve. At the dock, crater sightings from all Scouts are merged into the shared map, and each candidate deposit is assigned to a different Scout, which searches for it before surveying new ground. Only confirmed deposits are drilled.
+
+Wheel odometry drifts by about 2% of the distance travelled [2], or about 140 m over a sortie. Heading comes from a star tracker and inertial measurement unit<sup>5</sup>, which crater matching does not provide [2]. A lamp mounted below the stereo cameras casts a shadow beyond the near rim of each crater ahead, and the detected rims are matched to the orbital map. Each sortie starts from the dock, whose position is registered to the orbital map<sup>15</sup>; any error in that registration is shared by every sortie and by every Scout. When a fix is due, the Scout drives a half circle 10 m outside a crater 7.5 to 20 m across, the size range ShadowNav detects reliably [8], and images it every 10 m without stopping<sup>11</sup>. If no rim is detected, it completes the circle once, then fixes at the next landmark on its route.
+
+We set the distance between fixes from ShadowNav's published accuracy. The error is modelled as e(d) = e<sub>fix</sub> + 0.02d, where d is the distance driven since the last fix and e<sub>fix</sub> the 95th-percentile error after a fix<sup>10</sup> [2]. A 10 m limit then requires a fix every 348 m, or every 80 m on the traverse where craters missing from the map caused false matches; a 5 m limit<sup>4</sup> requires one every 108 m. This model assumes that every fix succeeds. Section 4.2 shows that at 2% drift this fails once a Scout steers by its own estimate, so we tested all three distances over whole sorties. With our method, driving the fixes took 37% of the distance driven at 80 m, 40% at 108 m and 19% at 348 m, and 22, 23 and 18 of 36 Scouts returned. The first two differ little in practice: the Scout must wait for the next landmark on its route, so a sortie started 28 and 26 half circles on average.
+
+A forward lidar maps rocks<sup>19</sup>, crater interiors and steep slopes ahead of the Scout. The mass, power, volume and data rates of the navigation sensors are given in the system budget<sup>17</sup>. Although the battery holds 7.9 kWh, the dock's 3 h recharge at 1.5 kW supplies 4.5 kWh, which limits the average load to about 205 W<sup>3</sup>. Contact with Earth may be lost for up to 11 days, about eight sortie cycles, during which the Scouts and dock store about 30 GB of data until it can be sent<sup>18</sup>, and each Scout follows rules fixed before launch.
+
+## 4.2 Keeping Position over a Whole Sortie
+
+ShadowNav scores each image against one planned landmark and takes that landmark's mapped position as exact [8]. On a path that keeps the camera on the landmark, as in its authors' tests, this works: in 30 simulated replays of 7 km at 2% drift, our implementation never exceeded 20 m of error after a fix. A Scout has no such path. It places its half circle and aims its camera from its own estimate, so an error in position becomes an error in where it looks. In tests of a single half circle, a Scout that began 3 m off ended 1.3 m off, but one that began 10 m off ended 9.4 m off, and only 14% of the rim points it detected belonged to its landmark. The rest were matched to that landmark all the same. In complete sorties at 2% drift, all 27 Scouts passed 10 m of error, only 3 ever returned below 5 m, and none came home. A lost Scout does not know that it is lost: the filter's own 95% bound had a median of 8 m, while the error at the end had a median of 126 m.
+
+PROSPECT's Scouts match every image against the whole crater map instead. Each detected rim is compared with every mapped crater near the Scout, not only the planned landmark. Each mapped crater carries its own position error, which is corrected as the crater is seen again, so the Scout's position and its map improve together. Each rim may also belong to a crater the map lacks, or be a false detection; the Scout keeps up to 120 alternative matchings open until later images settle them. Images taken between fixes are used in the same way. This is simultaneous localization and mapping (SLAM) started from an orbital map rather than an empty one. Its parts are established in robotics; we have found no earlier use of it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]<sup>27</sup>. It needs no added sensor, and its load on a flight computer has yet to be measured<sup>17</sup>.
+
+Figure 1 and Table 1 compare the two methods over the same 108 sorties, on the same ground and with the same drift. The published method brought 18 Scouts home and map-wide matching 63. At 1% drift the published method still returned 18 of 27, including 16 of 18 on ground with at least 336 craters per km<sup>2</sup>. From 2% drift it returned none, whatever the crater density or the distance between fixes. Map-wide matching returned 27 of 27 at 1% drift, 20 at 2%, 15 at 3% and 1 at 4%. Of its 19 losses at 2% and 3%, 14 were on the sparsest ground and 4 of the others had fixes 348 m apart. Every Scout the published method returned, map-wide matching returned too. At 2% drift, 86% of fix images showed the planned landmark with map-wide matching, against 26% with the published method. The gain comes mostly from not getting lost: 43 of 108 Scouts never passed 10 m of error, against 14. 20 of the 65 that did still came home, but only 5 of the 50 that passed 20 m.
+
+![Figure 1](figures/section4_fig1.png)
+
+Figure 1. Simulated 7 km sorties, 27 per method at each drift rate. (a) True position error at 2% drift: each Scout (thin) and the median (thick). A Scout within 20 m of the dock is assumed to find it. (b) Scouts home with the 25% reserve, with the number of Scouts above each bar.
+
+|  | 1% drift | 2% drift | 3% drift | 4% drift |
+|---|---|---|---|---|
+| 106 craters per km2 | 2 → 9 | 0 → 3 | 0 → 1 | 0 → 0 |
+| 336 craters per km2 | 7 → 9 | 0 → 8 | 0 → 6 | 0 → 0 |
+| 1,540 craters per km2 | 9 → 9 | 0 → 9 | 0 → 8 | 0 → 1 |
+| Fix every 80 m | 6 → 9 | 0 → 7 | 0 → 6 | 0 → 0 |
+| Fix every 108 m | 6 → 9 | 0 → 8 | 0 → 6 | 0 → 0 |
+| Fix every 348 m | 6 → 9 | 0 → 5 | 0 → 3 | 0 → 1 |
+
+Table 1. Scouts home with the reserve out of 9, published method → map-wide matching. The upper rows pool the three fix distances, the lower rows the three crater densities (craters 10 m and larger).
+
+The published method does not fail because of the map error we assume. We place mapped craters with an error of 1.3 m (one standard deviation, per axis), from the scatter between experts who marked craters of similar size in pixels [15]. Even with an exact map, the published method brought none of 6 Scouts home at 2% drift.
+
+## 4.3 A Crater Map Refined over Repeated Sorties
+
+The orbital elevation models available for PSRs resolve 0.5 to 5 m per pixel [2], so many craters the Scouts detect are absent from the map. These gaps matter. On the sparsest ground, we examined four wrong matches in detail. In each, the Scout had taken a real crater 7.9 or 9.4 m across, just under the 10 m our orbital map resolves, for the mapped landmark beside it. Such craters are ones a Scout can add to the map. Reusing newly observed landmarks on later traverses is the basis of the teach-and-repeat navigation demonstrated for planetary rovers [5]<sup>13</sup>, and PROSPECT's operations suit it: each Scout makes about 16 sorties a month from one dock, along a shared descent corridor and adjacent survey lines.
+
+Each Scout logs the estimated position and size of every rim it cannot match. At the dock, these detections are compared across sorties and between Scouts, and a crater enters the shared map once two independent sightings agree<sup>12</sup>. A crater added in this way inherits the position error of the Scouts that observed it, and its size must be estimated from a partial rim. This follows the workshop recommendation that resource maps be refined throughout the campaign [1]. We expect it to reduce false matches from one sortie to the next; Lantern has not yet tested this with map-wide matching.<sup>28</sup>
+
+## 4.4 A Resource Map That Records Position Confidence
+
+Terrestrial mining classifies resources by the confidence of the evidence behind them, and a lunar adaptation of this practice has been proposed [6]<sup>13</sup>. For a lunar deposit, confidence also depends on how well its position is known. Each Scout therefore stores every spectrometer reading with its estimated position and 95% position bound. When a reading exceeds the threshold for a candidate deposit<sup>14</sup>, a different Scout searches the surrounding area on a later sortie, out to a radius set by both Scouts' bounds. The first matching reading confirms the deposit, and a search that finds none rejects it. One robot finding a resource and another returning to it was also used in [3].
+
+The search works only if the bound is honest, and it is still too narrow<sup>31</sup>. With map-wide matching the true position lay inside the 95% bound for 96% of the sortie at 1% drift, 79% at 2% and 61% at 3% (means over all Scouts). Most of the shortfall comes from Scouts that were lost, which were inside it for only 18% (median), against 96% for those that returned. Of the 45 candidate deposits logged by Scouts that returned, 95% were placed within 9 m. Readings from a Scout that misses the dock must not enter the map. Because all Scouts navigate from the same dock, an error in its registration is not revealed by the check and must be bounded separately. Drilling is reserved for confirmed deposits, so that each drill sample provides ground truth for a deposit already located twice [1].
+
+## 4.5 Navigation Limits for Site Selection and Mobility
+
+Localizability maps derived from orbital imagery have been used in rover path planning [7]<sup>13</sup>; we apply the same idea to the choice of target PSR. In our runs, map-wide matching needs at least 336 mapped craters per km<sup>2</sup> (10 m and larger), a fix at least every 108 m, and wheel drift of 3% or less. Within these limits 35 of 36 Scouts returned, against 11 with the published method, all of them at 1% drift. With 106 craters per km<sup>2</sup>, all 9 returned at 1% drift but only 4 of 18 at 2% and 3%, so a sparse PSR would need better odometry. At 4% drift no density was enough. The distance between fixes matters less clearly: at 2% and 3% drift on these denser grounds, 8 of 12 returned with fixes every 348 m, against 23 of 24 with fixes every 80 or 108 m. These limits are read from the same runs and need fresh sorties to confirm them<sup>29</sup>. Crater density at each candidate is counted from orbital imagery<sup>16</sup>. The method requires darkness, a lamp, a star tracker and an orbital map with enough craters, and so applies to night-time operation elsewhere on the Moon wherever such maps exist.
+
+## 4.6 Lantern: Simulating the Workflow
+
+ShadowNav has been evaluated on rendered images along three simulated traverses [2] and on simulated and night-time field images recorded along fixed paths [8]. Neither study lets the estimate steer the rover. In Lantern each Scout drives where its own estimate places it, so its position error changes what its camera and lidar see. The ground is built as current lunar rover simulators build it [10]: the LOLA elevation map of the site [4], with fractal roughness added below its resolution [4] and craters at measured lunar densities [11]. We checked the result against a 1 m elevation model of a south-pole site [9] on the share of ground steeper than 15°. At each fix, Lantern renders the lamp-lit view from the Scout's 1.6 m mast with ShadowNav's camera geometry [8] and lunar soil reflectance [12], and detects crater rims in it. A simulated lidar rates the ground ahead for hazards [13], and routes are planned under VIPER's 15° slope limit [14]. Wheel drift follows ShadowNav's own model [8]. Given the paths its authors tested, our copy of the published filter ended a 621 m traverse at 2% drift with a mean error of 3.7 m, within their 2.1 to 4.2 m.
+
+The results carry these limits. The 108 sorties per method cover one PSR with three different crater fields, and one sortie for each combination of conditions, so a difference of one or two Scouts in a cell of Table 1 means little<sup>29</sup>. The probability that a detected rim is real was fitted on one of the three fields, from rendered craters, not lunar images<sup>30</sup>, although each field returned the same number of Scouts, 21 of 36. Every Scout's filter assumes 2% drift whatever its true drift, which may account for part of the losses at 4%<sup>31</sup>. Drift points in one direction for a whole sortie, as in ShadowNav's model, and heading is exact; real wheel slip changes with slope. Rocks are left out of the ground and of the lidar's detections<sup>23</sup>, and the time for drilling is not simulated.
+
+## 4.7 Technology Readiness and Risk
+
+ShadowNav has been tested in simulation [2] and on real night-time stereo images from a field test [8], which we assess as TRL 3, with [8] possibly supporting TRL 4<sup>9</sup>. Map-wide matching has run only in simulation, on rendered images, and we assess it at TRL 2<sup>9</sup>, as we do map refinement and deposit checks. The next step is to run it on night-time images of real craters, which the team's Earth mock-up could collect<sup>30</sup>. The principal risks are wheel drift above the rate the method tolerates, a crater floor with too few mapped craters, a Scout whose bound is wrong, a dock registration error shared by all Scouts, and lamp and computer loads beyond the energy budget. They are addressed respectively by a drift requirement on the mobility system, by crater density as a site-selection criterion, by confirming every find with a second Scout, by the choice of registration method, and by the energy budget.
+
+## References
+
+[1] Morris, G., and Sowers, G., “Lunar Polar Prospecting Workshop: Findings and Recommendations,” Space Resources Roundtable and Lunar Exploration Analysis Group, Colorado School of Mines, Golden, CO, Aug. 2018.
+
+[2] Cauligi, A., Swan, R. M., Ono, H., Daftry, S., Elliott, J., Matthies, L., and Atha, D., “ShadowNav: Crater-Based Localization for Nighttime and Permanently Shadowed Region Lunar Navigation,” arXiv:2301.04630, 2023.
+
+[3] Martinez Rocamora, B., Jr., Kilic, C., Tatsch, C., Pereira, G. A. S., and Gross, J. N., “Multi-Robot Cooperation for Lunar In-Situ Resource Utilization,” Frontiers in Robotics and AI, Vol. 10, 2023, Paper 1149080.
+
+[4] Barker, M. K., et al., “Improved LOLA Elevation Maps for South Pole Landing Sites,” Planetary and Space Science, Vol. 203, 2021, Paper 105119.<sup>9</sup>
+
+[5] Furgale, P., and Barfoot, T. D., “Visual Teach and Repeat for Long-Range Rover Autonomy,” Journal of Field Robotics, 2010.<sup>13</sup>
+
+[6] Espejel, C., “LORS-101,” International Astronautical Congress, IAC-20, 2020.<sup>13</sup>
+
+[7] Sasaki, T., et al., arXiv:2008.07157, 2020.<sup>13</sup>
+
+[8] Atha, D., et al., “ShadowNav: Autonomous Global Localization for Lunar Navigation in Darkness,” arXiv:2405.01673, 2024.<sup>9</sup>
+
+[9] Hemmi, R., et al., “LROC NAC-derived Meter-scale Topography of the Moon's South Polar Landing Sites,” Planetary Science Journal, Vol. 6, 2025, Paper 264.<sup>26</sup>
+
+[10] Allan, M., et al., “Planetary Rover Simulation for Lunar Exploration Missions,” IEEE Aerospace Conference, 2019.<sup>26</sup>
+
+[11] Minton, D. A., et al., “The Equilibrium Size-Frequency Distribution of Small Craters Reveals the Effects of Distal Ejecta on Lunar Landscape Morphology,” Icarus, 2019.<sup>26</sup>
+
+[12] Xu, X., et al., “Photometric Correction of Chang'E-1 IIM Data with Hapke Model,” Remote Sensing, Vol. 12, No. 22, 2020, Paper 3676.<sup>26</sup>
+
+[13] Goldberg, S. B., Maimone, M. W., and Matthies, L., “Stereo Vision and Rover Navigation Software for Planetary Exploration,” IEEE Aerospace Conference, 2002.
+
+[14] Bluethmann, W., “VIPER Rover Overview and Mobility and Hardware,” Lunar Surface Innovation Consortium, NTRS 20240013903, 2024.
+
+[15] Robbins, S. J., et al., “The Variability of Crater Identification among Expert and Community Crater Analysts,” Icarus, 2014. doi:10.1016/j.icarus.2014.02.022.<sup>26</sup>
+
+## Future work (not part of the draft)
+
+Each item is numbered as it appears in the draft. Items 1 to 6 are team decisions; the rest are tasks. Lantern's batch runs supply the section's numbers, and the blockchain stays out.
+
+## Decisions for the team
+
+| # | Item | Section | With |
+|---|---|---|---|
+| 1 | The team baseline of 7.4 cm/s covers only 5.9 km in 22 h, short of the 7 km sortie, which needs 8.8 cm/s. Reconcile the two. | 4.1 | Kellen, area 2 |
+| 2 | Agree the top speed. The draft proposes 15 cm/s. | 4.1 | Area 4 |
+| 3 | Reconcile the 270 W average load the battery allows with the 205 W a 3 h, 1.5 kW recharge allows. | 4.1 | Area 5 |
+| 4 | Set the drill-site position limit from deposit size and spectrometer footprint. It selects the 5 m or 10 m limit behind the distance between fixes. Table 1 favours 108 m or less. | 4.1 | Area 1 |
+| 5 | Add the star tracker and inertial unit to the team baseline. | 4.1 | Kellen, area 6 |
+| 6 | The workshop report [1] advises against the word “prospecting” (Finding 1) and says complex rovers should serve only as final verification (Finding 6). Decide whether the proposal answers this, given the project's name and rover-led design. | All | Kellen |
+
+## You
+
+| # | Item | Section |
+|---|---|---|
+| 7 | Done: the numbers come from the two 108-sortie batches, published method and map-wide matching. To redraw them, run docs/paper/results.py, then this script. | 4, 4.1–4.5 |
+| 8 | Find a primary source for VIPER's 10 cm/s wheel speed and 0.8 cm/s average speed. | 4.1 |
+| 9 | Read Atha et al. 2024 [8] in full before citing it or any TRL above 3. Complete authors and titles of [4] and [8]. Agree the TRL of map-wide matching. | 4.7 |
+| 10 | The 95th-percentile errors after a fix (2.8, 3.0 and 8.4 m on traverses 3, 2 and 1) are the mean plus 1.645 standard deviations of [2, Table 2]. They assume normally distributed final errors; check them against the distributions in [2, Fig. 13]. The linear 2% drift term is a simple bound, not a fitted model. ShadowNav's reported uncertainty is the square root of the largest covariance eigenvalue, not radial error; keep the two apart. | 4.1 |
+| 11 | Settled earlier that a fix needs no stop. Look again: [8, sec. V-D] plans a 1 min stop for each image, for long exposures, and tests no image taken while moving. Lantern charges no time for images. The median sortie takes 288 images: at one minute each, 4.8 h of the 22 h. | 4.1 |
+| 12 | Define the rule for adding a crater to the map (sightings, sorties, distance) and how its size is estimated from a partial rim. | 4.3 |
+| 13 | Read and complete [5] Furgale and Barfoot (teach-and-repeat), [6] Espejel, LORS-101 (lunar resource classification), and [7] Sasaki et al. (localizability maps). Search once more for crater-map refinement in PSRs; the 16 Nov searches found none. | 4.3–4.5 |
+| 14 | Set the reading threshold for a candidate deposit, and the deposit size it implies. | 4.4 |
+| 15 | Choose how the dock is registered to the orbital map (for example orbital imaging of the dock, or fixes on the rim) and its accuracy. | 4.1 |
+
+## Calvin
+
+| # | Item | Section |
+|---|---|---|
+| 16 | Count craters at two or three candidate PSRs from orbital imagery (ShadowCam images PSRs at about 1.7 m per pixel; check), to compare with Table 1. | 4.5 |
+| 17 | Choose units and fill in mass, power, volume and data rate for the cameras and lamp, lidar, star tracker, inertial unit and flight computer, plus the size of a crater-map update per sortie. Time map-wide matching on a flight-class processor. | 4.1, 4.2 |
+| 18 | Link budget from Scout through beacons and tower to Earth, and the time to send a 30 GB backlog. | 4.1 |
+| 19 | Establish the lidar's rock detection range from the 1.6 m mast. | 4.1 |
+
+## Lantern
+
+| # | Item | Section |
+|---|---|---|
+| 20 | Done: map refinement logs unmatched rims per sortie and merges them at the dock under the rule from item 12. | 4.3 |
+| 21 | Done: the other Scout searches the area around a reported find, sized by both position bounds, on a later sortie. | 4.4 |
+| 22 | Regions long enough for a 7 km sortie: done. Still to do: terrain not selected for gentle slopes. | 4.6 |
+| 23 | Compute slope at the map's native 5 m spacing, or label 0.25 m slopes as interpolated. Turn rocks on. | 4.6 |
+| 24 | Done: the camera is at the Scout's 1.6 m mast with the lamp 0.2 m below it. | 4.6 |
+| 25 | For the video and prototype, show the rovers as Scouts and remove the chain, Monad and hackathon interface. | 4.6 |
+| 26 | Read and complete [9] to [12] and [15] before citing them. | 4.2, 4.6 |
+| 27 | Search for earlier work that matches crater rims against a whole map while correcting the map, and read a primary source for SLAM and for keeping several matchings open, before claiming novelty. | 4.2 |
+| 28 | Test map refinement with map-wide matching over several sorties and Scouts: false matches and position error against sortie number. | 4.3 |
+| 29 | Repeat each condition with other drift directions and random draws, on the other two PSRs, and with drift that wanders. Give a confidence range for each share. | 4.6 |
+| 30 | Check the odds that a detected rim is real against night-time images of real craters. | 4.6, 4.7 |
+| 31 | Decide what drift the filter should assume. It assumes 2% [2]; the runs drift at 1% to 4%. Widen its 95% bound until it holds the true position 95% of the time. | 4.4, 4.6 |
+
+Also: log this draft in the team AI log. Lantern's code was largely written with AI agents, which the disclosure must state if Lantern appears in the proposal or video.

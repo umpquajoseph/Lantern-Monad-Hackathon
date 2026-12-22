@@ -25,7 +25,7 @@ from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings, WorldRanges
-from sim.orbital_map import landmark_r95_m, with_map_err
+from sim.orbital_map import landmark_r95_m, landmark_sigma_m, with_map_err
 from sim.terrain_display import build_for_ground
 
 class CameraNav:
@@ -40,7 +40,7 @@ class CameraNav:
                                  self.s.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
         # Settings.filter_recovery 'relocate': the belief is the Relocator's, which trusts an image only as far
         # as it fits the map (sim/camera/relocate.py)
-        self.rel = Relocator(self.cm, self.s.drift_frac, rng) if self.s.filter_recovery == "relocate" else None
+        self.rel = Relocator(self.cm, self.s.drift_frac, landmark_sigma_m(with_map_err(settings)), rng) if self.s.filter_recovery == "relocate" else None
         self.map = np.zeros((0, 3))
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief

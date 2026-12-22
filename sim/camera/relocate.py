@@ -102,7 +102,9 @@ def _score(b, pts, comp, ncomp, sig2, cr, heading, on_map, obs, reach, see, half
 
 
 class Relocator:
-    def __init__(self, cm, drift_frac: float, rng: np.random.Generator):
+    def __init__(self, cm, drift_frac: float, map_sigma_m: float, rng: np.random.Generator):
+        # map_sigma_m: 1-sigma per axis of a mapped rim about its true place (orbital_map.landmark_sigma_m)
+        self.map_sigma = float(map_sigma_m)
         self.cm, self.drift, self.rng = cm, drift_frac, rng
         self.n = cm.reloc_particles
         self.b = np.zeros((self.n, 2))
@@ -159,7 +161,7 @@ class Relocator:
             arcs = front_arcs(self.map[near], heading)
             for q in np.unique(inv):
                 D = [np.median(arc_distance(w[inv == q], a[None])[0]) for a in arcs]
-                if min(D) <= 2.0 * self.cm.reloc_map_sigma_m:
+                if min(D) <= 2.0 * self.map_sigma:
                     out.add(int(near[int(np.argmin(D))]))
         return sorted(out)
 
@@ -172,7 +174,7 @@ class Relocator:
             q = np.linspace(0, len(p) - 1, cm.reloc_points).astype(int)
             p, inv = p[q], inv[q]
         rng_m, rms = np.array(cm.range_rms_m).T
-        sig2 = cm.reloc_map_sigma_m ** 2 + np.interp(np.hypot(p[:, 0], p[:, 1]), rng_m, rms) ** 2
+        sig2 = self.map_sigma ** 2 + np.interp(np.hypot(p[:, 0], p[:, 1]), rng_m, rms) ** 2
         on_map = cm.reloc_mapped_share * np.interp(np.hypot(p[:, 0], p[:, 1]), *np.array(cm.reloc_rim_share).T)
         c, s = np.cos(heading), np.sin(heading)
         pts = p @ np.array([[c, s], [-s, c]])

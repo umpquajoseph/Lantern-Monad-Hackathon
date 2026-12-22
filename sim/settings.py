@@ -436,8 +436,6 @@ class CameraModel:
                                        "true position 94-100% did in four paper5 sorties")
     reloc_see_deg: float = S(15.0, ASSUMED + "; and whose centre is within this of the view's axis")
     reloc_p_miss: float = S(0.2, ASSUMED + "; likelihood that it shows none: shallow craters, map errors")
-    reloc_map_sigma_m: float = S(2.0, ASSUMED + "; spread of a mapped rim about its true place, "
-                                      "WorldRanges.orbital_pos_err_px of one 2 m pixel")
     reloc_jitter_m: float = S(0.3, NUMERICS + "; spread given to resampled copies")
     q_eps: float = S(1e-6, "A24 Alg. 1: 'negligibly small, positive value'")
     gate_m: float = S(20.0, "A24 sec. III-E2: the filter runs only with a mapped rim within 20 m of the belief")

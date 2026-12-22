@@ -7,7 +7,7 @@ import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 
-from replay import F, RUNS, cached, world  # noqa: I001  (sets the thread limits first)
+from replay import F, MAP_SIGMA, RUNS, cached, world  # noqa: I001  (sets the thread limits first)
 import numpy as np
 from sim.camera.pf import arc_distance, front_arcs
 from sim.camera.relocate import Relocator
@@ -23,7 +23,7 @@ def one(name, kv):
     cm = replace(CameraModel(), **{k: type(getattr(CameraModel(), k))(float(v)) for k, v in kv.items()})
     fr, pts, M, T, _ = cached(name)
     C = Ground.load("dev-s89_134e-w0000" + name[8] + "-c" + name.split("-c")[1].split("-")[0]).craters
-    rel = Relocator(cm, 0.02, np.random.default_rng(0))
+    rel = Relocator(cm, 0.02, MAP_SIGMA, np.random.default_rng(0))
     rel.start((0, 0), 1.0, M)
     out = [name[7:15]]
     cls = []
@@ -68,6 +68,6 @@ def one(name, kv):
 
 if __name__ == "__main__":
     kv = dict(a.split("=") for a in sys.argv[1:])
-    with ProcessPoolExecutor(4) as ex:
+    with ProcessPoolExecutor(1) as ex:
         for o in ex.map(one, RUNS, [kv] * 4):
             print(o, flush=True)

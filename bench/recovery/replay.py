@@ -22,11 +22,12 @@ import numpy as np  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sim.camera.pf import ParticleFilter, arc_distance, front_arcs  # noqa: E402
 from sim.camera.relocate import Relocator  # noqa: E402
-from sim.orbital_map import landmark_r95_m  # noqa: E402
+from sim.orbital_map import landmark_r95_m, landmark_sigma_m  # noqa: E402
 from sim.record import RUNS_DIR  # noqa: E402
 from sim.settings import CameraModel  # noqa: E402
 
 RUNS = [f"paper5-w{s}-c{c}-d2-n1-f108-on-r0" for s in (1, 2) for c in (336, 1540)]
+MAP_SIGMA = landmark_sigma_m()       # the cached sorties are of paper5, whose map error was 2 m per axis
 F = {k: i for i, k in enumerate(["odo", "x", "y", "h", "dx", "dy", "fix", "lm", "bx", "by", "r95", "n"])}
 
 
@@ -104,7 +105,7 @@ class A24:
 
 class Reloc:
     def __init__(self, cm, rng, M, dock, drive=True):
-        self.r = Relocator(cm, 0.02, rng)
+        self.r = Relocator(cm, 0.02, MAP_SIGMA, rng)
         self.r.start(dock, 2.0, M)
         self.move, self.drive = self.r.move, drive
 
@@ -118,7 +119,7 @@ class Reloc:
 
 def run(modes, kv):
     """One process per sortie, two threads each (NUMBA_NUM_THREADS), so four sorties replay at once."""
-    with ProcessPoolExecutor(4) as ex:
+    with ProcessPoolExecutor(1) as ex:
         for out in ex.map(run_one, RUNS, [modes] * 4, [kv] * 4):
             print(out, flush=True)
 

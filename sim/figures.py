@@ -502,6 +502,7 @@ def fig_error(batches, path, standin):
     """True position error against distance driven, with the filter's own 95% bound, one panel per drift."""
     drifts = sorted({s["drift"] for _, so in batches for s in so})
     fig, ax = drift_axes(len(batches), len(drifts), 7.2, 2.7 * len(batches) + 0.3, sharey=True, sharex=True)
+    ends = []
     for a, (name, so) in zip(ax, batches):
         for p, d in zip(a, drifts):
             k = [s for s in so if s["drift"] == d]
@@ -514,12 +515,19 @@ def fig_error(batches, path, standin):
             p.plot(x, q[1], color=ERR_COLOR, lw=2, label="true error, median")
             xb, b = curve(k, "bound")
             p.plot(xb, b[1], color=BOUND_COLOR, lw=2, label="filter's own 95% bound, median")
-            p.annotate(f"{q[1][-1]:.0f} m", (x[-1], q[1][-1]), textcoords="offset points", xytext=(3, 0), va="center",
-                       fontsize=7, color=INK, annotation_clip=False)
-            p.annotate(f"{b[1][-1]:.0f} m", (xb[-1], b[1][-1]), textcoords="offset points", xytext=(3, -1),
-                       va="center", fontsize=7, color=INK, annotation_clip=False)
+            ends.append((p, (x[-1], q[1][-1]), (xb[-1], b[1][-1])))
         a[0].set_ylabel((f"{name}\n" if len(batches) > 1 else "") + "position error, m")
     ax[0][0].set_ylim(bottom=0)     # shared by every panel, so set once all are drawn
+    fig.canvas.draw()
+    for p, e, b in ends:
+        # the two end labels, kept 9 points apart where the lines end closer than that
+        ye, yb = (p.transData.transform(v)[1] * 72 / fig.dpi for v in (e, b))
+        up = 0.5 * max(9 - abs(ye - yb), 0) * (1 if ye >= yb else -1)
+        for v, dy, col in ((e, up, ERR_COLOR), (b, -up, BOUND_COLOR)):
+            near = up != 0
+            p.annotate(f"{v[1]:.0f} m", v, textcoords="offset points", xytext=(8 if near else 3, dy + (4 if near else 0)),
+                       va="center", fontsize=7, color=INK, annotation_clip=False,
+                       arrowprops=dict(arrowstyle="-", color=col, lw=1, shrinkA=0, shrinkB=1) if near else None)
     for p in ax[-1]:
         p.set_xlabel("distance driven, km")
     h, lab = ax[0][0].get_legend_handles_labels()
@@ -573,7 +581,8 @@ def fig_fixes(batches, path, standin):
             p.set_xlabel("fix spacing")
         a[2].set_xticklabels([f"{x:g}%" for x in drifts])
         a[2].set_xlabel("true wheel drift")
-        a[2].set_ylim(0, 1)
+        a[2].set_ylim(0, 1.08)          # room for the labels over full bars
+        a[2].set_yticks(np.arange(0, 1.01, 0.2))
         for p, t in zip(a, ("fixes per sortie", "driving spent on fixes", "images showing their landmark")):
             p.set_title(t, loc="left")
         for p in a[1:]:

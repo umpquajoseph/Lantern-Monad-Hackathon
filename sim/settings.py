@@ -71,6 +71,10 @@ class Settings:
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "
                                    "table's spacings")
     fix_crater_d_m: tuple = S((7.5, 20.0), "A24 sec. V-B: craters 7.5-20 m across are detected reliably")
+    fix_scoring: str = S("landmark", "'landmark': A24 sec. III-E2 as published, a fix image is scored against its one "
+                                     "planned landmark and drive frames correct nothing. 'all_craters': every frame is "
+                                     "scored against every mapped crater near it (sim/camera/joint.py; docs/spec.md "
+                                     "'Rules on trial'). Copied into CameraModel.fix_scoring")
     fix_survey_offset_m: float = S(10.0, "draft 4.1: a half circle 10 m outside the landmark")
     fix_survey_spacing_m: float = S(10.0, "draft 4.1 and A24 sec. V-D: an image every 10 m")
     fix_landmark_off_m: float = S(10.0, ASSUMED + "; a landmark's centre lies at most its circle radius plus "
@@ -427,6 +431,29 @@ class CameraModel:
                                   "bench/camera/shared_range_error.py: RMS of the range error a whole rim piece "
                                   "shares, 0-10/10-20/20-30/30-40/40-80 m bands at their centres (0-10 m from 4 "
                                   "pieces only); beyond, it grows with range squared")
+    fix_scoring: str = S("landmark", "'landmark': A24 sec. III-E2, one planned landmark scores a fix image. "
+                                     "'all_craters': every rim piece of every frame against every mapped crater near "
+                                     "it, the map's error carried per crater (sim/camera/joint.py; docs/spec.md "
+                                     "'Rules on trial')")
+    joint_hypotheses: int = S(30, NUMERICS + "; matches of rims to craters kept open at once")
+    joint_landmarks: int = S(40, NUMERICS + "; craters one hypothesis holds; the furthest is dropped for a new one")
+    joint_prune: float = S(1e-4, NUMERICS + "; a hypothesis lighter than this share of the heaviest is dropped")
+    joint_merge_any: int = S(1, NUMERICS)
+    joint_merge_m: float = S(0.3, NUMERICS + "; hypotheses whose positions agree this closely, with spreads alike, are one")
+    joint_piece_max_m: float = S(15.0, "bench/camera/rim_pieces.py: rim pieces further than this are mostly not crater rims")
+    joint_odds: tuple = S((20.86, -0.79, -4.69, 12.39, 6.18), "bench/camera/rim_pieces.py: logistic weights (1, range m, "
+                          "ln marks, marks per image column, ln width m) for a rim piece being a real crater rim, fitted "
+                          "on world seed 1; on seed 2, pieces given 0.8 to 0.95 are real 89% of the time, above 0.95 all")
+    joint_min_odds: float = S(0.8, ASSUMED + "; rim pieces less likely than this to be real are not scored")
+    joint_mapped_share: float = S(0.5, "a real crater (7.5-20 m, cumulative slope 2, WorldRanges) is over the map's 10 m "
+                                       "cut with share (7.5/10)^2 = 0.56, less the 0-20% also missing")
+    joint_point_rms_m: tuple = S(((7.0, 0.11), (9.0, 0.19), (11.0, 0.30), (13.5, 0.42)),
+                                 "bench/camera/rim_pieces.py: scatter of a real piece's marks about its rim")
+    joint_piece_rms_m: tuple = S(((7.0, 0.26), (9.0, 0.26), (11.0, 0.31), (13.5, 0.33)),
+                                 "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
+    joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
+                                          "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
+                                          "a long memory would lean on that; bench/camera/track_replay.py --wander")
     sight_match_m: float = S(2.0, ASSUMED + "; a rim within this (or the belief's r95, if larger) of a mapped "
                                             "rim is that crater, not a sighting")
     sight_min_px: int = S(20, ASSUMED + "; rim points a sighting needs")

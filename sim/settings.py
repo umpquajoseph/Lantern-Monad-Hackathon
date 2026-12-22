@@ -439,7 +439,7 @@ class CameraModel:
                                      "'all_craters': every rim piece of every frame against every mapped crater near "
                                      "it, the map's error carried per crater (sim/camera/joint.py; docs/spec.md "
                                      "'Rules on trial')")
-    joint_hypotheses: int = S(30, NUMERICS + "; matches of rims to craters kept open at once")
+    joint_hypotheses: int = S(120, NUMERICS + "; matches of rims to craters kept open at once")
     joint_landmarks: int = S(40, NUMERICS + "; craters one hypothesis holds; the furthest is dropped for a new one")
     joint_prune: float = S(1e-4, NUMERICS + "; a hypothesis lighter than this share of the heaviest is dropped")
     joint_merge_any: int = S(1, NUMERICS)

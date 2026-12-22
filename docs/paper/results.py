@@ -68,9 +68,12 @@ def summary(got, cells):
             return None
         return dict(n=len(v), home=sum(x["home"] for x in v), end_median=float(np.median([x["end"] for x in v])),
                     inside_median=float(np.median([x["inside"] for x in v])),
+                    inside_mean=float(np.mean([x["inside"] for x in v])),
+                    past20=sum(x["max"] > 20 for x in v), past20_home=sum(x["home"] and x["max"] > 20 for x in v),
                     bound_median=float(np.median([x["bound"] for x in v])),
                     circle_share=float(sum(x["circle_m"] for x in v) / sum(x["km"] * 1000 for x in v)),
-                    past10=sum(x["past10"] is not None for x in v), back5=sum(x["back5"] for x in v),
+                    past10=sum(x["past10"] is not None for x in v),
+                    past10_home=sum(x["home"] and x["past10"] is not None for x in v), back5=sum(x["back5"] for x in v),
                     images_median=float(np.median([x["images"] for x in v])))
     out = {"complete": len(cells) == 108, "cells": len(cells)}
     for m in BATCHES:

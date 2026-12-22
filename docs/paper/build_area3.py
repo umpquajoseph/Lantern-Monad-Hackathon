@@ -147,9 +147,45 @@ def num(fmt, *path):
     return fmt.format(**v) if isinstance(v, dict) else fmt.format(v)
 
 
-# The two passages that read the results; rewrite them when the numbers change.
-RESULT_TEXT = "==[What Table 1 shows about drift, density and spacing: written when the batches are complete.]==^7"
-LIMITS_TEXT = "==[The crater density and the wheel drift the method needs, from Table 1.]==^7"
+def total(method, dens, spacing, drift, key="home"):
+    """A count summed over Table 1's cells."""
+    return sum(R[method][f"c{c}-f{f}-d{d}"][key] for c in dens for f in spacing for d in drift)
+
+
+# The two passages that read the results; rewrite them when the numbers change their meaning.
+RESULT_TEXT = LIMITS_TEXT = "==[Written when the batches are complete.]==^7"
+if DONE:
+    P, J = R["published"], R["joint"]
+    ALL_F, NEAR = (80, 108, 348), (80, 108)
+    lost = 54 - total("joint", (106, 336, 1540), ALL_F, (2, 3))
+    lost_sparse = 18 - total("joint", (106,), ALL_F, (2, 3))
+    lost_far = 12 - total("joint", (336, 1540), (348,), (2, 3))
+    RESULT_TEXT = (
+        f"At 1% drift the published method still returned {P['d1']['home']} of 27, including "
+        f"{total('published', (336, 1540), ALL_F, (1,))} of 18 on ground with at least 336 craters per km{{sup:2}}. "
+        "From 2% drift it returned none, whatever the crater density or the distance between fixes. Map-wide "
+        f"matching returned {J['d1']['home']} of 27 at 1% drift, {J['d2']['home']} at 2%, {J['d3']['home']} at 3% and "
+        f"{J['d4']['home']} at 4%. Of its {lost} losses at 2% and 3%, {lost_sparse} were on the sparsest ground and "
+        f"{lost_far} of the others had fixes 348 m apart. Every Scout the published method returned, map-wide matching "
+        "returned too. At 2% drift, 86% of fix images showed the planned landmark with map-wide matching, against "
+        f"26% with the published method. The gain comes mostly from not getting lost: {108 - J['all']['past10']} of 108 Scouts never passed 10 m of "
+        f"error, against {108 - P['all']['past10']}. {J['all']['past10_home']} of the {J['all']['past10']} that did still "
+        f"came home, but only {J['all']['past20_home']} of the {J['all']['past20']} that passed 20 m.")
+    # 86% and 26%: images_showing_landmark_pct at 2% drift, docs/paper/figures/paper6-base-vs-paper6-all_numbers.csv
+    LIMITS_TEXT = (
+        "In our runs, map-wide matching needs at least 336 mapped craters per km{sup:2} (10 m and larger), a fix "
+        "at least every 108 m, and wheel drift of 3% or less. Within these limits "
+        f"{total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts returned, against "
+        f"{total('published', (336, 1540), NEAR, (1, 2, 3))} with the published method, all of them at 1% drift. With "
+        f"106 craters per km{{sup:2}}, all 9 returned at 1% drift but only "
+        f"{total('joint', (106,), ALL_F, (2, 3))} of 18 at 2% and 3%, so a sparse PSR would need better odometry. At "
+        "4% drift no density was enough. The distance between fixes matters less clearly: at 2% and 3% drift on these "
+        f"denser grounds, {total('joint', (336, 1540), (348,), (2, 3))} of 12 returned with fixes every 348 m, against "
+        f"{total('joint', (336, 1540), NEAR, (2, 3))} of 24 with fixes every 80 or 108 m. These limits are read from the same runs and ==need fresh sorties to "
+        "confirm them==^29.")
+    assert total("published", (336, 1540), NEAR, (2, 3)) == 0 and J["c106-d1"]["home"] == 9 and J["d4"]["home"] <= 1
+    assert sum(P[f"d{d}"]["home"] for d in (2, 3, 4)) == 0
+    assert len({J[f"s{k}"]["home"] for k in (1, 2, 3)}) == 1
 
 
 STOP_TEXT = (f"The median sortie takes {R['joint']['all']['images_median']:.0f} images: at one minute each, "
@@ -162,7 +198,7 @@ def homes(method, group, of=False):
 
 # ------------------------------------------------------------------ note box
 p = doc.add_paragraph()
-runs(p, "Reference draft for area 3, written with AI assistance on 16 Nov 2026 and revised on 21 Dec 2026 "
+runs(p, "Reference draft for area 3, written with AI assistance on 16 Nov 2026 and revised on 22 Dec 2026 "
         "around Lantern's results. Under the team brief, no AI-written sentence enters the proposal: "
         "rewrite it in your own words and log this use in the team AI log. Highlighted text depends on an "
         "open item; the small number is that item in the future-work list on the final pages, which are "
@@ -180,7 +216,7 @@ para("Orbital neutron data locate polar hydrogen at a resolution of 10 to 20 km,
      "along fixed paths and left two questions open: whether it stays stable over long distances with its own "
      "estimate in the loop, and how it recovers from errors above 10 m [8].")
 para("We built a simulator, Lantern, to answer the first question for a complete sortie. At 2% wheel drift the "
-     f"published method brought {homes('published', 'd2', True)} Scouts home. PROSPECT changes how the Scout uses "
+     f"published method brought {'none of 27' if DONE else homes('published', 'd2', True)} Scouts home. PROSPECT changes how the Scout uses "
      f"the same images, and brought {homes('joint', 'd2', True)} home. Around this method we build a workflow for a "
      "campaign from a single dock: (1) position fixes matched against the whole crater map, (2) a crater map "
      "refined over repeated sorties and shared between Scouts, (3) a resource map in which a second Scout "
@@ -213,10 +249,13 @@ para("We set the distance between fixes from ShadowNav's published accuracy. The
      "{i:e}{sub:fix} the ==95th-percentile error after a fix==^10 [2]. A 10 m limit then requires a fix every "
      "348 m, or every 80 m on the traverse where craters missing from the map caused false matches; "
      "==a 5 m limit==^4 requires one every 108 m. This model assumes that every fix succeeds. Section 4.2 shows "
-     "that this fails once a Scout steers by its own estimate, so we tested all three distances over whole "
-     "sorties. With our method, half circles took "
-     f"{num('{:.0%}', 'joint', 'f80', 'circle_share')} of the distance driven at 80 m and "
-     f"{num('{:.0%}', 'joint', 'f348', 'circle_share')} at 348 m.")
+     "that at 2% drift this fails once a Scout steers by its own estimate, so we tested all three distances over whole "
+     "sorties. With our method, driving the fixes took "
+     f"{num('{:.0%}', 'joint', 'f80', 'circle_share')} of the distance driven at 80 m, "
+     f"{num('{:.0%}', 'joint', 'f108', 'circle_share')} at 108 m and "
+     f"{num('{:.0%}', 'joint', 'f348', 'circle_share')} at 348 m, and "
+     f"{homes('joint', 'f80')}, {homes('joint', 'f108')} and {homes('joint', 'f348')} of 36 Scouts returned. The first two "
+     "differ little in practice: the Scout must wait for the next landmark on its route, so a sortie started 28 and 26 half circles on average.")
 para("A forward lidar maps ==rocks==^19, crater interiors and steep slopes ahead of the Scout. The mass, power, "
      "volume and data rates of the navigation sensors are given in the ==system budget==^17. Although the "
      "battery holds 7.9 kWh, the dock's 3 h recharge at 1.5 kW supplies 4.5 kWh, which limits the average "
@@ -232,9 +271,10 @@ para("ShadowNav scores each image against one planned landmark and takes that la
      "becomes an error in where it looks. In tests of a single half circle, a Scout that began 3 m off ended "
      "1.3 m off, but one that began 10 m off ended 9.4 m off, and only 14% of the rim points it detected "
      "belonged to its landmark. The rest were matched to that landmark all the same. In complete sorties at 2% "
-     f"drift, {num('{past10} of {n}', 'published', 'd2')} Scouts passed 10 m of error and "
-     f"{num('{back5}', 'published', 'd2')} of them ever returned below 5 m. A lost Scout does not know that it is "
-     f"lost: the filter's own 95% bound had a median of {num('{:.0f} m', 'published', 'd2', 'bound_median')}.")
+     f"drift, {num('all {past10}', 'published', 'd2')} Scouts passed 10 m of error, "
+     f"only {num('{back5}', 'published', 'd2')} ever returned below 5 m, and none came home. A lost Scout does not know "
+     f"that it is lost: the filter's own 95% bound had a median of {num('{:.0f} m', 'published', 'd2', 'bound_median')}, "
+     f"while the error at the end had a median of {num('{:.0f} m', 'published', 'd2', 'end_median')}.")
 para("PROSPECT's Scouts match every image against the whole crater map instead. Each detected rim is compared "
      "with every mapped crater near the Scout, not only the planned landmark. Each mapped crater carries its "
      "own position error, which is corrected as the crater is seen again, so the Scout's position and its map "
@@ -244,6 +284,10 @@ para("PROSPECT's Scouts match every image against the whole crater map instead. 
      "map rather than an empty one. ==Its parts are established in robotics; we have found no earlier use of "
      "it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]==^27. It needs no added sensor, and ==its load on a flight computer has yet to be "
      "measured==^17.")
+
+para("Figure 1 and Table 1 compare the two methods over the same 108 sorties, on the same ground and with the "
+     f"same drift. The published method brought {homes('published', 'all')} Scouts home and map-wide matching "
+     f"{homes('joint', 'all')}. " + RESULT_TEXT)
 
 # Figure 1
 p = doc.add_paragraph()
@@ -258,10 +302,6 @@ else:
 para("Figure 1. Simulated 7 km sorties, 27 per method at each drift rate. (a) True position error at 2% drift: each "
      "Scout (thin) and the median (thick). A Scout within 20 m of the dock is assumed to find it. (b) Scouts "
      "home with the 25% reserve, with the number of Scouts above each bar.", align=WD_ALIGN_PARAGRAPH.CENTER)
-
-para("Figure 1 and Table 1 compare the two methods over the same 108 sorties, on the same ground and with the "
-     f"same drift. The published method brought {homes('published', 'all')} Scouts home and map-wide matching "
-     f"{homes('joint', 'all')}. " + RESULT_TEXT)
 
 # Table 1: Scouts home out of 9, by drift, for each crater density and each distance between fixes
 def pair(group):
@@ -283,7 +323,7 @@ for i, row in enumerate(rows):
 fix_widths(t, widths)
 borders(t)
 cap = para("Table 1. Scouts home with the reserve out of 9, published method → map-wide matching. The upper rows "
-           "pool the three fix distances, the lower rows the three crater densities (craters 10 m and larger).^7",
+           "pool the three fix distances, the lower rows the three crater densities (craters 10 m and larger)." + ("" if DONE else "^7"),
            align=WD_ALIGN_PARAGRAPH.CENTER)
 cap.paragraph_format.space_before = Pt(4)
 
@@ -315,10 +355,13 @@ para("Terrestrial mining classifies resources by the confidence of the evidence 
      "deposit==^14, a different Scout searches the surrounding area on a later sortie, out to a radius set by "
      "both Scouts' bounds. The first matching reading confirms the deposit, and a search that finds none "
      "rejects it. One robot finding a resource and another returning to it was also used in [3].")
-para("The search works only if the bound is honest. With map-wide matching, Scouts that returned were inside "
-     f"their own bound for {num('{:.0%}', 'joint', 'inside_home')} of the sortie (median), and 95% of the "
-     f"candidate deposits they logged were placed within {num('{:.0f} m', 'joint', 'finds_home', 'p95')}. Scouts "
-     f"that were lost were inside it for only {num('{:.0%}', 'joint', 'inside_lost')}, so readings from a Scout "
+para("The search works only if the bound is honest, and ==it is still too narrow==^31. With map-wide matching the true "
+     f"position lay inside the 95% bound for {num('{:.0%}', 'joint', 'd1', 'inside_mean')} of the sortie at 1% drift, "
+     f"{num('{:.0%}', 'joint', 'd2', 'inside_mean')} at 2% and {num('{:.0%}', 'joint', 'd3', 'inside_mean')} at 3% "
+     "(means over all Scouts). Most of the shortfall comes from Scouts that were lost, which were inside it for only "
+     f"{num('{:.0%}', 'joint', 'inside_lost')} (median), against {num('{:.0%}', 'joint', 'inside_home')} for those that "
+     f"returned. Of the {num('{n}', 'joint', 'finds_home')} candidate deposits logged by Scouts that returned, 95% were "
+     f"placed within {num('{:.0f} m', 'joint', 'finds_home', 'p95')}. Readings from a Scout "
      "that misses the dock must not enter the map. Because all Scouts navigate from the same dock, an error in "
      "its registration is not revealed by the check and must be bounded separately. Drilling is reserved for "
      "confirmed deposits, so that each drill sample provides ground truth for a deposit already located twice [1].")
@@ -345,7 +388,9 @@ para("ShadowNav has been evaluated on rendered images along three simulated trav
 para("The results carry these limits. The 108 sorties per method cover one PSR with three different crater "
      "fields, and one sortie for each combination of conditions, so a difference of one or two Scouts in a "
      "cell of Table 1 means little^29. The probability that a detected rim is real was fitted on one of the "
-     "three fields, from rendered craters, not lunar images^30. Drift points in one direction for a whole sortie, as in "
+     "three fields, from rendered craters, not lunar images^30, although each field "
+     f"returned the same number of Scouts, {num('{home} of {n}', 'joint', 's1')}. Every Scout's filter assumes 2% drift "
+     "whatever its true drift, which may account for part of the losses at 4%^31. Drift points in one direction for a whole sortie, as in "
      "ShadowNav's model, and heading is exact; real wheel slip changes with slope. ==Rocks are left out of the "
      "ground and of the lidar's detections==^23, and the time for drilling is not simulated.")
 
@@ -414,15 +459,16 @@ GROUPS = [
         ("3", "Reconcile the 270 W average load the battery allows with the 205 W a 3 h, 1.5 kW recharge allows.",
          "4.1", "Area 5"),
         ("4", "Set the drill-site position limit from deposit size and spectrometer footprint. It selects the "
-              "5 m or 10 m limit behind the distance between fixes.", "4.1", "Area 1"),
+              "5 m or 10 m limit behind the distance between fixes. Table 1 favours 108 m or less.", "4.1", "Area 1"),
         ("5", "Add the star tracker and inertial unit to the team baseline.", "4.1", "Kellen, area 6"),
         ("6", "The workshop report [1] advises against the word “prospecting” (Finding 1) and says complex "
               "rovers should serve only as final verification (Finding 6). Decide whether the proposal answers "
               "this, given the project's name and rover-led design.", "All", "Kellen"),
     ]),
     ("You", False, [
-        ("7", "Fill in the numbers of the two 108-sortie batches, published method and map-wide matching: run "
-              "docs/paper/results.py, then this script.", "4, 4.1–4.5"),
+        ("7", ("Done: the numbers come from the two 108-sortie batches, published method and map-wide matching. To "
+               "redraw them, run" if DONE else "Fill in the numbers of the two 108-sortie batches: run")
+              + " docs/paper/results.py, then this script.", "4, 4.1–4.5"),
         ("8", "Find a primary source for VIPER's 10 cm/s wheel speed and 0.8 cm/s average speed.", "4.1"),
         ("9", "Read Atha et al. 2024 [8] in full before citing it or any TRL above 3. Complete authors and titles "
               "of [4] and [8]. Agree the TRL of map-wide matching.", "4.7"),
@@ -472,6 +518,8 @@ GROUPS = [
         ("29", "Repeat each condition with other drift directions and random draws, on the other two PSRs, and with "
                "drift that wanders. Give a confidence range for each share.", "4.6"),
         ("30", "Check the odds that a detected rim is real against night-time images of real craters.", "4.6, 4.7"),
+        ("31", "Decide what drift the filter should assume. It assumes 2% [2]; the runs drift at 1% to 4%. Widen its "
+               "95% bound until it holds the true position 95% of the time.", "4.4, 4.6"),
     ]),
 ]
 for title, has_with, items in GROUPS:

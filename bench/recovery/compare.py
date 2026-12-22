@@ -5,7 +5,8 @@ same draw for every filter. The cached maps carry 2 m of error per axis; the err
 sim's map carries now (Settings, orbital_map.with_map_err). Open loop: the Scout does not steer by the belief.
 
   python bench/recovery/compare.py <run> <drift> <reps> <case> ...
-  case: a24 | reloc | joint, with :field=value,... of CameraModel
+  case: a24 | reloc | joint, with :field=value,... of CameraModel, or told=<drift rate the filter assumes>
+  (default Settings.drift_frac)
 """
 import os
 import sys
@@ -39,20 +40,20 @@ def load(run):
     return z
 
 
-def one(z, kind, cm, drift, seed):
+def one(z, kind, cm, drift, seed, told):
     F, pts, comp, M, st, T = (z[k] for k in ("frames", "pts", "comp", "cmap", "st", "track"))
     rng, frng = np.random.default_rng([seed, 5]), np.random.default_rng([seed, 6])
     x0 = T[0, 1:] + rng.normal(0, 2.0, 2)
     tie = 0.0 if kind == "joint" else landmark_r95_m(W)
     if kind == "joint":
-        f = JointFilter(S0.drift_frac, SIG, SIG_R, cm)
+        f = JointFilter(told, SIG, SIG_R, cm)
         f.set_map(M)
         f.start(x0, 2.0)
     elif kind == "reloc":
-        f = Relocator(cm, S0.drift_frac, landmark_sigma_m(W), frng)
+        f = Relocator(cm, told, landmark_sigma_m(W), frng)
         f.start(x0, 2.0, M)
     else:
-        f = ParticleFilter(cm.n_particles, cm.neff_thresh, cm.q_eps, S0.drift_frac, frng)
+        f = ParticleFilter(cm.n_particles, cm.neff_thresh, cm.q_eps, told, frng)
         f.start(x0, 2.0)
     ang, k, E, R = rng.uniform(0, 2 * np.pi), 0, [], []
     for i in range(1, len(T)):
@@ -85,9 +86,13 @@ def main():
     for case in sys.argv[4:]:
         kind, _, kv = case.partition(":")
         cm = CameraModel()
+        told = S0.drift_frac
+        if "told=" in kv:
+            told = float(kv.split("told=")[1].split(",")[0])
+            kv = ",".join(x for x in kv.split(",") if not x.startswith("told="))
         cm = replace(cm, **{k: type(getattr(cm, k))(float(v)) for k, v in (x.split("=") for x in kv.split(",") if x)})
         t0 = time.perf_counter()
-        res = [one(z, kind, cm, drift, s) for s in range(reps)]
+        res = [one(z, kind, cm, drift, s, told) for s in range(reps)]
         E, R = np.concatenate([e for e, _ in res]), np.concatenate([r for _, r in res])
         print(f"{run} {drift:.0%} {case:24s} end " + " ".join(f"{e[-1]:5.1f}" for e, _ in res)
               + " | worst " + " ".join(f"{e.max():4.0f}" for e, _ in res)

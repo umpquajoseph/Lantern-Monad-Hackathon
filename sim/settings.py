@@ -58,7 +58,10 @@ class Settings:
                                         "per sortie, so the error grows with distance driven and does not cancel "
                                         "on the way home. The Scout still plans with drift_frac. Swept by "
                                         "sim/batch.py --drift")
-    map_err_px: float = S(-1.0, ASSUMED + "; the run's 1-sigma error of a mapped crater's centre, per axis, and of its "
+    map_err_px: float = S(0.65, "Robbins et al. 2014 (arXiv:1404.1334) p. 23 and Fig. 8: experts place a crater 6 to 12 "
+                                    "pixels across to about 7-10% of its diameter per axis, 1.1 to 1.5 m for 10 to 20 m "
+                                    "craters at ShadowCam's 1.7 m per pixel; 0.65 px of 2 m is 1.3 m. Sunlit images, so "
+                                    "a shadowed one may be worse. The run's 1-sigma error of a mapped crater's centre, per axis, and of its "
                                     "diameter, in orbital pixels (WorldRanges.orbital_dem_px_m), in place of "
                                     "WorldRanges.orbital_pos_err_px and orbital_diam_err_px when set to 0 or more; 0 is "
                                     "A24's exact map (sec. III-E2). Below 0: WorldRanges' own. The random draws do not "

@@ -25,10 +25,27 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 
 
 _INDEX = {}   # run id -> (record.json mtime, its /runs/index.json entry): records are read once
+_INDEX_FILE = RUNS / "_index_cache.json"   # the same table kept on disk, so a restart reads only new records
+_INDEX_LOCK = threading.Lock()             # one reader of the records at a time; the others wait for its table
 
 
 def run_index():
     """Every run with its sorties, newest first; each record is read once per change."""
+    with _INDEX_LOCK:
+        if not _INDEX and _INDEX_FILE.exists():
+            try:
+                _INDEX.update({k: tuple(v) for k, v in json.loads(_INDEX_FILE.read_text()).items()})
+            except ValueError:
+                pass
+        n = len(_INDEX)
+        stamps = {k: v[0] for k, v in _INDEX.items()}
+        runs = _run_index()
+        if len(_INDEX) != n or stamps != {k: v[0] for k, v in _INDEX.items()}:
+            _INDEX_FILE.write_text(json.dumps(_INDEX))
+        return runs
+
+
+def _run_index():
     runs = []
     for d in sorted(RUNS.iterdir(), key=lambda q: (q / "record.json").stat().st_mtime if (q / "record.json").exists() else 0, reverse=True) if RUNS.exists() else []:
         f = d / "record.json"

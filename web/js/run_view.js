@@ -392,12 +392,19 @@ function frame(now) {
 
 async function main() {
   hookInput();
-  const runs = await getJSON("/runs/index.json");
   const sel = $("run");
+  const asked = new URLSearchParams(location.search).get("run");
+  if (asked) {            // a run named in the address plays at once; the menu of all runs fills in behind it
+    sel.innerHTML = `<option value="${asked}">${asked}</option>`;
+    await loadRun(asked);
+    requestAnimationFrame(frame);
+  }
+  const runs = await getJSON("/runs/index.json");
   sel.innerHTML = runs.map((r) => `<option value="${r.id}">${r.id} · ${r.nav} · ${r.sorties.length} sortie${r.sorties.length === 1 ? "" : "s"}${r.prepared ? "" : " (not prepared)"}</option>`).join("");
-  const want = new URLSearchParams(location.search).get("run") || runs.find((r) => r.prepared)?.id || runs[0]?.id;
+  const want = asked || runs.find((r) => r.prepared)?.id || runs[0]?.id;
   if (!want) { $("msg").textContent = "No runs yet. Run  python -m sim.campaign  then  python -m sim.webprep <id>"; return; }
   sel.value = want;
+  if (asked) return;
   await loadRun(want);
   requestAnimationFrame(frame);
 }

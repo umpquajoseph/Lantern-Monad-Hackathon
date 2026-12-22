@@ -154,6 +154,12 @@ Approved in chat on 21 Dec 2026 as an innovation to test:
     relied on.
   - *Fix spacing:* unchanged. Drive frames correct the position but do not
     count as fixes, so the Scout drives the same half circles as before.
+  - *Craters that should show and do not* (`missing_rims=1`, off by
+    default): a mapped crater whose rim should lie 4 to 11 m ahead, within
+    15 degrees of the view's axis (assumed), and is not in the frame counts
+    against that position, once per crater. From the true position 13% of
+    such craters show no rim; from 20 m or more off, about 70%
+    (`bench/recovery/miss_rate.py`).
 
 ## What Lantern produces
 

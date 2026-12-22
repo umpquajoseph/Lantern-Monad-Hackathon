@@ -13,7 +13,8 @@ dock when it comes home. At the dock:
   within Settings.sighting_tol_m and sighting_size_tol_frac of each other
   are one crater) and pooled with earlier sorties'. A crater joins the shared
   map once Settings.sightings_to_add different sorties have seen it; its
-  centre and size are the mean of theirs. Off with --no-refine.
+  centre and size are the mean of theirs. Only a Scout that comes home
+  brings its sightings. Off with --no-refine.
 - Finds (step 9): each new candidate find is assigned to a different Scout
   (the one with the fewest tasks waiting, then by name). A search left open
   by the battery rule goes back to the same Scout; a drill deferred for the
@@ -135,7 +136,8 @@ class Campaign:
 
     def dock(self, t, scout, so, summary):
         sid = so.id
-        added = self.merge(t, sid, so.sightings)
+        # a Scout that never came home brings the dock no sightings
+        added = self.merge(t, sid, so.sightings if summary["outcome"] == "home" else [])
         for bu in summary["blocks"]:
             b = self.blocks[bu["id"]]
             b["taken"] = None

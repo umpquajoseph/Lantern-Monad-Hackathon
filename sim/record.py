@@ -21,7 +21,8 @@ Event types (every event has t, type, and scout and sortie when it has one):
                    after, rims, used (a mapped crater matched), matched, seconds
     fix_end        fix, result (fixed | circled | missed | aborted), images, used, odo_spent
     sighting       believed [x, y, d], sigma_xy, sigma_d, true_id (nearest true crater, harness only),
-                   in_fix
+                   in_fix; with Settings.sighting_source filter also looks (rim pieces matched), all at the
+                   end of the drive
     divert         lidar hazard on the local path; replanned
     find           find, believed [x, y], r95, value, true [x, y], true_wt
     turn_home      reason (sortie length | battery), energy_wh, reserve_wh; battery: needed_wh,

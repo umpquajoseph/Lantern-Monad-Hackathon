@@ -116,6 +116,10 @@ class Settings:
                                      "spacing past due; otherwise the Scout fixes at the landmark ahead (Sortie.due_landmark)")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
                                         "image spacing of draft 4.1 is used")
+    sighting_source: str = S("frame", "docs/spec.md step 5. 'frame': each camera frame's rims are fitted on their own "
+                                      "(sim/camera/sightings.py). 'filter' (docs/spec.md 'Rules on trial', needs "
+                                      "fix_scoring 'all_craters'): the craters the joint filter placed over the whole "
+                                      "drive, reported at the dock")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")
     sighting_tol_m: float = S(3.0, ASSUMED + "; two sightings agree within this distance; draft item 12 open")
     sighting_size_tol_frac: float = S(0.3, ASSUMED + "; and within this share of diameter; draft item 12 open")

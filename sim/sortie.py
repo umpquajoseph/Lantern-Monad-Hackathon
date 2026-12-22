@@ -545,6 +545,17 @@ class Sortie:
             self.ev("sighting", believed=[sg["x"], sg["y"], sg["d"]], sigma_xy=sg.get("sigma_xy"),
                     sigma_d=sg.get("sigma_d"), true_id=k, in_fix=in_fix, true_pose=[*self.true, self.heading])
 
+    def log_drive_sightings(self):
+        """Settings.sighting_source filter: the craters the filter placed over the whole drive, logged at its end.
+        They are placed in the map's frame, so no share of the Scout's error at the end is taken off to find the
+        true crater nearest (harness only)."""
+        tc = self.g.craters
+        for sg in getattr(self.nav, "drive_sightings", list)():
+            k = int(np.argmin(np.hypot(tc[:, 0] - sg["x"], tc[:, 1] - sg["y"]) + 0.5 * np.abs(tc[:, 2] - sg["d"])))
+            self.sightings.append({"x": sg["x"], "y": sg["y"], "d": sg["d"], "true_id": k, "t": self.t})
+            self.ev("sighting", believed=[sg["x"], sg["y"], sg["d"]], sigma_xy=sg["sigma_xy"], sigma_d=sg["sigma_d"],
+                    true_id=k, in_fix=False, looks=sg["looks"], true_pose=[*self.true, self.heading])
+
     def sighting_frame(self):
         tn = time.perf_counter()
         before = self.nav.estimate()
@@ -1443,6 +1454,7 @@ class Sortie:
             outcome = "edge"
             self.ev("edge", believed=self.believed(), true=self.true, energy_wh=self.energy,
                     true_err_m=float(np.hypot(*(self.true - W.dock_true))), returning=self.returning)
+        self.log_drive_sightings()
         self.activity = DOCKED
         self.pose_row()
         self.block_reads()

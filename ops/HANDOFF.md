@@ -1,5 +1,67 @@
 # Where things stand
 
+**22 Dec, morning. Read this entry first; it supersedes the entries below where they differ.**
+
+The paper's result exists. Three batches of the same 108 one-Scout
+sorties (7 km sortie, 1.3 m map error from Robbins 2014, drift 1 to 4%,
+106/336/1,540 craters per km2, fixes every 80/108/348 m, three crater
+fields), Scouts home with the reserve:
+
+| Drift | Published (`paper6-base`) | Every crater scored (`paper6-all`) | With wide look (`paper6-wide`) |
+|---|---|---|---|
+| 1% | 18 | 27 | 27 |
+| 2% | 0 | 20 | 22 |
+| 3% | 0 | 15 | 16 |
+| 4% | 0 | 1 | 13 |
+| All | 18 | 63 | 78 |
+
+- **Why the published method fails (not a bug):** A24 tests fixed paths.
+  A Scout aims its camera and places its half circle from its belief, so
+  past 6 to 10 m off the landmark leaves the picture and it never
+  recovers. An exact map does not rescue it (0 of 6).
+- **Every crater scored** (`--set fix_scoring=all_craters`,
+  `sim/camera/joint.py`): each rim piece against every mapped crater near
+  it, map error carried per crater, 120 matchings kept open. Each crater
+  field gives 21 of 36, so the fit on field 1 did not favour it. Counted
+  three times independently (leader, `figures`, `allview`, `maperr`).
+- **Wide look** (`--set fix_wide_deg=50`): one more frame to each side at
+  every fix image. Solid only at 4% drift on 336 craters per km2 or more
+  (12 gained, none lost). Turning the camera costs nothing in the sim;
+  the paper must say a mast turns it. **Not yet in the draft; Joseph has
+  been asked whether it goes in.**
+- **Tried and dropped:** a recovery filter (`filter_recovery=relocate`,
+  beat the published method, lost to every-crater scoring on sparse
+  ground), `missing_rims=1`, planning for 4% drift, turning the camera to
+  the crater it sees, remembering drift longer than 200 m.
+- **Limits the paper states:** the filter's 95% bound is too tight once a
+  Scout is lost; one PSR site with three crater fields, one sortie per
+  cell, one drift direction per field; rim odds fitted on rendered
+  craters; the dock is found within 20 m (assumed; counts barely move at
+  10 or 30 m); no rocks; no drilling time; 21 sorties fail the late-fix
+  rule in every batch, cause untraced beyond three examples.
+
+Where things are:
+
+- Code for the runs: branch `lantern-improved` (worktree
+  `.claude/worktrees/improved`) = `lantern-rebuild` + all-crater scoring +
+  `sim/batch.py --set` + figures. The wide look is on
+  `claude/lantern-figures-3cee45` only. **Neither is merged into
+  `lantern-rebuild` yet.** `main` is untouched.
+- Draft: branch `maperr-draft` (e827bd8), built by
+  `docs/paper/build_area3.py` with numbers from `docs/paper/results.py`;
+  .docx at `.claude/worktrees/lantern-maperr-6c1f00/docs/paper/`. Joseph
+  has it. Open in it: the "no earlier use with lamp-lit rims" claim (two
+  quick searches), and the quoted A24 range "2.1 to 4.2 m" which the
+  leader could not find in the source text.
+- Figures: `docs/paper/figures/paper6-base-vs-paper6-all[-vs-paper6-wide]_*`
+  on `lantern-improved`.
+- Reports: `C:\ops\mailboxes\leader\archive\`, 21 Dec 15:30 to 22 Dec 09:24.
+- Workers `figures`, `allview`, `maperr` are idle with nothing left.
+
+Next: Joseph reads the draft; his answer on the wide look; then merge
+`lantern-improved`, `maperr-draft` and the wide look into
+`lantern-rebuild` and rebuild the draft there.
+
 **Start here (written 20 Dec, evening).** The newest entries are not at the
 top of this file. Search for "20 Dec, 09:25", "20 Dec, 01:35" and
 "20 Dec, 00:20" and read those three, newest first. Everything above them

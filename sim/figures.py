@@ -6,7 +6,7 @@ produces").
 
 A batch swept over true wheel drift (sim/batch.py --drift, one Scout and one
 sortie a run) gives, in docs/paper/figures/ (--out), one row or panel per
-batch when --improved names a second:
+batch when --improved names more:
 
     <name>_home.png    share of Scouts home with the reserve against drift,
                        by crater density and by fix spacing
@@ -19,7 +19,7 @@ batch when --improved names a second:
                        share of fix images that truly show their landmark
     <name>_numbers.csv every number above, per setting and pooled
 
-With two batches the name is <batch>-vs-<improved>.
+With more batches the name is <batch>-vs-<improved>, and so on.
 
 Any other batch gives Figure 1a, Figure 1b and the section 4.5 numbers:
 
@@ -538,7 +538,7 @@ def fig_error(batches, path, standin):
 def fig_miss(batches, path, standin):
     """How far from the dock every Scout that turned home ended, by drift and crater density."""
     from matplotlib.lines import Line2D
-    fig, ax = drift_axes(1, len(batches), 3.6 * len(batches) + 1.2, 3.2, sharey=True)
+    fig, ax = drift_axes(1, len(batches), min(3.6 * len(batches) + 1.2, 9.6), 3.2, sharey=True)
     find = batches[0][1][0]["find_m"]
     for p, (name, so) in zip(ax[0], batches):
         drifts, dens = sorted({s["drift"] for s in so}), sorted({s["density"] for s in so})
@@ -644,14 +644,14 @@ def drift_table(batches, path):
 
 
 def drift_figures(names, labels, out_dir):
-    """The paper's figures from one drift-swept batch, or a baseline and an improved one drawn alike."""
+    """The paper's figures from one drift-swept batch, or a baseline and its improvements drawn alike."""
     batches = [(lab, load_drift_batch(n)) for n, lab in zip(names, labels)]
     for (lab, so), n in zip(batches, names):
         print(f"{lab} ({n}): {len(so)} sorties, {sum(s['home'] for s in so)} home with the reserve")
-    if len(batches) == 2:
-        a, b = ({s["cell"]: s for s in so} for _, so in batches)
+    for (la, sa), (lb, sb) in zip(batches, batches[1:]):
+        a, b = ({s["cell"]: s for s in so} for so in (sa, sb))
         both = sorted(a.keys() & b.keys())
-        print(f"cells in both batches: {len(both)} (figures draw every cell of each batch)")
+        print(f"{la} -> {lb}: {len(both)} cells in both (figures draw every cell of each batch)")
         for d in sorted({c[2] for c in both}):
             k = [c for c in both if c[2] == d]
             print(f"  {d:g}% drift: home {sum(a[c]['home'] for c in k)} -> {sum(b[c]['home'] for c in k)} of {len(k)}; "
@@ -668,17 +668,20 @@ def drift_figures(names, labels, out_dir):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--batch", required=True, help="batch name under DATA/runs/batches/")
-    ap.add_argument("--improved", help="a second batch, drawn beside --batch (drift-swept batches only)")
-    ap.add_argument("--labels", nargs=2, default=["Published method", "Improved"], metavar=("BATCH", "IMPROVED"),
-                    help="names of the two batches in the figures and the table")
+    ap.add_argument("--improved", nargs="+", default=[],
+                    help="more batches, drawn after --batch in this order (drift-swept batches only)")
+    ap.add_argument("--labels", nargs="+", help="a name for each batch, in the figures and the table")
     ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[1] / "docs" / "paper" / "figures",
                     help="folder of the drift figures")
     a = ap.parse_args()
     d = RUNS_DIR / "batches"
     b = json.loads((d / f"{a.batch}.json").read_text())
     if b["args"].get("drift"):
-        names = [a.batch] + ([a.improved] if a.improved else [])
-        drift_figures(names, a.labels, a.out)
+        names = [a.batch, *a.improved]
+        labels = a.labels or ["Published method", "Improved"][:len(names)]
+        if len(labels) != len(names):
+            ap.error(f"--labels needs {len(names)} names, one for each batch")
+        drift_figures(names, labels, a.out)
         return
     if a.improved:
         ap.error(f"--improved needs a drift-swept batch; {a.batch} has no --drift axis")

@@ -153,7 +153,7 @@ def total(method, dens, spacing, drift, key="home"):
 
 
 # The passages that read the results; rewrite them when the numbers change their meaning.
-RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = "==[Written when the batches are complete.]==^7"
+RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = MISS_TEXT = CLOSING_TEXT = "==[Written when the batches are complete.]==^7"
 if DONE:
     P, J, W, GAIN = R["published"], R["joint"], R["side"], R["side_vs_joint"]
     ALL_F, NEAR = (80, 108, 348), (80, 108)
@@ -173,18 +173,29 @@ if DONE:
         f"came home, but only {J['all']['past20_home']} of the {J['all']['past20']} that passed 20 m.")
     # 86% and 26%: images_showing_landmark_pct at 2% drift, docs/paper/figures/paper6-base-vs-paper6-all_numbers.csv
     LIMITS_TEXT = (
-        "In our runs, map-wide matching needs at least 336 mapped craters per km{sup:2} (10 m and larger), a fix "
-        "at least every 108 m, and wheel drift of 3% or less. Within these limits "
-        f"{total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts returned, against "
-        f"{total('published', (336, 1540), NEAR, (1, 2, 3))} with the published method, all of them at 1% drift. With "
-        f"106 craters per km{{sup:2}}, all 9 returned at 1% drift but only "
-        f"{total('joint', (106,), ALL_F, (2, 3))} of 18 at 2% and 3%, so a sparse PSR would need better odometry. At "
-        "4% drift no density was enough with the forward camera alone. With side images, "
-        f"{total('side', (336, 1540), ALL_F, (4,))} of 18 returned at 4% drift where the map held at least 336 craters per "
-        f"km{{sup:2}}, and {total('side', (106,), ALL_F, (4,))} of 9 where it held 106. The distance between fixes matters less clearly: at 2% and 3% drift on these "
-        f"denser grounds, {total('joint', (336, 1540), (348,), (2, 3))} of 12 returned with fixes every 348 m, against "
-        f"{total('joint', (336, 1540), NEAR, (2, 3))} of 24 with fixes every 80 or 108 m. These limits are read from the same runs and ==need fresh sorties to "
-        "confirm them==^29.")
+        "The target PSR must have at least 336 mapped craters per km{sup:2} (10 m and larger), and wheel drift must be 3% "
+        "or less. When both held and fixes were planned every 108 m or less, "
+        f"{total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts using map-wide matching returned. Under the same "
+        f"conditions the published method returned {total('published', (336, 1540), NEAR, (1, 2, 3))}, all at 1% drift. "
+        "We chose these values after seeing the results, so they ==need fresh sorties to confirm them==^29.")
+    MISS_TEXT = (
+        "The two requirements depend on each other. At a site with only 106 craters per km{sup:2}, all 9 Scouts returned at "
+        f"1% drift but only {total('joint', (106,), ALL_F, (2, 3))} of 18 at 2% and 3%, so a sparse site would need drift "
+        f"close to 1%. At 4% drift the Scouts needed side images. With them, {total('side', (336, 1540), ALL_F, (4,))} of 18 "
+        "returned at the denser sites and "
+        f"{'none' if total('side', (106,), ALL_F, (4,)) == 0 else total('side', (106,), ALL_F, (4,))} of 9 at the sparse one. "
+        "Fixes spaced 348 m apart were less reliable: at the denser sites, at 2% and 3% drift, "
+        f"{total('joint', (336, 1540), (348,), (2, 3))} of 12 Scouts returned, against "
+        f"{total('joint', (336, 1540), NEAR, (2, 3))} of 24 with closer fixes.")
+    CLOSING_TEXT = (
+        "A Scout using the published method loses its position when it steers by its own estimate. At 2% wheel drift, none of "
+        f"{P['d2']['n']} simulated Scouts returned. Matching every image against the whole crater map brought "
+        f"{J['d2']['home']} of {J['d2']['n']} back with the same camera, so we adopt it as PROSPECT's navigation method. In "
+        "simulation it works within three limits: at least 336 mapped craters per km{sup:2}, wheel drift of 3% or less, and a fix planned "
+        f"every 108 m or less. Within them {total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts returned. Side cameras "
+        f"are the option if drift may reach 4%, where they raised the number returning from {J['d4']['home']} to "
+        f"{W['d4']['home']} of {W['d4']['n']}. Deposits logged by returning Scouts were placed within "
+        f"{J['finds_home']['p95']:.0f} m in 95% of cases, which gives a second Scout a small area to search before drilling.")
     mid = [sum(x[f"d{d}"]["home"] for d in (2, 3)) for x in (J, W)]
     gl = [sum(GAIN[f"d{d}"][k] for d in (2, 3)) for k in ("gained", "lost")]
     SIDE_TEXT = (
@@ -379,56 +390,65 @@ para("Each Scout logs the estimated position and size of every rim it cannot mat
      "matches from one sortie to the next; Lantern has not yet tested this with map-wide matching.==^28")
 
 heading("4.4 A Resource Map That Records Position Confidence", 12)
-para("Terrestrial mining classifies resources by the confidence of the evidence behind them, and a lunar "
-     "adaptation of this practice has been proposed ==[6]==^13. For a lunar deposit, confidence also depends "
-     "on how well its position is known. Each Scout therefore stores every spectrometer reading with its "
-     "estimated position and 95% position bound. When a reading exceeds ==the threshold for a candidate "
-     "deposit==^14, a different Scout searches the surrounding area on a later sortie, out to a radius set by "
-     "both Scouts' bounds. The first matching reading confirms the deposit, and a search that finds none "
-     "rejects it. One robot finding a resource and another returning to it was also used in [3].")
-para("The search works only if the bound is honest, and ==it is still too narrow==^31. With map-wide matching the true "
-     f"position lay inside the 95% bound for {num('{:.0%}', 'joint', 'd1', 'inside_mean')} of the sortie at 1% drift, "
-     f"{num('{:.0%}', 'joint', 'd2', 'inside_mean')} at 2% and {num('{:.0%}', 'joint', 'd3', 'inside_mean')} at 3% "
-     f"(means over all Scouts); side images raise the last two to {num('{:.0%}', 'side', 'd2', 'inside_mean')} and "
-     f"{num('{:.0%}', 'side', 'd3', 'inside_mean')}. Most of the shortfall comes from Scouts that were lost. With map-wide matching alone, these were inside it for only "
-     f"{num('{:.0%}', 'joint', 'inside_lost')} (median), against {num('{:.0%}', 'joint', 'inside_home')} for those that "
-     f"returned. Of the {num('{n}', 'joint', 'finds_home')} candidate deposits logged by Scouts that returned, 95% were "
-     f"placed within {num('{:.0f} m', 'joint', 'finds_home', 'p95')}. Readings from a Scout "
-     "that misses the dock must not enter the map. Because all Scouts navigate from the same dock, an error in "
-     "its registration is not revealed by the check and must be bounded separately. Drilling is reserved for "
-     "confirmed deposits, so that each drill sample provides ground truth for a deposit already located twice [1].")
+para("Before a deposit is drilled, a second Scout must find it again, so the resource map has to record how well each "
+     "reading's position is known. Each Scout stores its estimated position with every spectrometer reading, along with "
+     "the radius within which it is 95% sure of that position. When a reading exceeds ==the threshold for a candidate "
+     "deposit==^14, a second Scout searches the area on a later sortie, over a distance set by both Scouts' radii. A "
+     "matching reading confirms the deposit, which can then be drilled for ground truth [1]. If the search finds "
+     "nothing, the deposit is rejected. Mining on Earth also classifies resources by the strength of the evidence, and "
+     "a lunar version has been proposed ==[6]==^13. The use of one robot to find a resource and another to return to it "
+     "has been studied in [3].")
+para("Only readings from Scouts that return to the dock enter the map. In our simulated sorties with map-wide matching, "
+     f"Scouts that returned had logged {num('{n}', 'joint', 'finds_home')} candidate deposits, and 95% of these were "
+     f"within {num('{:.0f} m', 'joint', 'finds_home', 'p95')} of their true location. Their 95% radius contained their "
+     f"true position for {num('{:.0%}', 'joint', 'inside_home')} of the sortie (median). For Scouts that missed the dock "
+     f"the figure was {num('{:.0%}', 'joint', 'inside_lost')}, so their readings cannot be placed on the map. A second "
+     "Scout will not detect an error in the dock's own position, because every Scout starts from the same dock and all "
+     "readings shift by the same amount. The dock's position must therefore be ==measured separately==^15.")
 
 heading("4.5 Navigation Limits for Site Selection and Mobility", 12)
-para("Localizability maps derived from orbital imagery have been used in rover path planning ==[7]==^13; we "
-     "apply the same idea to the choice of target PSR. " + LIMITS_TEXT + " Crater density at each candidate is "
-     "==counted from orbital imagery==^16. The method requires darkness, a lamp, a star tracker and an orbital "
-     "map with enough craters, and so applies to night-time operation elsewhere on the Moon wherever such maps "
-     "exist.")
+para("This section turns the results of Section 4.2 into two requirements, one for choosing the target PSR and one for "
+     "the Scout's wheels. " + LIMITS_TEXT)
+para(MISS_TEXT)
+para("To apply the first requirement, ==craters will be counted in orbital images of each candidate PSR==^16. Similar maps "
+     "of where a rover can locate itself have been used to plan rover paths ==[7]==^13, and here they would be used to "
+     "choose the site. The method could also be used at night elsewhere on the Moon, wherever the map holds enough "
+     "craters.")
 
 heading("4.6 Lantern: Simulating the Workflow", 12)
-para("ShadowNav has been evaluated on rendered images along three simulated traverses [2] and on simulated and "
-     "night-time field images recorded along fixed paths [8]. Neither study lets the estimate steer the rover. "
-     "In Lantern each Scout drives where its own estimate places it, so its position error changes what its "
-     "camera and lidar see. The ground is built as current lunar rover simulators build it [10]: the LOLA "
-     "elevation map of the site [4], with fractal roughness added below its resolution [4] and craters at "
-     "measured lunar densities [11]. We checked the result against a 1 m elevation model of a south-pole site "
-     "[9] on the share of ground steeper than 15°. At each fix, Lantern renders the lamp-lit view from the Scout's "
-     "1.6 m mast with ShadowNav's camera geometry [8] and lunar soil reflectance [12], and detects crater rims "
-     "in it. A simulated lidar rates the ground ahead for hazards [13], and routes are planned under VIPER's "
-     "15° slope limit [14]. Wheel drift follows ShadowNav's own model [8]. Given the paths its authors tested and an exact map, our copy of the "
-     "published filter ended a 621 m traverse at 2% drift with a mean error of 3.7 m; theirs averaged 2.1 to 4.2 m on "
+para("Lantern is the simulator that produced the results above. In ShadowNav's own tests the camera's path was set in "
+     "advance, on rendered images along three simulated traverses [2] and on simulated and night-time field images [8]. "
+     "In Lantern the Scout steers by its own position estimate, as it would on the Moon, so an error in the estimate "
+     "changes where it drives and what its camera sees next. This is how the Scouts in Section 4.2 became lost.")
+para("The ground is built as current lunar rover simulators build it [10], from the LOLA elevation map of the site [4] "
+     "with fractal roughness added below the map's resolution [4] and craters added at densities measured on the Moon "
+     "[11]. At each fix, Lantern renders the lamp-lit view from the Scout's 1.6 m mast, using ShadowNav's camera "
+     "geometry [8] and the reflectance of lunar soil [12], and detects crater rims in the image. A simulated lidar finds "
+     "hazards ahead [13], and routes stay within VIPER's 15° slope limit [14]. Wheel drift follows ShadowNav's model "
+     "[8].")
+para("We compared Lantern with published data in two ways. On the ground covered by a 1 m elevation model of a south-pole site [9], 15% to 21% of the terrain is steeper than 15°, and Lantern's version of the same ground gives 18% before craters are added. We also ran our copy of the published method on "
+     "a 621 m traverse with an exact map and 2% drift. Its mean error was 3.7 m, and its authors report 2.1 to 4.2 m on "
      "three similar traverses [8, Table 2].")
-para("The results carry these limits. The 108 sorties per method cover one PSR with three different crater "
-     "fields, and one sortie for each combination of conditions, so a difference of one or two Scouts in a "
-     "cell of Table 1 means little^29. The probability that a detected rim is real was fitted on one of the "
-     "three fields, from rendered craters, not lunar images^30, although each field "
-     f"returned the same number of Scouts with map-wide matching, {num('{home} of {n}', 'joint', 's1')}. Every Scout's filter assumes 2% drift "
-     "whatever its true drift, which may account for part of the losses at 4%^31. No side angle other "
-     "than 50° was tried, and we have not separated the wider view from the effect of simply taking three images^32. Drift points in one direction for a whole sortie, as in "
-     "ShadowNav's model, and heading is exact; real wheel slip changes with slope. ==Rocks are left out of the "
-     "ground and of the lidar's detections==^23, and the time for drilling is not simulated.")
+para("The results have several limits. All sorties are in one PSR, with three different crater fields and one sortie for "
+     "each combination of conditions, so a difference of one or two Scouts in a cell of Table 1 means little^29. The odds "
+     "that a detected rim is real were fitted on rendered craters in one of the three fields, and have not been checked "
+     f"on lunar images^30, although each field returned the same number of Scouts with map-wide matching "
+     f"({num('{home} of {n}', 'joint', 's1')}). Drift points in one direction for a whole sortie, as in ShadowNav's "
+     "model, and heading is exact, whereas real wheel slip changes with slope. ==Rocks are left out==^23, and so is the "
+     "time for drilling. Side images were tried only at 50°, and we cannot yet say whether the wider view helps or "
+     "simply having three images^32.")
+para("The Scouts are also too confident in their position. Averaged over all Scouts using map-wide matching, the 95% "
+     f"radius contained the true position for only {num('{:.0%}', 'joint', 'd2', 'inside_mean')} of the sortie at 2% drift "
+     f"and {num('{:.0%}', 'joint', 'd3', 'inside_mean')} at 3%, mostly because the radius stays small when a Scout is "
+     f"lost. Side images raised these to {num('{:.0%}', 'side', 'd2', 'inside_mean')} and "
+     f"{num('{:.0%}', 'side', 'd3', 'inside_mean')}. Each Scout also assumes 2% drift whatever the true value, which may "
+     "explain some of the losses at 4%^31.")
 
 heading("4.7 Technology Readiness and Risk", 12)
+para("NASA rates the maturity of a technology on a scale of technology readiness levels (TRL), from 1, where research is "
+     "beginning, to 9, where the technology has flown successfully. At TRL 2 a practical use has been proposed with "
+     "little experimental proof, at TRL 3 a proof of concept is built and studied, and at TRL 4 components are tested "
+     "together [17].")
 para("ShadowNav has been tested in simulation [2] and on real night-time stereo images from a field test [8], "
      "which we assess as TRL 3, with [8] ==possibly supporting TRL 4==^9. Map-wide matching, with or without side images, has run only in "
      "simulation, on rendered images, and we assess it ==at TRL 2==^9, as we do map refinement and deposit "
@@ -438,6 +458,14 @@ para("ShadowNav has been tested in simulation [2] and on real night-time stereo 
      "Scouts, and lamp and computer loads beyond the energy budget. They are addressed respectively by a drift "
      "requirement on the mobility system, by crater density as a site-selection criterion, by confirming every "
      "find with a second Scout, by the choice of registration method, and by the energy budget.")
+
+heading("4.8 Summary and Next Steps", 12)
+para(CLOSING_TEXT)
+para("Three actions follow for the team. The first is to ==count mapped craters==^16 at each candidate PSR and set a drift "
+     "limit of 3% for the wheels and odometry. The second is to test map-wide matching on ==night-time images of real "
+     "craters==^30 and time it on a ==flight-class computer==^17. The third is to repeat the sorties in ==other PSRs, "
+     "with drift that changes direction==^29, and to choose between fixed and turning side cameras once the ==exposure time of each image==^11 "
+     "is known.")
 
 # ------------------------------------------------------------------ references
 heading("References", 12)
@@ -472,6 +500,7 @@ refs = [
     "Analysts,” Icarus, 2014. doi:10.1016/j.icarus.2014.02.022.^26",
     "[16] Colaprete, A., “Volatiles Investigating Polar Exploration Rover,” Project Implementation Plan, NASA, "
     "NTRS 20210015009, 2021.",
+    "[17] NASA, “Technology Readiness Levels,” nasa.gov, accessed 22 Dec 2026.",
 ]
 for r in refs:
     p = para(r, align=WD_ALIGN_PARAGRAPH.LEFT, size=10)
@@ -559,7 +588,7 @@ GROUPS = [
                "drift that wanders. Give a confidence range for each share.", "4.6"),
         ("30", "Check the odds that a detected rim is real against night-time images of real craters.", "4.6, 4.7"),
         ("31", "Decide what drift the filter should assume. It assumes 2% [2]; the runs drift at 1% to 4%. Widen its "
-               "95% bound until it holds the true position 95% of the time.", "4.4, 4.6"),
+               "95% bound until it holds the true position 95% of the time.", "4.6"),
     ]),
 ]
 for title, has_with, items in GROUPS:

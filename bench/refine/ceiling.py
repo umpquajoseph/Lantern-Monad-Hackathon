@@ -44,7 +44,8 @@ def passed(prior, w, c, skip, unmapped):
 def one(a):
     w, c, d, f = a.seeds[0], a.density[0], a.drift[0], a.spacing[0]
     s = settings_with(["fix_scoring=all_craters", f"fix_spacing_m={f}", f"true_drift_frac={d / 100}"])
-    C = Campaign(f"dev-s89_134e-w{w:05d}-c{c}", w, s, "camera", f"{a.name}-w{w}-c{c}-d{d}-f{f}", 1, 1)
+    C = Campaign(f"dev-s89_134e-w{w:05d}-c{c}", w, s, "camera", f"{a.name}-w{w}-c{c}-d{d}-f{f}-r{a.rng}", 1, 1,
+                 rng_seed=a.rng)
     W = C.W
     if not a.none:
         T = W.ground.craters
@@ -70,6 +71,7 @@ def main():
     ap.add_argument("--density", type=int, nargs="+", default=[106])
     ap.add_argument("--drift", type=int, nargs="+", default=[2, 3])
     ap.add_argument("--spacing", type=int, nargs="+", default=[80, 108, 348])
+    ap.add_argument("--rng", type=int, default=0, help="the camera noise draw (sim.campaign --rng)")
     ap.add_argument("--none", action="store_true")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--one", action="store_true")
@@ -79,11 +81,11 @@ def main():
 
     def go(x):
         w, c, d, f = x
-        rid = f"{a.name}-w{w}-c{c}-d{d}-f{f}"
+        rid = f"{a.name}-w{w}-c{c}-d{d}-f{f}-r{a.rng}"
         if (record.RUNS_DIR / rid / "record.json").exists():
             return rid, "exists"
         cmd = [sys.executable, "-W", "ignore", "-u", "-m", "bench.refine.ceiling", "--one", "--prior", a.prior, "--name",
-               a.name, "--seeds", str(w), "--density", str(c), "--drift", str(d), "--spacing", str(f)] + ["--none"] * a.none
+               a.name, "--seeds", str(w), "--density", str(c), "--drift", str(d), "--spacing", str(f), "--rng", str(a.rng)] + ["--none"] * a.none
         p = subprocess.run(cmd, capture_output=True, text=True)
         return rid, (p.stdout if p.returncode == 0 else p.stdout + p.stderr[-800:]).strip().replace("\n", " | ")
 

@@ -432,9 +432,11 @@ class JointFilter:
                     q, M = _rel(X, P, ch)
                     _, _, W, g, _ = _fit(q, M, w, K, si, ss)
                     _apply(X, P, n, ch, W, g)
-                    mk = int(lid[ch])
+                    # what the piece was matched to; for merging, all craters the map lacks count as one kind
+                    who = int(lid[ch])
+                    mk = max(who, -2)
                 else:
-                    mk = -1
+                    who = mk = -1
                 # merge into a heavier hypothesis that holds the same belief
                 dup = False
                 for q in kids:
@@ -445,7 +447,7 @@ class JointFilter:
                         dup = True
                         break
                 if not dup:
-                    kids.append([X, P, lid, n, h, math.exp(lw[i]), mk])
+                    kids.append([X, P, lid, n, h, math.exp(lw[i]), mk, who])
                     if len(kids) >= self.H:
                         break
             self.h = len(kids)
@@ -455,8 +457,8 @@ class JointFilter:
                 self.X[i], self.P[i], self.lid[i], self.n[i] = q[0], q[1], q[2], q[3]
                 if q[6] >= 0:
                     matched[q[6]] = matched.get(q[6], 0.0) + self.w[i]
-                elif q[6] <= -2:
-                    self._looks[q[6]] = self._looks.get(q[6], 0.0) + self.w[i]
+                elif q[7] <= -2:
+                    self._looks[q[7]] = self._looks.get(q[7], 0.0) + self.w[i]
             self._est = None
             n_piece += 1
         if n_piece:

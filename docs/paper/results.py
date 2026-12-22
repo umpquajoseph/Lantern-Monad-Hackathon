@@ -144,13 +144,13 @@ def figure(got, cells, path):
         for j, d in enumerate(DRIFT):
             v = [got[(m, *k)]["home"] for k in cells if k[2] == d]
             if v:
-                h, at = 100 * np.mean(v), j + (i - 1) * 0.29
+                h, at, per_drift = sum(v), j + (i - 1) * 0.29, len(v)
                 b.bar(at, h, 0.26, color=COL[m], label=NAME[m] if j == 0 else None)
                 b.annotate(f"{sum(v)}", (at, h), textcoords="offset points", xytext=(0, 2), ha="center", color=INK, fontsize=9.5)
     b.set_xticks(range(4), [f"{d}%" for d in DRIFT])
-    b.set(ylim=(0, 112), xlabel="wheel drift", ylabel="Scouts home, %")
-    b.set_yticks([0, 50, 100])
-    b.set_title("(b) Home with the reserve", loc="left", color=INK)
+    b.set(ylim=(0, per_drift * 1.12), xlabel="wheel drift", ylabel=f"Scouts home, out of {per_drift}")
+    b.set_yticks([0, per_drift // 3, 2 * per_drift // 3, per_drift])
+    b.set_title(f"(b) Home with the reserve, out of {per_drift}", loc="left", color=INK)
     b.grid(axis="y", color=GRIDC, lw=0.6)
     for p in (a, b):
         p.set_axisbelow(True)

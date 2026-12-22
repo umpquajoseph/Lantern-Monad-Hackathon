@@ -292,6 +292,7 @@ class JointFilter:
         self.X[0, :2] = mean
         self.P[0, [0, 1, 2, 3], [0, 1, 2, 3]] = [sigma ** 2, sigma ** 2, self.drift ** 2, self.drift ** 2]
         self.w, self.h, self._est = np.ones(1), 1, None
+        self._uid, self._looks, self._kept, self._left = 0, {}, {}, set()
 
     def move(self, dx, dy):
         d = math.hypot(dx, dy)
@@ -343,9 +344,36 @@ class JointFilter:
         while n >= self.L:
             o = B + 3 * np.arange(n)
             s = int(np.argmax(np.hypot(X[o] - X[0], X[o + 1] - X[1])))
+            if lid[s] <= -2:
+                self._left.add(int(lid[s]))
             _drop(X, P, lid, n, s)
             n -= 1
         return n
+
+    def _keep(self):
+        """Note where the heaviest hypothesis puts each crater the map lacks, and the weight of all that hold it."""
+        h = int(np.argmax(self.w))
+        for s in range(self.n[h]):
+            u = int(self.lid[h, s])
+            if u <= -2:
+                o = B + 3 * s
+                P = self.P[h]
+                held = float(self.w @ np.any(self.lid[:self.h] == u, axis=1))
+                self._kept[u] = (*self.X[h, o:o + 3], P[o:o + 2, o:o + 2].copy(), float(P[o + 2, o + 2]), held)
+
+    def unmapped(self) -> list:
+        """The craters the map lacks that this drive has placed: every one the heaviest hypothesis still holds, and
+        every one forgotten for room while hypotheses of more than half the weight held it. Position (believed
+        world frame), diameter, their 1-sigma errors (position: the widest axis) and the rim pieces matched."""
+        self._keep()
+        h = int(np.argmax(self.w))
+        now = {int(u) for u in self.lid[h, :self.n[h]]}
+        out = []
+        for u, (x, y, r, C, vr, held) in self._kept.items():
+            if held > 0.5 and (u in now or u in self._left):
+                out.append(dict(x=float(x), y=float(y), d=2 * float(r), sigma_xy=math.sqrt(max(np.linalg.eigvalsh(C)[-1], 0.0)),
+                                sigma_d=2 * math.sqrt(max(vr, 0.0)), looks=float(self._looks.get(u, 0.0))))
+        return out
 
     def update_all(self, rover_xy, comp, heading) -> dict:
         cm = self.cm
@@ -355,6 +383,7 @@ class JointFilter:
         matched = {}
         reach = cm.joint_piece_max_m + 12.0
         for pts, K, r, odds in self.pieces(rover_xy, comp):
+            self._uid += 1                  # names the crater this piece may add, the same in every hypothesis
             w = pts @ rot
             mid = w[K // 2]
             m, r95 = self._estimate()
@@ -397,7 +426,7 @@ class JointFilter:
                             P[o:o + 2, o:o + 2] += P[:2, :2]
                         else:
                             _add(X, P, n, self.mu0[-10 - ch], self.prior_P)
-                        lid[n] = -10 - ch if ch <= -10 else -2
+                        lid[n] = -10 - ch if ch <= -10 else -1 - self._uid
                         ch = n
                         n += 1
                     q, M = _rel(X, P, ch)
@@ -426,6 +455,10 @@ class JointFilter:
                 self.X[i], self.P[i], self.lid[i], self.n[i] = q[0], q[1], q[2], q[3]
                 if q[6] >= 0:
                     matched[q[6]] = matched.get(q[6], 0.0) + self.w[i]
+                elif q[6] <= -2:
+                    self._looks[q[6]] = self._looks.get(q[6], 0.0) + self.w[i]
             self._est = None
             n_piece += 1
+        if n_piece:
+            self._keep()
         return dict(pieces=n_piece, hypotheses=self.h, matched=sorted(k for k, v in matched.items() if v > 0.5))

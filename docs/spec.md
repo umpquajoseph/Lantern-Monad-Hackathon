@@ -121,8 +121,9 @@ Approved in chat on 21 Dec 2026 as an innovation to test:
      lets it move and narrow the belief.
   3. A mapped crater that should be close ahead and is not seen counts
      against a guess.
-  4. Only rims within 10 m count. Beyond that a growing share of the
-     detector's marks lie on no true rim.
+  4. A detected rim piece counts only if its range, width and scatter say
+     it is more likely a true rim than a false mark
+     (`bench/recovery/piece_reliability.py`).
   5. The 95% bound grows with distance driven, as the drift does, until an
      image fits. The drift rate is held as slowly varying (over 1 km,
      assumed).

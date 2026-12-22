@@ -20,7 +20,7 @@ and uses only what the Scout knows. It is a second particle set that
   likelihood is a mixture of a Gaussian about the nearest mapped rim and a
   constant for rims that are no mapped crater's (the beam model's
   random-measurement term, Thrun, Burgard and Fox 2005, sec. 6.3), weighed
-  by how often a mark at that range is a rim, and a rim piece counts as
+  by how likely a piece of that range, width and scatter is a rim at all, and a rim piece counts as
   reloc_image_obs independent points, not one per pixel;
 - counts a rim that is missing: a mapped crater close ahead of a particle
   that the image does not show speaks against that particle.
@@ -37,15 +37,16 @@ from sim.camera.pf import arc_distance, front_arcs
 
 
 @nb.njit(parallel=True, cache=True, fastmath=True)
-def _score(b, pts, comp, ncomp, sig2, cr, heading, on_map, obs, reach, see, half, p_miss):
+def _score(b, pts, comp, ncomp, sig2, cr, heading, on_map, obs, reach, see, half, p_miss, sure, peak):
     """Log-likelihood of one image for each particle b.
 
     Rims seen: each connected rim piece is one crater's or no mapped crater's, so a piece adds
-    log(1 - q + q exp(-obs/2 mean(d^2 / sig2))), q its mean on_map (the chance that a point at that
-    range is a mapped crater's rim), d a point's distance to the nearest front rim
+    log(1 - q + q peak exp(-obs/2 mean(d^2 / sig2))), q the piece's on_map (its chance of being a mapped
+    crater's rim), peak the height of that Gaussian over a rim equally likely anywhere in the 20 m
+    gate, d a point's distance to the nearest front rim
     (A24 sec. III-E2: the half facing the camera heading) of craters cr.
     Rims missing: a mapped crater whose near rim point lies see[0] to see[1] ahead and within `half` of
-    the view's axis would show a rim; where no rim point lies within 2 sigma of its front rim, log(p_miss)."""
+    the view's axis would show a rim; where no point of a likely rim (chance over 0.6) lies within 2 sigma of its front rim, log(p_miss)."""
     n, m, k = b.shape[0], pts.shape[0], cr.shape[0]
     out = np.empty(n)
     ch, sh = np.cos(heading), np.sin(heading)
@@ -76,18 +77,18 @@ def _score(b, pts, comp, ncomp, sig2, cr, heading, on_map, obs, reach, see, half
                 else:                                   # nearest end of the front arc
                     e = abs(dy * ch - dx * sh) - r
                     d2 = e * e + along * along
-                if d2 <= 4.0 * sig2[q]:
+                if d2 <= 4.0 * sig2 and on_map[q] >= sure:
                     seen[j] = True
                 if d2 < best:
                     best = d2
-            acc[comp[q]] += best / sig2[q]
+            acc[comp[q]] += best / sig2
             cnt[comp[q]] += 1.0
             qm[comp[q]] += on_map[q]
         tot = 0.0
         for c in range(ncomp):
             if cnt[c] > 0:
                 f = qm[c] / cnt[c]
-                tot += np.log(1.0 - f + f * np.exp(-0.5 * obs * acc[c] / cnt[c]))
+                tot += np.log(1.0 - f + f * peak * np.exp(-0.5 * obs * acc[c] / cnt[c]))
         for a in range(kn):
             j = near[a]
             if seen[j]:
@@ -99,6 +100,17 @@ def _score(b, pts, comp, ncomp, sig2, cr, heading, on_map, obs, reach, see, half
                 tot += np.log(p_miss)
         out[i] = tot
     return out
+
+
+def piece_features(p):
+    """A rim piece's median range, its width across the view and its RMS scatter in range about a quadratic in
+    bearing, metres. p: (n, 2) level rover-frame points."""
+    r = np.hypot(p[:, 0], p[:, 1])
+    a = np.arctan2(p[:, 1], p[:, 0])
+    m = float(np.median(r))
+    x = (a - a.mean()) * m
+    c = np.polyfit(x, r, 2) if len(p) >= 10 and np.ptp(x) > 0.1 else [r.mean()]
+    return m, max(float(np.ptp(x)), 0.05), max(float(np.sqrt(np.mean((r - np.polyval(c, x)) ** 2))), 0.02)
 
 
 class Relocator:
@@ -140,20 +152,35 @@ class Relocator:
         return float(r[o][min(np.searchsorted(np.cumsum(w[o]), 0.95), self.n - 1)])
 
     def _pieces(self, rim_xy, comp):
-        """Rim points within reloc_range_m, of pieces with sight_min_px or more of them: points, piece number of each,
-        how many pieces."""
-        keep = np.hypot(rim_xy[:, 0], rim_xy[:, 1]) <= self.cm.reloc_range_m
-        p, comp = rim_xy[keep], np.asarray(comp)[keep].astype(np.int64)
-        ids, inv, cnt = np.unique(comp, return_inverse=True, return_counts=True)
-        big = cnt[inv] >= self.cm.sight_min_px if len(p) else np.zeros(0, bool)
-        return p[big], inv[big].astype(np.int64), len(ids)
+        """The rim pieces worth scoring: points, piece number of each, and each point's chance that its piece is a
+        true crater rim (bench/recovery/piece_reliability.py), from the piece's range, width and scatter.
+        Pieces under reloc_min_rim are left out."""
+        cm = self.cm
+        comp = np.asarray(comp).astype(np.int64)
+        P, K, Q = [], [], []
+        for k in np.unique(comp):
+            p = rim_xy[comp == k]
+            if len(p) < cm.contour_min_px:
+                continue
+            r, w, sc = piece_features(p)
+            a = cm.reloc_rim_fit
+            q = 1.0 / (1.0 + np.exp(-(a[0] + a[1] * r + a[2] * np.log(w) + a[3] * np.log(sc))))
+            if r <= cm.gate_m and q >= cm.reloc_min_rim:
+                p = p[np.linspace(0, len(p) - 1, min(len(p), cm.reloc_points)).astype(int)]
+                P.append(p)
+                Q.append(np.full(len(p), q))
+                K.append(np.full(len(p), len(K)))
+        if not P:
+            return np.zeros((0, 2)), np.zeros(0, np.int64), np.zeros(0)
+        return np.concatenate(P), np.concatenate(K).astype(np.int64), np.concatenate(Q)
 
     def fits(self, rim_xy, comp, heading) -> list:
         """Map rows that a rim piece of the image fits from the believed position: the piece's median distance
         from the crater's front rim is within 2 sigma of the map's error."""
-        p, inv, _ = self._pieces(rim_xy, comp)
+        p, inv, q_rim = self._pieces(rim_xy, comp)
+        p, inv = p[q_rim >= 0.5], inv[q_rim >= 0.5]
         m = self.mean()
-        near = np.flatnonzero(np.hypot(*(self.map[:, :2] - m).T) <= self.cm.reloc_range_m + self.map[:, 2] / 2 + 5.0)
+        near = np.flatnonzero(np.hypot(*(self.map[:, :2] - m).T) <= self.cm.gate_m + self.map[:, 2] / 2)
         out = set()
         if len(p) and len(near):
             c, s = np.cos(heading), np.sin(heading)
@@ -169,16 +196,13 @@ class Relocator:
         """One image's log-likelihood at positions `at` (N, 2). rim_xy, comp: rim points in the level
         rover frame and the rim piece each belongs to. None: no mapped crater anywhere near."""
         cm = self.cm
-        p, inv, npc = self._pieces(rim_xy, comp)
-        if len(p) > cm.reloc_points:
-            q = np.linspace(0, len(p) - 1, cm.reloc_points).astype(int)
-            p, inv = p[q], inv[q]
-        rng_m, rms = np.array(cm.range_rms_m).T
-        sig2 = self.map_sigma ** 2 + np.interp(np.hypot(p[:, 0], p[:, 1]), rng_m, rms) ** 2
-        on_map = cm.reloc_mapped_share * np.interp(np.hypot(p[:, 0], p[:, 1]), *np.array(cm.reloc_rim_share).T)
+        p, inv, q_rim = self._pieces(rim_xy, comp)
+        npc = int(inv.max()) + 1 if len(inv) else 0
+        sig2 = self.map_sigma ** 2 + cm.reloc_point_sigma_m ** 2
+        on_map = cm.reloc_mapped_share * q_rim
         c, s = np.cos(heading), np.sin(heading)
         pts = p @ np.array([[c, s], [-s, c]])
-        reach = cm.reloc_range_m + 10.0
+        reach = cm.gate_m + 5.0
         m = at.mean(0)
         far = float(np.hypot(*(at - m).T).max()) + reach
         near = np.hypot(*(self.map[:, :2] - m).T) <= far + self.map[:, 2] / 2
@@ -186,7 +210,8 @@ class Relocator:
             return None
         return _score(at, np.ascontiguousarray(pts), inv, npc, sig2, self.map[near], float(heading),
                       on_map, cm.reloc_image_obs, reach, np.array(cm.reloc_see_m),
-                      np.radians(cm.reloc_see_deg), cm.reloc_p_miss)
+                      np.radians(cm.reloc_see_deg), cm.reloc_p_miss,
+                      0.6 * cm.reloc_mapped_share, cm.gate_m / np.sqrt(2 * np.pi * sig2))
 
     def update(self, rim_xy, comp, heading) -> bool:
         """Weigh the particles by one image; False when it says nothing."""

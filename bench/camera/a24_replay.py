@@ -135,9 +135,10 @@ def main():
     ap.add_argument("--kinds", nargs="+", default=["traverse", "loop"])
     ap.add_argument("--maps", nargs="+", default=["exact", "lantern"])
     ap.add_argument("--tag", default="")
+    ap.add_argument("--recovery", default="none", help="Settings.filter_recovery")
     a = ap.parse_args()
     g = Ground.load(a.ground)
-    s = Settings()
+    s = Settings(filter_recovery=a.recovery)
     cm = CameraModel()
     nav = CameraNav(g, s, np.random.default_rng(1), cm)
     cache = {}
@@ -164,6 +165,8 @@ def main():
                 for k in range(a.runs):
                     rng = np.random.default_rng([k, int(p * 1000), 7])
                     nav.pf.rng = np.random.default_rng([k, int(p * 1000), 8])
+                    if nav.rel is not None:
+                        nav.rel.rng = nav.pf.rng
                     cmap = truth.copy()
                     if mp == "lantern":
                         r = WorldRanges()

@@ -119,7 +119,7 @@ class Reloc:
 
 def run(modes, kv):
     """One process per sortie, two threads each (NUMBA_NUM_THREADS), so four sorties replay at once."""
-    with ProcessPoolExecutor(1) as ex:
+    with ProcessPoolExecutor(int(os.environ.get("PROCS", 1))) as ex:
         for out in ex.map(run_one, RUNS, [modes] * 4, [kv] * 4):
             print(out, flush=True)
 

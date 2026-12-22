@@ -421,18 +421,21 @@ class CameraModel:
                                      "about 50 images, eight fix surveys")
     amcl_alpha_fast: float = S(0.5, ASSUMED + "; Table 8.3 short-term average rate; about two images")
     reloc_particles: int = S(2000, NUMERICS + "; sim/camera/relocate.py")
-    reloc_points: int = S(60, NUMERICS + "; rim points scored per image, spread evenly over those detected")
-    reloc_range_m: float = S(10.0, "A24 Table 1: stereo is best at 0-10 m. Beyond 10 m a growing share of marks are on no true rim "
-                                   "(reloc_rim_share), 29% at 10-11 m and 76% at 14-17 m")
-    reloc_rim_share: tuple = S(((6.0, 0.98), (8.5, 0.85), (10.5, 0.70), (13.0, 0.45), (15.5, 0.25)),
-                               "bench/recovery/rim_reliability.py: share of detected rim points within 1.5 m of a true "
-                               "crater rim, by range, over 3,008 frames of four paper5 sorties")
+    reloc_points: int = S(25, NUMERICS + "; rim points scored per rim piece, spread evenly over it")
+    reloc_rim_fit: tuple = S((5.269, -0.388, 0.911, 0.395),
+                             "bench/recovery/piece_reliability.py: logistic fit of the chance that a rim piece is a true "
+                             "crater rim, on 1, range m, ln width m, ln scatter m; fitted on 13,989 pieces of world seed 1. "
+                             "On seed 2, pieces given 0.8 to 1.0 were true 97% of the time and 0 to 0.2, 8%")
+    reloc_point_sigma_m: float = S(1.0, ASSUMED + "; a true rim's own placing error; pieces 7 to 14 m out lie a median 0.0 to "
+                                       "0.2 m from the true rim, most within 2 m")
+    reloc_min_rim: float = S(0.5, "a piece more likely false than true is not scored: false pieces crowd at one range (13 to 20 m), so "
+                                  "their errors do not average out")
     reloc_mapped_share: float = S(0.5, "draft 4.2: the map lacks craters under 10 m and some above; of the near true rims in "
                                        "the same frames 48 to 64% are of mapped craters (bench/recovery/peaks.py)")
     reloc_drift_corr_m: float = S(1000.0, ASSUMED + "; distance over which a drift rate keeps its value")
     reloc_image_obs: float = S(4.0, ASSUMED + "; a rim piece counts as this many independent points: its points "
                                     "share their stereo and map errors")
-    reloc_see_m: tuple = S((4.0, 8.5), ASSUMED + "; a mapped crater whose rim is this far ahead should show it. At the "
+    reloc_see_m: tuple = S((4.0, 11.0), ASSUMED + "; a mapped crater whose rim is this far ahead should show it. At the "
                                        "true position 94-100% did in four paper5 sorties")
     reloc_see_deg: float = S(15.0, ASSUMED + "; and whose centre is within this of the view's axis")
     reloc_p_miss: float = S(0.2, ASSUMED + "; likelihood that it shows none: shallow craters, map errors")

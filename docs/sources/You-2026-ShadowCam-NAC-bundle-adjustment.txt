@@ -1,0 +1,525 @@
+The International Archives of the Photogrammetry, Remote Sensing and Spatial Information Sciences, Volume XLIX-B2-2026
+        XXV ISPRS Congress 2026 "From Imagery to Understanding", Commission II, 4­11 July 2026, Toronto, Canada
+
+          Controlled Multi-source Mapping of Lunar South Polar Regions
+                              via Combined Bundle Adjustment
+
+           Qionghua You 1, Zhen Ye 1, 2 *, Yusheng Xu 1, 2, Rong Huang 1, 2, Huan Xie 1, 2, Xiaohua Tong 1, 2
+
+                     1 College of Surveying and Geoinformatics, Tongji University, Shanghai, China
+2 The Shanghai Key Laboratory of Space Mapping and Remote Sensing for Planetary Exploration, Shanghai, China
+
+Keywords: Lunar Orbiter Multi-source Data, Lunar South Pole, Permanently Shadowed Regions, Cross-modality Image Matching,
+                     Bundle Adjustment.
+
+Abstract
+
+Integration of LROC NAC and ShadowCam imagery is essential for meter-scale controlled mapping of the entire lunar south pole
+including Permanently Shadowed Regions (PSRs), but remains challenging due to extreme radiometric differences, sparse overlap
+across illumination boundaries, and ill-conditioned bundle adjustment networks. This paper proposes a LOLA DEM-mediated multi-
+source bundle adjustment framework for controlled lunar polar mapping. A hierarchical cross-modality matching strategy is
+developed using first- and second-order Gaussian steerable gradient features with multi-scale fusion and phase-correlation-based
+subpixel refinement. Sensor-specific geometric models are established using second-order polynomial transformations for NAC
+orthoimages and rational polynomial models for ShadowCam map-projected images. Five types of geometric constraints are
+formulated to integrate intra-sensor, limited cross-sensor, and image-to-DEM observations, with the LOLA DEM acting as a
+common geometric mediator. To stabilize the heterogeneous network, a hybrid L1-L2 regularization model with adaptive two-stage
+weighting is optimized using ADMM algorithm. Experiments in the lunar south polar region demonstrate substantial improvements
+on intra-sensor, cross-sensor, and image-to-reference positioning accuracy. The final seamless 1 m/pixel orthorectified mosaics
+achieve approximately 5 m absolute accuracy, validating the proposed framework for geometrically unifying illuminated and
+permanently shadowed terrain in lunar polar controlled mapping.
+
+                            1. Introduction                         by integrating LROC NAC and ShadowCam imagery. However,
+                                                                    these workflows depend on proprietary sensor models and
+High-resolution orthorectified mosaics of the lunar south polar     require extensive manual intervention for control point selection,
+region can reveal detailed surface morphology across both           limiting automation and scalability. Image-to-DEM registration
+illuminated terrain and crater interiors (Collins et al., 2026;     based on structural gradient matching has achieved sub-pixel
+Robinson et al., 2012), playing an important role in future         accuracy for NAC orthoimage co-registration (Xin et al., 2018;
+crewed landing missions and scientific exploration. They            Liu et al., 2024b), but such approaches fail to extend to
+provide crucial support for selecting landing sites and             ShadowCam due to extreme radiometric disparity at
+identifying surface hazards (Daftry et al., 2023), and lay a solid  illumination boundaries, where intensity distributions differ by
+foundation for characterizing Permanently Shadowed Regions          orders of magnitude between secondary-illuminated imagery
+(PSRs), which have not received direct sunlight for billions of     and DEM-derived shaded relief, defeating conventional feature
+years and represent high-priority science targets as potential      descriptors.
+repositories for water ice and volatile species (Grieser et al.,
+2024; Flahaut et al., 2020). Generally, the sensors available for   Lunar photogrammetric block adjustment has been extensively
+south polar mapping can be categorized according to their           developed for single-sensor configurations. Rigorous sensor
+radiometric capabilities: the Lunar Reconnaissance Orbiter          models with LOLA altimetric control have been applied to
+Camera Narrow Angle Camera (LROC NAC, 0.5-2 m/pixel) for            Kaguya and LROC NAC imagery (Ostrach et al., 2023;
+sunlit terrain (Robinson et al., 2010), and ShadowCam (~1.7         Archinal et al., 2023; Henriksen et al., 2017), and joint
+m/pixel, 200× sensitivity) for PSR imaging using secondary          adjustment incorporating LOLA laser points has improved
+illumination from nearby crater walls and earthshine (Robinson      planimetric and vertical accuracy (Haase et al., 2019; Wu et al.,
+et al., 2023). Mosaics based on single-sensor coverage have         2014). However, sparse co-visible areas along PSR boundaries-
+limited spatial completeness-NAC imagery yields no useful           confined to narrow transitional zones-provide insufficient direct
+signal within PSR interiors, while ShadowCam cannot image           tie points for robust NAC-ShadowCam registration, and limited
+sunlit terrain-which is insufficient to satisfy the demands of      LOLA sampling density leaves local distortions inadequately
+meter-scale controlled mapping bridging the illumination            constrained (Chen et al., 2024; Liu et al., 2024a). Without
+boundary for resource prospecting and traverse planning.            robust cross-sensor constraints, bundle adjustment of the
+                                                                    combined network becomes ill-conditioned, causing sub-
+Recent advances in ShadowCam geometric processing have              network fragmentation and systematic inter-sensor
+yielded notable progress. Wagner et al. (2024) demonstrated         inconsistencies. A unified framework for meter-scale controlled
+that over 95% of ShadowCam map-projected images achieve             mapping across the illumination boundary therefore remains an
+positioning accuracy within 60 meters under nominal ephemeris       open problem.
+data, while Collins et al. (2024) produced 1 m/pixel multi-
+illumination controlled mosaics for Artemis III candidate sites
+
+* Corresponding author
+    E-mail addresses: 89_yezhen@tongji.edu.cn (Z. Ye).
+
+This contribution has been peer-reviewed.
+
+https://doi.org/10.5194/isprs-archives-XLIX-B2-2026-93-2026 | © Author(s) 2026. CC BY 4.0 License.                      93
+The International Archives of the Photogrammetry, Remote Sensing and Spatial Information Sciences, Volume XLIX-B2-2026
+        XXV ISPRS Congress 2026 "From Imagery to Understanding", Commission II, 4­11 July 2026, Toronto, Canada
+
+Therefore, this study proposes a multi-source bundle adjustment     accuracy, representing the first controlled cartographic product
+framework, which transforms the cross-sensor registration           that seamlessly bridges illuminated and permanently shadowed
+problem into an indirect geometric mediation problem through        terrain at meter-scale resolution, satisfying geodetic
+the common DEM reference, and employs hybrid L1-L2                  requirements for polar exploration mission planning.
+regularization to ensure solution stability under ill-conditioned
+network configurations. The framework integrates NAC                                               2. Method
+orthoimages and ShadowCam map-projected imagery through a
+hierarchical cross-modality matching strategy and a five-type       The proposed controlled mapping framework consists of three
+geometric constraint formulation. In this study, a small-scale      components: hierarchical cross-modality image matching
+validation experiment is conducted in the lunar south polar         (Section 2.1), multi-source bundle adjustment mediated by
+region to evaluate the proposed framework against the LOLA          LOLA DEM (Section 2.2), and Laplacian-based seamless
+geodetic reference. The resulting seamless 1 m/pixel                mosaicking (Section 2.3). The overall workflow is illustrated in
+orthorectified mosaics achieve about 5 m absolute positional        Figure 1.
+
+Figure 1. Overall workflow of the proposed multi-source bundle adjustment framework.
+
+2.1 Hierarchical Cross-Modality Image Matching                      information. The filter kernel and its convolution response at
+                                                                    arbitrary orientation  are defined as:
+Establishing geometric correspondences between optical
+imagery and DEM-derived products is challenging due to                     = G1,             cos( )G(I ) +sin( )G(I )                        (1)
+fundamentally disparate image formation mechanisms. Optical                                              x              y
+sensors capture surface reflectance governed by illumination
+geometry and albedo, whereas shaded relief is synthetically                                   S= 1, G1, I ( x, y )
+generated from topographic slope and aspect alone. Identical                      
+features thus yield entirely different intensity signatures across
+modalities, and conventional intensity-based matching               where  G(I )  is  a  2D  anisotropic      Gaussian  function,  G ( I  )  and
+algorithms fail. This gap is further exacerbated for ShadowCam                                                                       x
+imagery acquired under faint secondary illumination. To
+address this, a hierarchical cross-modality matching strategy       G(I )
+operating in the structural gradient domain is developed.             y are its first-order partial derivatives along x and y
+Despite intensity differences, gradient patterns remain
+geometrically consistent across modalities as they reflect the      directions serving as the two basis filters at 0º and 90º,  is
+same underlying morphology. The strategy proceeds from              the Gaussian standard deviation controlling scale,  is the
+sparse gradient-based feature matching to progressive
+densification through phase correlation refinement.                 steering orientation angle, I ( x, y) is the input image, S1, is
+
+2.1.1 Multi-Order Gradient Feature Matching First-order             the directional edge response, and  denotes 2D convolution.
+gradients capture large-scale structural boundaries while           Six orientations are uniformly sampled over 0°-180° at 30°
+second-order gradients provide finer edge and curvature detail.
+Integrating both orders yields modality-invariant representations   intervals. Multi-scale responses at three scales (  k , k{1,2,3} )
+that encode surface morphology independent of illumination          are computed and adaptively fused:
+conditions.
+                                                                                  Ek ( x, y) = max1iN G1,ik *I ( x, y)                       (2)
+A first-order Gaussian steerable filter is employed to convolve
+the image across multiple directions for extracting contour                F(x, y) =     3    Ek  (  x,  y),  if k =argmax j E j ( x, y)     (3)
+                                                                                            
+                                                                                         
+
+                                                                                         k =1  0,             otherwise
+
+This contribution has been peer-reviewed.
+
+https://doi.org/10.5194/isprs-archives-XLIX-B2-2026-93-2026 | © Author(s) 2026. CC BY 4.0 License.                                           94
+The International Archives of the Photogrammetry, Remote Sensing and Spatial Information Sciences, Volume XLIX-B2-2026
+        XXV ISPRS Congress 2026 "From Imagery to Understanding", Commission II, 4­11 July 2026, Toronto, Canada
+
+where Ek (x, y) is the maximum response across N =6                  anchoring the entire network to a geodetically controlled
+                                                                     reference frame.
+orientations at scale k , and F (x, y) is the fused multi-scale
+                                                                     2.2.1 Geometric Modelling Sensor-specific transformation
+gradient map retaining only the dominant scale response at each      models are established to link image pixel coordinates and
+pixel. Larger  values suppress noise interference while              ground geographic coordinates for each data source, with model
+smaller values preserve fine structural details.                     coefficients serving as the unknown parameters to be estimated
+                                                                     in the bundle adjustment.
+Second-order Gaussian steerable filters are employed to capture      The LROC NAC imagery has undergone rigorous
+curvature and fine edge structures complementary to first-order      photogrammetric processing including bundle adjustment with
+features (Wan et al., 2024). Analogous to the first-order case,      LOLA altimetric control and orthorectification onto the LOLA
+the filter kernel is constructed from second-order partial           DEM at 1 m/pixel ground sample distance. Despite this
+derivatives of the 2D Gaussian function along x, y, and diagonal     processing, minor residual planimetric errors persist due to
+directions, serving as three basis filters. By weighted              accumulated uncertainties in spacecraft ephemeris, attitude
+combination of these basis components, the second-order filter       determination, and DEM vertical accuracy. Given the spatially
+can be synthesized at arbitrary orientation  to compute              smooth and low-frequency characteristics of these residual
+curvature responses that distinguish ridges, valleys, and saddle-
+point structures. The second-order filter is steered across the      distortions, a second-order polynomial transformation f2nd is
+same six orientations (0°, 30°, 60°, 90°, 120°, 150°) as the first-
+order filter to maintain directional consistency.                    adopted to parameterize the mapping from image pixel
+                                                                     coordinates to ground geographic coordinates:
+KAZE (Alcantarilla et al., 2012) keypoints are detected in
+overlapping image blocks using combined first- and second-                  (X,Y)            = f2nd (a,b,r,c)  +a4c2  + a5r  2  (4)
+order gradient maps. Each keypoint neighborhood is                                           +a1c+a2r +a3cr
+transformed into log-polar coordinates with rotation                        X = a0
+normalization based on the dominant gradient direction.                     
+Gradient orientation histograms (8 bins) from both gradient                 Y         =  b0  +b1c+b2r +b3cr +b4c2  +b5r 2
+orders are concatenated with the KAZE descriptor to form a
+768-D composite vector. Matching uses Euclidean distance with        where (r,c) denote image row and column coordinates, (X, Y)
+ratio test, followed by Random Sample Consensus (RANSAC)
+to reject outliers and yield reliable coarse correspondences.        are the corresponding planimetric ground coordinates in the
+
+2.1.2 Progressive Matching Densification Building upon               LOLA geodetic reference frame, and                         ,
+the coarse correspondences, fine alignment refines feature point
+positions to subpixel accuracy. For each initial correspondence,                      are twelve polynomial coefficients to be
+a 121×121 pixel window is extracted from both reference and
+target images. Rather than using raw pixel intensities, template     estimated. The affine components
+construction employs second-order steerable gradient responses,
+which effectively encode edge orientation and curvature              compensate for residual translation, rotation, and scale errors,
+information while suppressing radiometric discrepancies
+between modalities.                                                  while the quadratic terms                               account for
+
+Phase correlation is adopted as the similarity measure for           higher-order systematic distortions arising from the
+subpixel displacement estimation. By computing the normalized
+cross-power spectrum of the gradient-based templates in the          aforementioned error sources.
+Fourier domain, subpixel shifts are determined through precise
+localization of correlation peaks (Ye et al., 2018). This            The ShadowCam map-projected imagery is employed in this
+frequency-domain approach offers inherent robustness to local
+intensity variations and noise, making it particularly suitable for  study. Although a rigorous sensor model based on collinearity
+cross-modality matching scenarios. RANSAC-based outlier
+rejection is then applied to eliminate erroneous matches, and the    equations would theoretically provide the most accurate
+final similarity transformation for each image block is computed
+via least-squares optimization.                                      geometric representation, precise Korea Pathfinder Lunar
+
+2.2 Multi-Source Bundle Adjustment Mediated by LOLA                  Orbiter (KPLO) platform ancillary data--particularly ephemeris
+DEM
+                                                                     and attitude determination records--are not readily available.
+Due to negligible direct overlap between NAC and ShadowCam
+imagery across the permanent shadow boundary, conventional           This renders such an approach impractical for operational multi-
+bundle adjustment relying on inter-sensor tie points cannot
+establish geometric linkage between the two sensor networks.         source integration. To maintain geometric fidelity while
+The LOLA DEM serves as a geometric mediator: both sensor
+types are independently matched to DEM-derived shaded relief         circumventing this constraint, a generalized rational polynomial
+products, and the resulting image-to-DEM correspondences
+implicitly define geometric relationships through their shared       model  is adopted as a replacement sensor model to
+reference to absolute LOLA coordinates. This mediation
+strategy enables indirect cross-sensor registration while            establish the mathematical mapping from ShadowCam
+
+                                                                     projected image pixel coordinates to ground geographic
+
+                                                                     coordinates as:
+
+                                                                                      (X,Y)  =  fRPC (c,d ,r,c)
+                                                                                      
+                                                                                      X = P1(rn , cn ) / P2 (rn , cn )          (5)
+
+                                                                                      Y = P3 (rn , cn ) / P4 (rn , cn )
+
+                                                                     where (X, Y) are ground planimetric coordinates, (rn , cn ) are
+
+                                                                     normalized image coordinates with rn= (r-r0 )/rs and
+
+                                                                     cn= (c - c0 ) / cs , and P1 - P4 are third-order polynomials with
+                                                                     up to 10 coefficients each. The rational polynomial formulation
+                                                                     provides sufficient representational flexibility to approximate
+                                                                     the complex geometric distortions in the projected products
+                                                                     without requiring explicit sensor calibration parameters. Initial
+                                                                     coefficients are estimated via least-squares fitting over a dense
+                                                                     uniform grid imposed on each ShadowCam map-projected
+
+This contribution has been peer-reviewed.
+
+https://doi.org/10.5194/isprs-archives-XLIX-B2-2026-93-2026 | © Author(s) 2026. CC BY 4.0 License.                              95
+The International Archives of the Photogrammetry, Remote Sensing and Spatial Information Sciences, Volume XLIX-B2-2026
+        XXV ISPRS Congress 2026 "From Imagery to Understanding", Commission II, 4­11 July 2026, Toronto, Canada
+
+image, with the coefficients subsequently refined within the                            min x  W  1/2 Ax  -      2  +  Dx 1 +   Dx 2           (9)
+multi-source bundle adjustment.                                                                                                            matrix
+                                                                                                             b                          2
+2.2.2 Bundle Adjustment Model with Regularization
+Multi-Source Geometric Constraint Formulation. The                                                           2
+bundle adjustment simultaneously estimates the NAC
+polynomial coefficients (a, b) and ShadowCam rational                            where  D is a first-order differencing
+
+polynomial coefficients (c,d ) defined in Section 2.2.1 to                       with (Dx)ij = xi - x j for adjacent images. The L1 term
+enforce geometric consistency across the heterogeneous sensor
+network. Both transformation models f2nd and frpc map from                       (coefficient  ) suppresses abrupt parameter variations from
+image pixel coordinates (r,c) to ground geographic coordinates                   residual gross errors while preserving genuine discontinuities.
+(X, Y) . Five constraint types are formulated as:                                The L2 term (coefficient  ) ensures parameter continuity in
+                                                                                 weakly constrained regions (Han et al., 2025).
+
+=  vNAC-NAC f2nd (ai ,bi ,rt ,ct )- f2nd (a j ,b j ,rt ,ct )                     ADMM Optimization The non-differentiability of the L1 norm
+                                                                                 in the composite objective function precludes direct solution via
+= vSHC-SHC fRPC (ci ,di ,rt ,ct )- fRPC (c j ,d j ,rt ,ct )                      standard least-squares or gradient-based methods. The
+       vvNNAACC     SHC = f2nd (ai ,bi ,rt ,ct )-  fRPC (ci ,di ,rt ,ct  )  (6)  Alternating Direction Method of Multipliers (ADMM) is
+                 -  DEM = f2nd (ai ,bi ,rm ,cm     )-(XDEM ,YDEM         )       employed to decompose the non-smooth optimization into a
+                 -                                                               sequence of tractable subproblems through variable splitting
+                                                                                 (Parikh et al., 2011). By introducing an auxiliary variable
+       vSHC-DEM = fRPC (ci ,di ,rm ,cm )-(XDEM ,YDEM )                           z= Dx and a scaled dual variable u , the augmented
+
+where  and           are pixel coordinates of the same tie                       Lagrangian formulation decouples the L1 and L2 regularization
+                                                                                 terms, enabling each to be handled by its respective closed-form
+point in images i and j ,                          are pixel coordinates of      solver. The iterative scheme alternates between three updates: a
+                                                                                 parameter update step solved via sparse Cholesky factorization,
+DEM control points,                                are known LOLA DEM            a soft-thresholding step that enforces L1 sparsity on the
+geographic coordinates, and residuals v quantify planimetric                     auxiliary variable, and a dual variable update that enforces the
+                                                                                 coupling constraint between parameters and auxiliary variables.
+discrepancies. Intra-sensor constraints (NAC-NAC, SHC-SHC)                       The regularization coefficients  and  are adaptively tuned
+enforce that overlapping images from the same sensor yield
+consistent geographic coordinates for shared tie points. Cross-                  throughout the iteration based on the ratio of primal and dual
+sensor constraints (NAC-SHC), available only in limited                          residual norms, ensuring balanced convergence without manual
+                                                                                 parameter selection. Upon convergence, a bias correction
+transitional zones, provide direct inter-network linkage. Image-                 procedure is applied to remove residual low-frequency
+                                                                                 systematic trends.
+to-DEM constraints (NAC-DEM, SHC-DEM) anchor both
+sensors to the absolute LOLA reference. Due to negligible                        2.3 Image Stitching Based on Two-Level Laplacian Fusion
+direct overlap across the shadow boundary, the LOLA DEM
+
+serves as geometric mediator for indirect cross-sensor                           Following geometric adjustment, the corrected orthoimages
+                                                                                 within each sensor network are seamlessly blended to produce
+registration. Linearizing via first-order Taylor expansion yields:               the final mosaic. Radiometric heterogeneity among same-source
+                                                                                 images presents significant challenges: NAC orthoimages
+                     v = Ax - b                                             (7)  exhibit substantial intensity variations due to differing solar
+                                                                                 illumination geometries across acquisition epochs, while
+where x contains corrections to all NAC and ShadowCam                            overlapping ShadowCam images display radiometric gradients
+model coefficients, A is the sparse Jacobian matrix, and b is                    arising from spatially varying secondary illumination conditions
+the misclosure vector. The weighted normal equations are:                        within PSRs. Direct averaging or simple feathering produces
+                                                                                 visible seams at image boundaries where these intra-sensor
+                    NDx = c, N =AT WA, c=AT Wb                              (8)  radiometric discontinuities occur.
+
+Regularized Optimization Image-to-DEM correspondences                            A two-level Laplacian pyramid fusion strategy is adopted
+from cross-modality matching exhibit lower reliability than                      independently for NAC orthoimage mosaicking and
+image-to-image ties, with heavier-tailed error distributions and                 ShadowCam image mosaicking (Li et al., 2020). Each
+higher gross error proportions. Their sparse and heterogeneous                   orthoimage is decomposed into low-frequency and high-
+spatial distribution causes ill-conditioning of the normal                       frequency components through Gaussian filtering-the former
+equation matrix.                                                                 capturing the smooth background illumination field and large-
+                                                                                 scale radiometric gradients, the latter encoding fine-scale
+A two-stage weighting strategy addresses this heterogeneity.                     textural detail, edge information, and surface morphological
+Stage 1 assigns reduced weights to DEM constraints to establish                  features. Blending weights for each pixel are computed via
+geometric linkage while limiting gross error propagation. After                  distance transforms measuring proximity to image boundaries,
+initial convergence, observations with standardized residuals                    with pixels near image centers receiving higher weights to
+exceeding 3^0 are removed. Stage 2 increases DEM weights to                      create smooth transition zones in overlapping regions.
+anchor both sensor networks to the absolute LOLA reference.
+                                                                                 The blending proceeds independently at each pyramid level:
+Residual ill-conditioning persists in weakly constrained network                 low-frequency components are blended using distance-weighted
+portions. Standard L2 regularization lacks outlier robustness,                   masks to achieve smooth radiometric transitions across image
+while L1 regularization may introduce artificial discontinuities.                boundaries, while high-frequency components are blended to
+A hybrid L1-L2 scheme simultaneously stabilizes the normal                       preserve fine textural detail. The final mosaic is reconstructed
+equations and suppresses residual outliers:                                      by summing the blended components, producing seamless
+                                                                                 products that maintain radiometric continuity while preserving
+                                                                                 surface detail.
+
+                                                   This contribution has been peer-reviewed.
+
+                    https://doi.org/10.5194/isprs-archives-XLIX-B2-2026-93-2026 | © Author(s) 2026. CC BY 4.0 License.                     96
+The International Archives of the Photogrammetry, Remote Sensing and Spatial Information Sciences, Volume XLIX-B2-2026
+        XXV ISPRS Congress 2026 "From Imagery to Understanding", Commission II, 4­11 July 2026, Toronto, Canada
+
+            3. Experimental results and discussions                 Constraint  Pre-adjustment  Conventional  Proposed
+                                                                       Type
+Dataset and Pre-Processing A validation experiment was                                (m)          BA (m)     Method (m)
+conducted in the lunar south polar region, characterized by         SHC-SHC
+extreme illumination contrasts between sunlit terrain and           NAC-SHC        X       Y    X          Y  X         Y
+permanently shadowed crater interiors. The dataset comprises       LOLA-SHC
+224 LROC NAC images and 48 ShadowCam images covering               NAC-NAC      12.917 7.282    5.834 3.127   2.516 1.654
+26 PSRs (>1 km²), selected based on coverage and overlap           LOLA-NAC
+criteria (Ye et al., 2025), with a 5 m/pixel LOLA DEM as                        14.124 8.356    8.873 7.012   3.847 2.165
+geodetic reference (Barker et al., 2023). NAC images were
+processed through USGS ISIS (Sides et al., 2017), including                     13.762 8.274    9.215 7.103   4.328 3.389
+radiometric calibration, echo correction, and SPICE kernel
+integration, then bundle-adjusted with LOLA altimetry and                       0.215 0.186     0.168 0.157   0.104 0.118
+orthorectified to 1 m/pixel. ShadowCam PSR boundaries were
+delineated via connected-component analysis with manual                         3.210 1.894     1.726 1.243   0.819 0.795
+refinement. All imagery was reprojected to the Moon2000
+South Polar Stereographic projection at 1 m/pixel.                 Table 1. Relative positioning accuracy by constraint type before
+                                                                                             and after adjustment.
+Positioning Accuracy Quantitative validation evaluated RMSE
+for relative and absolute positioning accuracy under three         Accuracy     Pre-adjustment  Conventional  Proposed
+conditions: pre-adjustment, conventional bundle adjustment           Type
+(without regularization), and the proposed method.                                 (m)          BA (m)        Method (m)
+                                                                     Intra-
+Table 1 presents relative accuracy stratified by constraint type.    sensor     X          Y    X  Y          X         Y
+The ShadowCam-related constraints dominate the overall error         Cross-
+budget: SHC-SHC pre-adjustment residuals reach 12.917 m (X)          sensor     5.296 3.025     2.435 1.345   1.069 0.733
+and 7.282 m (Y), an order of magnitude larger than NAC-NAC         Image-to-
+(0.215 m, 0.186 m), reflecting substantial systematic              reference    14.124 8.356    8.873 7.012   3.847 2.165
+planimetric inconsistencies in ShadowCam map-projected
+products due to limited KPLO ephemeris precision.                               6.903 4.127     4.347 3.294   2.047 1.703
+Conventional adjustment reduces SHC-SHC to 5.834 m and
+3.127 m, while the proposed method further decreases these to      Table 2. Overall positioning accuracy comparison among three
+2.516 m and 1.654 m, achieving 80.5% and 77.3% overall                                      adjustment strategies.
+improvements. This additional reduction over conventional
+adjustment demonstrates that hybrid L1-L2 regularization           To visually demonstrate the adjustment performance, three key
+effectively suppresses outlier-contaminated correspondences        regions-de Gerlache, Slater, and Nobile craters-are selected as
+that propagate into parameter estimates under standard least-      representative areas, which are high-priority candidate sites for
+squares weighting. LOLA-SHC constraints retain the largest         lunar polar exploration.
+post-adjustment residuals (4.328 m and 3.389 m), reduced from
+pre-adjustment values of 13.762 m and 8.274 m, attributable to     The geometric consistency improvement is visually confirmed
+the inherent modality gap between ShadowCam imagery and            in Figures 2 and 3. In Figure 2, the red lines indicate the original
+DEM-derived shaded relief. In contrast, NAC-related                positional offsets between overlapping NAC and ShadowCam
+constraints converge to sub-meter levels: NAC-NAC reaches          images. Before adjustment, systematic offsets of 5-15 m
+0.104 m and 0.118 m, and LOLA-NAC achieves 0.819 m and             manifest as feature misalignment between the two sensor types.
+0.795 m, reflecting the higher geometric maturity of pre-          After adjustment, offsets are reduced to approximately 2-5 m
+processed NAC orthoimages and stronger image-to-DEM                levels with coherent spatial registration. Figure 3 presents the
+matching quality under direct solar illumination.                  intra-sensor geometric consistency for ShadowCam imagery,
+                                                                   where the red lines similarly denote the original positional
+Table 2 aggregates the constraint-level results into three         deviations among overlapping ShadowCam images. The post-
+accuracy categories for network-level assessment. Intra-sensor     adjustment results demonstrate significantly improved internal
+accuracy, dominated by the ShadowCam component, improves           consistency within the ShadowCam network.
+from 5.296 m and 3.025 m pre-adjustment to 2.435 m and 1.345
+m with conventional adjustment, and further to 1.069 m and          Figure 2. Cross-sensor geometric consistency comparison of
+0.733 m with the proposed method, confirming that both sub-           three key regions (de Gerlache, Slater, and Nobile craters)
+networks achieve substantially tighter internal consistency.
+Cross-sensor accuracy reaches 3.847 m (X) and 2.165 m (Y),         before (top) and after (bottom) bundle adjustment, with overlaid
+reduced from 14.124 m and 8.356 m pre-adjustment,                     LROC NAC and ShadowCam imagery. Red lines indicate
+demonstrating that the DEM-mediated constraint architecture                               original positional offsets.
+provides sufficient geometric coupling to prevent NAC-
+ShadowCam sub-network fragmentation and enforce continuity
+across the illumination boundary. Image-to-reference accuracy
+of 2.047 m and 1.703 m, improved from 6.903 m and 4.127 m,
+satisfies the geodetic requirements for meter-scale controlled
+mapping, indicating effective anchoring to the LOLA reference
+without the typical trade-off where tightening absolute control
+degrades internal coherence.
+
+This contribution has been peer-reviewed.
+
+https://doi.org/10.5194/isprs-archives-XLIX-B2-2026-93-2026 | © Author(s) 2026. CC BY 4.0 License.                      97
+The International Archives of the Photogrammetry, Remote Sensing and Spatial Information Sciences, Volume XLIX-B2-2026
+        XXV ISPRS Congress 2026 "From Imagery to Understanding", Commission II, 4­11 July 2026, Toronto, Canada
+
+  Figure 3. Intra-sensor geometric consistency comparison of      datasets is achieved, anchoring both networks to the LOLA
+ShadowCam imagery in three key regions (de Gerlache, Slater,      geodetic reference. A validation experiment conducted in the
+                                                                  lunar south polar region with 224 NAC and 48 ShadowCam
+    and Nobile craters) before (top) and after (bottom) bundle    images demonstrates that the framework produces seamless 1
+  adjustment. Red lines indicate original positional deviations.  m/pixel orthorectified mosaics satisfying approximately 5 m
+                                                                  absolute accuracy requirements, constituting the first controlled
+Mosaicking Quality The same three representative regions-de       cartographic product that geometrically unifies illuminated and
+Gerlache, Slater, and Nobile craters-are selected to evaluate     permanently shadowed polar terrain at meter-scale resolution. In
+mosaicking performance (Figure 4): de Gerlache at the NAC-        the future, we will extend the framework to broader coverage,
+ShadowCam transition boundary, Slater with entirely               addressing challenges in scalable optimization for increased
+ShadowCam coverage under varying secondary illumination,          image volumes, more complex network topology, and greater
+and Nobile with multiple overlapping images under different       topographic relief variation.
+illumination conditions.
+                                                                                             Acknowledgment
+   Figure 4. Mosaicking comparison of three key regions (de
+   Gerlache, Slater, and Nobile craters) before (top) and after   This work was supported in part by the National Natural
+                                                                  Science Foundation of China under Grant 42571517, in part by
+                      (bottom) seamless stitching.                the Shanghai Municipal Natural Science Foundation under
+                                                                  Grant 25ZR1401364, and in part by the Fundamental Research
+The product enables reliable spatial correlation with             Funds for the Central Universities.
+complementary polar datasets and supports continuous traverse
+analysis from sunlit operational areas into PSR science targets                               REFERENCES
+without geometric discontinuities at the shadow boundary.
+                                                                  Alcantarilla, P.F., Bartoli, A., Davison, A.J., 2012. KAZE
+                             4. Conclusion                        features. European Conference on Computer Vision, Springer,
+In this paper, we proposed a LOLA DEM-mediated multi-             214-227.
+source bundle adjustment framework for controlled mapping of
+the lunar south polar region. The framework employs               Archinal, B.A., Weller, L.A., Richie, J.O., Lee, E.M., Bennett,
+hierarchical cross-modality matching to establish reliable        K.A., Speyerer, E.J., Tyburczy, T., 2023. Controlled high-
+correspondences across the radiometric disparity between NAC      resolution LROC NAC Polar mosaics. 54th Lunar and
+and ShadowCam imagery, a five-type geometric constraint           Planetary Science Conference, 2806, 2333.
+formulation with LOLA DEM as geometric mediator to
+overcome sparse inter-sensor overlap, and hybrid L1-L2            Barker, M.K., Mazarico, E., Neumann, G.A., Smith, D.E.,
+regularization via ADMM to stabilize the ill-conditioned          Zuber, M.T., Head, J.W., Sun, X., 2023. A new view of the
+network geometry. With the proposed framework, geometrically      lunar south pole from the lunar orbiter laser altimeter (LOLA).
+consistent co-utilization of the two heterogeneous sensor         The Planetary Science Journal, 4(9), 183.
+
+                                                                  Chen, C., Ye, Z., Xu, Y., Liu, D., Huang, R., Zhou, M., Xie, H.,
+                                                                  Tong, X., 2024. Large-scale block bundle adjustment of LROC
+                                                                  NAC images for lunar south pole mapping based on
+                                                                  topographic constraint. IEEE Journal of Selected Topics in
+                                                                  Applied Earth Observations and Remote Sensing, 17, 2731-
+                                                                  2746.
+
+                                                                  Collins, W.M., Brown, H.M., Henriksen, M.R., Wagner, R.V.,
+                                                                  Boyd, A.K., Robinson, M.S., Chou, W.P., Carr, N.F., Grieser,
+                                                                  S.A., Burnette, S.R., et al., 2024. Optimized Illuminated Terrain
+                                                                  Coverage of the Candidate Artemis III Landing Sites with
+                                                                  LROC NAC and ShadowCam Controlled Mosaics. 55th Lunar
+                                                                  and Planetary Science Conference, 3040, 1775.
+
+                                                                  Collins, W.M., Grieser, S.A., Henriksen, M.R., Clark, J.D., Carr,
+                                                                  N.F., Wagner, R.V., Roseborough, T.A., Nystrom, S.E.,
+                                                                  Robinson, M.S., 2026. Photogrammetric processing of regional
+                                                                  ShadowCam and LROC NAC controlled mosaics, evaluation of
+                                                                  positional accuracies, and scientific applications. Remote
+                                                                  Sensing, 18(3), 525.
+
+                                                                  Daftry, S., Chen, Z., Cheng, Y., Tepsuporn, S., Khattak, S.,
+                                                                  Matthies, L., Coltin, B., Naal, U., Ma, L.M., Deans, M., 2023.
+                                                                  LunarNav: Crater-based localization for long-range autonomous
+                                                                  lunar rover navigation. 2023 IEEE Aerospace Conference, 1-15.
+
+                                                                  Flahaut, J., Carpenter, J., Williams, J.-P., Anand, M., Crawford,
+                                                                  I.A., Van Westrenen, W., Füri, E., Xiao, L., Zhao, S., 2020.
+                                                                  Regions of interest (ROI) for future exploration missions to the
+                                                                  lunar South Pole. Planetary and Space Science, 180, 104750.
+
+This contribution has been peer-reviewed.
+
+https://doi.org/10.5194/isprs-archives-XLIX-B2-2026-93-2026 | © Author(s) 2026. CC BY 4.0 License.                      98
+The International Archives of the Photogrammetry, Remote Sensing and Spatial Information Sciences, Volume XLIX-B2-2026
+        XXV ISPRS Congress 2026 "From Imagery to Understanding", Commission II, 4­11 July 2026, Toronto, Canada
+
+Grieser, S., Henriksen, M., Wagner, R., Mahanti, P., Manheim,        Sides, S.C., Becker, T.L., Becker, K.J., Edmundson, K.L.,
+M., Robinson, M., 2024. Investigation of Lunar Polar Regions         Backer, J.W., Wilson, T.J., et al., 2017. The USGS Integrated
+using ShadowCam Mosaics. 45th COSPAR Scientific Assembly.            Software for Imagers and Spectrometers (ISIS 3) instrument
+Held 13-21 July, 45, 295.                                            support, new capabilities, and releases. 48th Lunar and
+                                                                     Planetary Science Conference, 2739.
+Haase, I., Gläser, P., Oberst, J., 2019. Bundle adjustment of
+spaceborne double-camera push-broom imagers and its                  Wagner, R.V., Speyerer, E.J., Robinson, M.S., 2024.
+application to LROC NAC imagery. The International Archives          Cartographic Accuracy of ShadowCam Images. 55th Lunar and
+of the Photogrammetry, Remote Sensing and Spatial                    Planetary Science Conference, 3040, 2357.
+Information Sciences, 42, 1397-1404.
+                                                                     Wan, G., Ye, Z., Xu, Y., Huang, R., Zhou, Y., Xie, H., Tong, X.,
+Han, J., Zhang, Z., Zheng, S., Fu, Q., Song, W., Ding, H., Wang,     2024. Multimodal remote sensing image matching based on
+M., Huang, W., 2025. Novel Regularization Method of                  weighted structure saliency feature. IEEE Transactions on
+Adaptively Balanced L1 and L2 Norms with Bias Removal.               Geoscience and Remote Sensing, 62, 1-16.
+Journal of Surveying Engineering, 151(4), 04025011.
+                                                                     Wu, B., Hu, H., Guo, J., 2014. Integration of Chang'E-2
+Henriksen, M.R., Manheim, M.R., Burns, K.N., Seymour, P.,            imagery and LRO laser altimeter data with a combined block
+Speyerer, E.J., Deran, A., Boyd, A.K., Howington-Kraus, E.,          adjustment for precision lunar topographic modeling. Earth and
+Rosiek, M.R., Archinal, B.A., et al., 2017. Extracting accurate      Planetary Science Letters, 391, 1-15.
+and precise topography from LROC narrow angle camera stereo
+observations. Icarus, 283, 122-137.                                  Xin, X., Liu, B., Di, K., Jia, M., Oberst, J., 2018. High-precision
+                                                                     co-registration of orbiter imagery and digital elevation model
+Li, H., Wang, J., Han, C., 2020. Image mosaic and hybrid             constrained by both geometric and photometric information.
+fusion algorithm based on pyramid decomposition. 2020                ISPRS Journal of Photogrammetry and Remote Sensing, 144,
+International Conference on Virtual Reality and Visualization        28-37.
+(ICVRV), 205-208.
+                                                                     Ye, Z., Liu, D., Xu, Y., Huang, R., Zhou, M., Xiao, C., Xie, H.,
+Liu, P., Geng, X., Li, T., Zhang, J., Wang, Y.Y., Peng, Z.,          Tong, X., 2025. Optimal Selection of Stereo Image Pairs in
+Wang, Y.H., Ma, X., Wang, Q., 2024a. The generation of high-         Planetary Mapping Based on Local and Global Constraints.
+resolution mapping products for the lunar south pole using           IEEE Transactions on Geoscience and Remote Sensing. 63, 1-
+photogrammetry and photoclinometry. Remote Sensing, 16(12),          17.
+2097.
+                                                                     Ye, Z., Tong, X., Zheng, S., Guo, C., Gao, S., Liu, S., Xu, X.,
+Liu, P., Geng, X., Wang, Y., Zhang, J., 2024b. LOLA DEM              Jin, Y., Xie, H., Liu, S., et al., 2018. Illumination-robust
+assisted photogrammetric processing of lunar reconnaissance          subpixel Fourier-based image correlation methods based on
+orbiter NAC images for the lunar south pole. The International       phase congruency. IEEE Transactions on Geoscience and
+Archives of the Photogrammetry, Remote Sensing and Spatial           Remote Sensing, 57(4), 1995-2008.
+Information Sciences, 48, 409-416.
+
+Ostrach, L.R., Weller, L.A., Wheeler, B.H., 2023. Creation of a
+near-global lunar control network using Kaguya terrain camera
+data, progress report. 54th Lunar and Planetary Science
+Conference, 2806, 2735.
+
+Parikh, N., Chu, E., Peleato, B., Eckstein, J., 2011. Distributed
+optimization and statistical learning via the alternating direction
+method of multipliers. Foundations and Trends in Machine
+Learning, 3(1), 1-122.
+
+Robinson, M.S., Brylow, S.M., Tschimmel, M., Humm, D.,
+Lawrence, S.J., Thomas, P.C., Denevi, B.W., Bowman-Cisneros,
+E., Zerr, J., Ravine, M.A., et al., 2010. Lunar reconnaissance
+orbiter camera (LROC) instrument overview. Space Science
+Reviews, 150(1), 81-124.
+
+Robinson, M.S., Speyerer, E.J., Boyd, A., Waller, D., Wagner,
+R.V., Burns, K.N., 2012. Exploring the Moon with the lunar
+reconnaissance orbiter camera. The International Archives of
+the Photogrammetry, Remote Sensing and Spatial Information
+Sciences, 39, 501-504.
+
+Robinson, M.S., Brylow, S.M., Caplinger, M.A., Carter, L.M.,
+Clark, M.J., Denevi, B.W., Estes, N.M., Humm, D.C., Mahanti,
+P., Peckham, D.A., et al., 2023. ShadowCam instrument and
+investigation overview. Journal of Astronomy and Space
+Sciences, 40(4), 149-171.
+
+This contribution has been peer-reviewed.
+
+https://doi.org/10.5194/isprs-archives-XLIX-B2-2026-93-2026 | © Author(s) 2026. CC BY 4.0 License.                      99
+

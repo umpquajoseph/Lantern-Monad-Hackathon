@@ -1,0 +1,1595 @@
+Article
+
+Photogrammetric Processing of Regional ShadowCam and LROC
+NAC Controlled Mosaics, Evaluation of Positional Accuracies,
+and Scientific Applications
+
+William M. Collins 1,*, Seth A. Grieser 1, Megan R. Henriksen 1 , Jaclyn D. Clark 2 , Natalie F. Carr 1,
+Robert V. Wagner 1 , Torie A. Roseborough 1, Steven E. Nystrom 1 and Mark S. Robinson 1
+
+                                        1 Intuitive Machines, Phoenix, AZ 85004, USA; sgrieser@intuitivemachines.com (S.A.G.);
+                                             mhenriksen@intuitivemachines.com (M.R.H.); ncarr@intuitivemachines.com (N.F.C.);
+                                             rwagner@intuitivemachines.com (R.V.W.); troseborough@intuitivemachines.com (T.A.R.);
+                                             snystrom@intuitivemachines.com (S.E.N.); mrobinson@intuitivemachines.com (M.S.R.)
+
+                                        2 Department of Geology, The University of Maryland, College Park, MD 20742, USA; jdclark@umd.edu
+                                        * Correspondence: wcollins@intuitivemachines.com
+
+                                        Highlights
+
+                                        What are the main findings?
+
+                                        · The processing pipelines for regional LROC NAC and ShadowCam controlled mosaics
+                                              used by the LROC and ShadowCam instrument teams are outlined.
+
+                                        · LROC NAC Regional Controlled mosaics produced by the LROC instrument team
+                                              have an average measured positional offset of less than 13 m from their true positions.
+
+                                        What are the implications of the main findings?
+
+                                        · With these pipelines laid out, the greater science community should be able to pro-
+                                              duce their own LROC NAC or ShadowCam controlled mosaic to support their
+                                              specific interests.
+
+                                        · These accuracy statistics can be used by scientists and mission planners to better
+                                              understand the potential error of these controlled mosaics.
+
+Academic Editor: Kaichang Di            Abstract
+
+Received: 12 December 2025              The Lunar Reconnaissance Orbiter Camera (LROC) Narrow Angle Camera (NAC) and
+Revised: 23 January 2026                Korea Pathfinder Lunar Orbiter (KPLO) ShadowCam provide high-resolution (0.5­2 m
+Accepted: 27 January 2026               per pixel) images of the Moon. These high-resolution images facilitate the creation of
+Published: 5 February 2026              highly detailed controlled mosaics, which can be used for applications such as regional
+Copyright: © 2026 by the authors.       geomorphic maps, crater size-frequency distribution analysis, and mission planning. We
+Licensee MDPI, Basel, Switzerland.      establish the methodology used to produce most of our LROC NAC and ShadowCam
+This article is an open access article  regional controlled mosaics, conduct an analysis of the accuracy of our controlled mosaics,
+distributed under the terms and         and discuss the utility of these products. This accuracy analysis includes a comprehensive
+conditions of the Creative Commons      analysis of the bundle adjustment results for both our LROC NAC and ShadowCam
+Attribution (CC BY) license.            controlled mosaics and a comprehensive analysis of the positional accuracy of our LROC
+                                        NAC controlled mosaics, with median positional offsets of our NAC controlled mosaics
+                                        being <12 m in latitude and <5 m in longitude.
+
+                                        Keywords: LRO; LROC NAC; KPLO; ShadowCam; controlled mosaic; moon; control
+                                        network; planetary photogrammetry; remote sensing
+
+Remote Sens. 2026, 18, 525              https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                              2 of 32
+
+                            1. Introduction
+
+                                  Image mosaics are a subset of planetary data products that combine multiple im-
+                            age observations into a single data product that covers a larger spatial extent than any
+                            individual image observation [1]. A variety of satellite-derived planetary image mosaics
+                            exist, with many of these image mosaics produced at global or semi-global scales [2­11].
+                            Satellite-derived planetary images inherently have positional error due to uncertainties in
+                            spacecraft position and pointing. These errors can be minimized by controlling, or aligning,
+                            the images to other images and/or known points on the target body through photogram-
+                            metric techniques, and mosaics can be made from these controlled images. Kim et al. [12]
+                            provides a comprehensive overview of photogrammetric processing techniques used across
+                            many planetary data sets.
+
+                                  One of these methods is bundle adjustment. Bundle adjustment is a photogrammet-
+                            ric technique used to refine the positions and orientations of images by simultaneously
+                            adjusting a block of images, which minimizes positional errors and ensures that images
+                            are co-aligned at respective control points within a control network (a collection of control
+                            points) [13­15]. This technique requires fundamental knowledge of the mission's target
+                            body, camera model, and potential sources of positional uncertainties between data sources
+                            to create an accurately derived data product via a bundle adjustment. The Integrated
+                            Software for Imagers and Spectrometers (ISIS) has a robust bundle adjustment tool called
+                            jigsaw [14]. ISIS is a programming library, developed by the United States Geological Survey
+                            (USGS) Astrogeology Science Center, which provides support for a variety of planetary
+                            and satellite missions [16­18].
+
+                                  Traditionally, bundle adjustment is used to create global or large regional pro-
+                            ducts [2,3,7,8,10,11]. For the Moon, there is a set of polar Lunar Reconnaissance Orbiter
+                            Camera (LROC) Narrow Angle Camera (NAC) controlled mosaics of the Moon from 84 to
+                            90N/S latitudes at 1 m per pixel (mpp) [2]. However, accurate, high resolution, global (or
+                            large-area) controlled mosaics generally require thousands of images, typically acquired
+                            over a span of multiple years. Furthermore, extensive time and care is needed to further
+                            improve the control in these products. Additionally, images are typically chosen to provide
+                            consistent illumination over an entire large-scale mosaic, limiting the mosaic's utility for
+                            regional studies which may require a specific geometry [3].
+
+                                  In addition to being used for global products, bundle adjustment can also be ap-
+                            plied to regional mosaics to enhance the overall accuracy and consistency. While it is
+                            possible to work with individual high-resolution images or uncontrolled mosaics of a
+                            region, improving the relative and absolute accuracy via bundle adjustment makes regional
+                            controlled mosaics reliable and more interpretable tools for scientific and engineering
+                            applications [19­21]. Images with specific illumination conditions can be mosaicked to-
+                            gether for site-specific goals, such as matching the illumination conditions of a landing site
+                            or to study specific features of interest, such as a wrinkle ridge or an ejecta blanket [22].
+
+                                  Typically, regional controlled mosaics are produced as orthomosaics in conjunction
+                            with a Digital Terrain Model (DTM) [23­25]. These products require the collection of
+                            stereo observations, or of other images with specific imaging and illumination geometries,
+                            to create the underlying DTM. High-resolution DTMs are not available at all regions of
+                            interest (ROIs) or for all missions. Additionally, DTMs are often produced using SOCET
+                            SET, a commercial photogrammetric software package produced by BAE Systems [26,27],
+                            or AMES Stereo Pipeline, and therefore often require long processing times or significant
+                            computer resources [28,29]. The methodology described in this paper does not require
+                            concurrently producing a DTM, nor is it especially time or resource intensive. This process
+                            provides a relatively quick and flexible way to produce accurate and easily interpretable
+                            controlled mosaics of specific ROIs using LROC NAC images.
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                              3 of 32
+
+                                  In this paper, we describe the methodology that our team has been using for the past
+                            12+ years to produce regional controlled mosaics on the Moon spanning tens to hundreds
+                            of kilometers across the lunar surface. We discuss the uncertainties and inputs used for
+                            our bundle adjustment methodology, in addition to how to apply multiple photometric
+                            corrections to both the images and overall mosaic. We describe the methods used to
+                            quantify relative positional uncertainties of images in these mosaics and assess the absolute
+                            accuracies of each mosaic in relation to their various lunar reference frames.
+
+                            2. Data Sources
+
+                            2.1. LROC NAC
+
+                                  The LROC NAC system provides high spatial resolution (0.5­2 mpp) panchromatic
+                            images of the Moon [30]. At an orbital altitude ranging from approximately 50­200 km,
+                            an image's pixel scale is 0.5­2 mpp, with swath sizes ranging from 2.5 × 26 km at 0.5 mpp
+                            to 10 × 104 km at 2 mpp [30]. Two NACs, designated NAC-Left (NAC-L) and NAC-
+                            Right (NAC-R), comprise the LROC NAC system. NAC-L and NAC-R target images
+                            simultaneously, each with a field of view (FOV) of 2.85 degrees, and ~135 pixels (68­270 m)
+                            of overlap between images in a NAC pair. When acquiring images for mosaics of ROIs,
+                            the Lunar Reconnaissance Orbiter (LRO) slews cross-track in consecutive orbits to acquire
+                            overlapping NAC pair observations. As a result, the central pairs of the mosaic are acquired
+                            from nadir or near nadir (<5 degrees), while the exterior pairs have greater slew angles.
+
+                            2.2. ShadowCam
+
+                                  Launched onboard the Korea Pathfinder Lunar Orbiter (KPLO) in 2022, ShadowCam is
+                            a high-heritage instrument based on the LROC NAC that can image Permanently Shadowed
+                            Regions (PSRs) at both a high signal-to-noise ratio (SNR > 100:1) and a high resolution
+                            (~1.7­2.0 mpp at an altitude of 100 km) [31]. ShadowCam was designed to complement
+                            other high-resolution cameras which image illuminated terrain, such as the LROC NACs,
+                            the Orbiter High Resolution Camera (OHRC) [32], and the Lunar Terrain Imager (LUTI) [33],
+                            by imaging terrain that only receives indirect, or secondary, illumination. ShadowCam is a
+                            single camera with a FOV of 2.86 degrees and a swath size of 5.2 km × 144 km at a pixel
+                            scale of 1.7 mpp [31]. While the LROC NAC and ShadowCam are identical in many aspects,
+                            ShadowCam differs from the LROC NAC in its time delay integration (TDI) detector, which
+                            allows ShadowCam to be 200 times more sensitive to photons than the LROC NAC, and its
+                            improved stray light rejection, which allows out-of-field stray light to be almost negligible
+                            in ShadowCam images [31]. ShadowCam also has six sensor subsections referred to as
+                            channels [31]. While incidence angle, sun direction, and pixel scale may be similar for
+                            ShadowCam images collected on consecutive orbits, diffuse lighting conditions within
+                            PSRs often depend on secondary illumination factors. As a result, lighting conditions
+                            within the PSR may change drastically in ShadowCam images acquired from one KPLO
+                            orbit to the next [34].
+
+                            3. Methodology
+
+                                  Our CM production pipeline (Figure 1) is nearly identical for regional LROC NAC and
+                            ShadowCam CMs. However, we describe the differences in the processing and calibration
+                            of LROC NAC and ShadowCam images when applicable. Additionally, our methodology
+                            has evolved over time; the workflow described here is our current process and may not be
+                            representative of our older products.
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  4 of 32
+
+                            Figure 1. Processing pipeline for regional LROC and ShadowCam CMs. Orange, blue, and black
+                            arrows indicate LROC only, ShadowCam only, and shared steps, respectively. Italicized words
+                            represent USGS ISIS applications used while processing these mosaics.
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                              5 of 32
+
+                                  We process CMs using the USGS ISIS software package [16­18]. We have updated the
+                            version of ISIS used over time but currently are using version 7.1.0 with custom calibration
+                            routines for the LROC NACs and an internally modified version of ISIS 7.1.0 with support
+                            for ShadowCam images. We plan to release this version publicly in the future. Each CM
+                            product's PDS label specifies the ISIS version used in its creation.
+
+                            3.1. Image Selection
+
+                                  To produce a nearly seamless CM product, the images require similar lighting con-
+                            ditions, such as incidence angle, sun direction, and subsolar point [35,36]. While it is
+                            possible to construct CMs using images with differing lighting conditions, doing so can
+                            complicate interpretation of the images and the automated portions of the CM pipeline.
+                            Another requirement is that all the images must overlap; otherwise, we cannot bundle-
+                            adjust them using the ISIS jigsaw application. To meet these requirements, the LROC and
+                            ShadowCam team targets sets of overlapping images on successive orbits. These image
+                            sets are typically used in our regional CMs, mitigating the effects of differing illumination
+                            conditions, varying image spatial resolutions, and offsets caused by differences in orbital
+                            ephemeris estimations.
+
+                                  Additionally, for LROC NAC CMs, we include available nadir images (<3 of slew)
+                            that have similar illumination conditions (<5 incidence difference) to the mosaic, and that
+                            overlap the ROI, in the control network and ground source for the mosaic. These nadir
+                            images help constrain the mosaic's bundle adjustment, reducing the uncertainty of the
+                            location solution. The location uncertainty is proportional to the square root of the number
+                            of images included in a tie point [14,37]. Typically, zero to four images meet the necessary
+                            criteria, but we include more images as available.
+
+                            3.2. Pre-Processing
+
+                                  For NAC CMs, we convert Experimental Data Records (EDRs), which are raw, un-
+                            processed observations, in the NASA Planetary Data System (PDS) image file format
+                            to ISIS-compatible cube files using the lronac2isis application. We then apply a priori
+                            spacecraft position and pointing information to the cube files using the Navigation
+                            and Ancillary Information Facility (NAIF) Spacecraft Planet Instrument C-matrix Events
+                            (SPICE) system via the ISIS spiceinit application using a global digital elevation model
+                            (DEM) as the shape model [16­18,38]. We use the LRO Lunar Orbiter Laser Altime-
+                            ter (LOLA) DEM coregistered with Selene Data (SLDEM2015) when the mosaic falls
+                            completely within the SLDEM2015 bounds (60S to 60N) [39]. Many older CMs and
+                            some recent CMs of polar regions use the Global Lunar DTM 100 m (GLD100); however,
+                            most recent NAC CMs of polar regions use the Improved LOLA DEMs (LDEMs) or a
+                            combined SLDEM and LDEM product [16­18,38­44]. When available and as deadlines
+                            allow, we use corrected, or smithed, spacecraft position kernels (SPKs) when running
+                            the spiceinit application. Approximately 95% of all NAC CMs use smithed SPKs. The
+                            LOLA Radio Science PDS Archive provides access to LRO smithed SPKs typically around
+                            one year after data acquisition [38,45­49].
+
+                                  Following the guidelines in the LROC NAC processing guide, we process the cubes
+                            through the lronaccal and lronacecho applications to apply a radiometric correction, reduce
+                            noise, and remove an echo effect [16­18,50,51]. Additionally, as ISIS does not calculate a
+                            light time correction for LROC NAC and ShadowCam images, we determine a custom
+                            light time correction for each image. We determine this value by using the campt appli-
+                            cation to acquire the image's slant distance, divide it by the speed of light, set the result
+                            as a CONSTANT_TIME_OFFSET in a custom instrument addendum kernel (IAK), and
+                            apply it with spiceinit [49,52]. At this point, we have processed the images into level 1
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                              6 of 32
+
+                            cubes--radiometrically calibrated images that contain SPICE information. Finally, we run
+                            footprintinit and camstats on the level 1 cubes to create image footprints and attach camera
+                            statistics, which facilitate future processing.
+
+                                  For ShadowCam EDRs, we calibrated the images' radiance units using the standalone
+                            shadowcam_edr_cal application [53,54]. Once we calibrate the cubes, we remove the pre-scan,
+                            bias, and overscan pixels in each ShadowCam channel. Pixels in the calibrated cubes with
+                            a digital number (DN) value of 255 are typically oversaturated due to direct illumination
+                            and are designated High Instrument Saturation (HIS) pixels. HIS pixels are a special type
+                            of ISIS pixel that indicate oversaturation and are displayed as transparent pixels in the final
+                            CMs [53]. We apply SPICE information, image footprint calculations, and camera statistics
+                            to ShadowCam images using the same process as the NAC images.
+
+                            3.3. Ground Source
+
+                                  To constrain a mosaic's position in space, we place ground control points in the control
+                            network, tying the mosaic to a specific ground source. These ground sources are typically
+                            an existing DTM or mosaic that has accurate coordinates but can also be points in space
+                            with known coordinates, such as retroreflector locations.
+
+                                  While a high-resolution DTM is typically the best ground source for regional CMs,
+                            most lunar ROIs do not have a suitable high-resolution DTM that completely overlaps the
+                            selected images and is paired with a high resolution orthophoto. When making NAC CMs
+                            without NAC DTMs, the ground source usually consists of uncontrolled versions of the
+                            selected images and any nadir images we selected for use in the control network. Using the
+                            uncontrolled NAC images as the ground source provides low-quality constraints to the
+                            bundle adjustment (see Section 3.4. Control Network). Including these loose constraints
+                            limits geometric distortion (see below). We map-project the selected images using the ISIS
+                            cam2map application and mosaic the images together using the ISIS automos application. If
+                            an LROC NAC DTM overlaps the site, we mosaic that DTM's orthophoto atop the mosaic's
+                            images, and we use the DTM as the elevation ground source (henceforth referred to as the
+                            radius source) for the CM where the DTM and the CM images overlap.
+
+                                  While including uncontrolled images in the ground source can increase the relative
+                            offsets of image seams in completed CMs, we have generally found that it reduces geo-
+                            metric distortion, image warping that can affect the spatial relationships of features, when
+                            compared to CMs created without a ground source. We determined this by creating three
+                            CMs for a series of sites: one with a NAC DTM included in the ground source, one with just
+                            uncontrolled NAC images as the ground source, and one with no ground source. Each CM
+                            had control networks with identical tie points and, where applicable, had ground points
+                            placed as close as possible to the same positions on the ground sources. We then ran these
+                            control networks through an iteration of the ISIS jigsaw application using the parameters in
+                            Table A3 [14]. Next, we compared the resulting latitude, longitude, and radius positions
+                            of the control points from both of the control networks without a NAC DTM to control
+                            point locations from the network that used the NAC DTM as the ground source, which
+                            we considered the most accurate bundle adjustment solution. While not the case in every
+                            circumstance, the control networks using a ground source of uncontrolled NAC images
+                            more closely aligned with the NAC DTM ground source than the control networks without
+                            a ground source (Figure 2).
+
+                                  For ShadowCam CMs, we use three types of ground sources, depending on the mosaic
+                            extent and the existence of previously generated products. If a ShadowCam DTM exists
+                            that covers most of the ROI, we use that DTM and its respective orthophoto as the radius
+                            and ground source for the mosaic [55]. Where no suitable ShadowCam DTM exists, we use
+                            a pre-existing ShadowCam CM of the ROI as the ground source. Using an initial mosaic as
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                              7 of 32
+
+                            the ground source for future mosaics helps standardize the mosaics of that ROI and enables
+                            the creation of average and maximum pixel mosaics. If neither a ShadowCam DTM nor a
+                            previously generated CM exists, we use one or more uncontrolled map-projected images
+                            as the ground source. While using a few uncontrolled images as the ground source will
+                            not prevent geometric distortion in the mosaic to the same degree as using all targeted
+                            images (like with the NAC CMs), the higher fidelity shapemodels available in the polar
+                            regions compensate for the possible distortion. Additionally, a sparser uncontrolled ground
+                            source allows us to solve for a less constrained formulation in jigsaw, which may result
+                            in a seamless CM.
+
+                                 (b)
+
+                            (a)  (c)
+
+                            Figure 2. Ground source analysis completed on the NAC_ROI_APOLLO17LOE CM, which contains
+                            the NAC_DTM_APOLLO17_2M LROC DTM [24]. Three different control networks, containing
+                            identical tie points, were compared post-bundle adjustment. One of these control networks contained
+                            a ground source made up of a DTM and uncontrolled images (DTM_Ground), one contained a
+                            ground source made up of only the uncontrolled images (noDTM_Ground), and one contained no
+                            ground source (noDTM_noGround). (a) Ground source used for the NAC_ROI_APOLLO17LOE
+                            CM. The white rectangles in the center of the image show the position of the DTM orthophoto. The
+                            DTM orthophoto is white, as it is made at 16-bit, while the NAC images are 32-bit; preserving this
+                            bit-depth inconsistency enables the analyst to easily understand which accuracy to assign a point.
+                            (b) Plot of elevation differences between DTM_Ground and noDTM_Ground with respect to latitude.
+                            Both control networks are subtracted from DTM_Ground. (c) Plot of elevation differences between
+                            DTM_Ground and noDTM_Ground with respect to longitude. Both control networks are subtracted
+                            from DTM_Ground.
+
+                                 https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                              8 of 32
+
+                            3.4. Control Network
+
+                                  Control networks are a collection of points and measures that denote image correspon-
+                            dence and may indicate specific coordinates as they relate to an associated ground source.
+                            We construct an area-based control network composed of uniformly spaced tie points and
+                            manually added ground points that tie the images to a selected ground source [56].
+
+                                  To create a control network, we run the ISIS findimageoverlaps application on the list of
+                            images to determine the areas of overlap between images. We then run the ISIS autoseed
+                            application on the cubes, which uses these overlaps to generate a series of unregistered
+                            (unaligned) tie points. Next, we register/align the images contained within these tie points
+                            using the ISIS pointreg application, which applies a pattern-matching algorithm to every
+                            point in a control network to match locations within the images associated with that point.
+                            Definition files containing our current parameters for the operation of the autoseed and
+                            pointreg applications are provided in Table A1. We mark all tie points that cannot be
+                            registered under this definition file as "ignored" so that they are not included in the bundle
+                            adjustment. Additionally, in the ShadowCam mosaic process, we automatically remove
+                            these "ignored" points using the ISIS cnetedit application to reduce the processing load. We
+                            conduct this extra step for ShadowCam CMs since the autoseed application places tie points
+                            in a grid, including on directly illuminated regions without data, and we often end up with
+                            hundreds of tie points on oversaturated pixels.
+
+                                  We then use the ISIS qnet application to add ground points to the control network. For
+                            NAC CMs, we typically uniformly place at least three ground points along every image
+                            seam and along the edge of the mosaic (Figure 3). If a NAC DTM is included in the ground
+                            source, we place additional ground points on the orthophoto. For ShadowCam CMs, we
+                            place ground points uniformly throughout the mosaic, placing at least three ground points
+                            per image seam, although we usually place many more due to relatively large overlap areas
+                            between most ShadowCam images, compared to that of the NAC images (Figure 4) [57].
+                            We coregister all ground points to the ground source using the definition file found in
+                            Table A1. If we are unable to successfully coregister the ground point due to significant
+                            differences in lighting conditions between the ground source and the level 1 cubes, we will
+                            place the ground point with the best possible visual alignment using prominent features
+                            such as craters or large boulders.
+
+                                  Using the qnet application, we give each ground point in the control network a priori,
+                            or initial accuracy, values relative to the radius source used for that point, with different
+                            radius sources having different a priori values. Typically, we assign horizontal a priori values
+                            of 15 m; however, for ground points that overlap a LROC NAC or ShadowCam DTM as
+                            the radius source, we assign horizontal a priori values equal to the DTM's native pixel scale.
+                            We assign vertical sigma values based on the published uncertainty of the DTM. For NAC
+                            or ShadowCam, we assign the vertical sigma as three times the root mean square (RMS)
+                            error value relative to the LOLA tracks. The LOLA RMS values of NAC and ShadowCam
+                            DTMs are typically less than the pixel scale of the DTM, usually between 1 and 5 m [24,55].
+                            To see each DTM and the corresponding a priori values used, see Table A2.
+
+                                  Once the ground points have been placed on the mosaic, we manually place additional
+                            tie points uniformly along the edges of the images to fill in any areas not adequately
+                            populated by autoseed. We may manually place further tie points at a later point if image-
+                            to-image offsets are out of acceptable ranges (Figure 5; see Section 3.6. Ensuring Mosaic
+                            Accuracy). We do not set the a priori values for tie points; instead, we use the values
+                            provided to the jigsaw application (Table A3).
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  9 of 32
+
+                            Figure 3. Typical placement of ground points (magenta) in a NAC CM. These ground points were
+                            used in the creation of the NAC_ROI_FENYICTRLOA_E454S2575 CM. The basemap shown in
+                            the figure is made up of uncontrolled versions of the three image pairs used to create the mosaic:
+                            M1364176376R/L, M1364169336R/L, and M1364176376R/L (image footprints are outlined in red and
+                            blue). Five ground points were placed along image borders between images of the same pair, and
+                            seven ground points were placed along image borders between images of different pairs. Tie points
+                            are shown in green.
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  10 of 32
+
+                            Figure 4. The Faustini basemap for ShadowCam CMs (PDS: shadowcam_cmosaic_faustini01_
+                            p871s0904_summer_10am), shown with typical placement of ground points (magenta) and
+                            tie points (green). The control network shown was used in the creation of the shadow-
+                            cam_cmosaic_faustini02_p871s0879_summer_12pm CM, and tie points lie outside of the bounds of
+                            the ground source. The footprints of the images used in that mosaic are outlined in blue and red.
+
+                                  After adding all ground points and any additional tie points to the control network,
+                            we again process the level 1 cubes through the ISIS spiceinit application, ensuring that we
+                            use the best available DTM for the mosaic as the shapemodel. While this step is typically
+                            redundant for NAC CMs, we do this because the automated pre-processing selects a
+                            shapemodel based on image bounds, which may not necessarily be the best shapemodel
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                             11 of 32
+
+                            for the target of the mosaic. For example, a mosaic of Shackleton crater may contain images
+                            that extend out to -85 degrees latitude. These image bounds would result in the automated
+                            preprocessing script selecting the 10 mpp LDEM; however, the 5 mpp LDEM would be
+                            the best shapemodel of the mosaic [40­42,58]. For most NAC CMs, the best available
+                            shapemodel is the SLDEM2015 [39]; however, older NAC CMs and some CMs outside of
+                            the ±60 latitude range of the SLDEM2015 use the GLD100 [43]. For ShadowCam mosaics
+                            and polar NAC mosaics, we use the LDEMs as the shapemodel [40­42,58]. The light-time
+                            correction, camera statistics, and image footprints are also reapplied during this process.
+
+                            Figure 5. Distribution of ground and tie points in ShadowCam image M015308992S as part of
+                            shadowcam_cmosaic_faustini02_p871s0875_summer_12pm. Ground points are colored magenta, tie
+                            points placed by autoseed are in green, and manually placed tie points are in blue. Due to image-to-
+                            image offsets in shadowcam_cmosaic_faustini02_p871s0879_summer_12pm, extra tie points were
+                            manually placed along some image seams to correct the offset.
+
+                                  We then bundle adjust the images using jigsaw, which reduces image boundary mis-
+                            matches by simultaneously updating spacecraft location and motion, camera pointing
+                            and motion, and control point coordinates by minimizing reprojection error within the
+                            control network [14]. For our LROC and ShadowCam CMs, we allow jigsaw to update
+                            spacecraft position and all camera parameters (position, velocity, and acceleration). To view
+                            the current parameters applied to jigsaw, see Table A3. However, older NAC CMs used
+                            different jigsaw parameters, as mentioned in Klem et al. [9]. We previously updated the
+                            jigsaw parameters based on various error analyses [59,60], and continue to refine them to
+                            minimize error in our CMs.
+
+                                  As successive iterations through the jigsaw application can improve results, we run
+                            the control network through jigsaw until the sigma0 value, a measure of error output by
+                            jigsaw, converges. Jigsaw estimates the sigma0 value using the following equation:
+
+                            ^ 02  =  vT Pv
+                                     n-u
+
+                            where v is the residual vector, P is the observational weight matrix, n is the number of
+                            observations, and u is the number of unknown parameters, with n - u being the degrees of
+                            freedom [14].
+
+                                  This convergence generally takes five to ten iterations of jigsaw. We then analyze the
+                            sigma0 value and the jigsaw residuals file. If the sigma0 value is >1 or any points have
+                            residual vector magnitudes that are gross outliers, we remove or correct points with high
+                            residual vector magnitudes in qnet and re-run jigsaw until the bundle adjustment produces
+                            an acceptable solution (Figure 1). Typically, points with high residual vector magnitudes
+                            (>5 pixels) result from misregistration by pointreg, especially in areas of low SNR or near
+                            areas of oversaturation.
+
+                                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                             12 of 32
+
+                            3.5. Secondary Image Processing and Mosaicking
+
+                                  We often need to apply a photometric correction to the images in a CM to correct
+                            for photometric effects, such as changing emission angles, across image boundaries. For
+                            NAC images with an incidence angle of >60, we use the ISIS photomet application to apply
+                            the photometric correction using the Hapke model with Henyey­Greestein single-particle
+                            phase function (Table A1) [61­63]. For NAC images with an incidence angle of <60, we use
+                            the ISIS lronacpho application, which applies the Moon Mean Photometric correction [64]. If
+                            the automated photometric correction does not remove visible photometric inconsistencies,
+                            we then apply a manual histogram normalization by multiplying an image by the ratio
+                            of median pixel values in the overlap region shared with an adjacent image (Figure 1).
+                            As of yet, no photometric correction or histogram normalization is applied to images in
+                            ShadowCam CMs.
+
+                                  Before images can be mosaicked together to form a final product, we use the ISIS
+                            cam2map application to map-project level 1 cubes, resulting in level 2 cubes. For CMs with
+                            a latitude between ±65, the map projection is equirectangular, with the latitude of true
+                            scale at the mosaic center. NAC CMs with center coordinates outside of this range are
+                            map-projected in the north or south polar stereographic projection, with the latitude of true
+                            scale at the mosaic center. ShadowCam CMs are map-projected in the north or south polar
+                            stereographic projection, with the latitude of true scale at the pole.
+
+                                  To determine the pixel scale of the final mosaic, we take the pixel scale value from the
+                            image with the highest pixel scale and round it up to the nearest tenth of a pixel, which
+                            helps users avoid any misinterpretation due to oversampling in the mosaics.
+
+                                  We then mosaic the level 2, map-projected cubes together using automos. For LROC
+                            NAC and ShadowCam level 2 cube lists, we typically order the images chronologically
+                            by time, with images collected later overlaid on images collected earlier. The image list
+                            released alongside each mosaic indicates the ordering in the mosaic. Due to the nature of
+                            secondary lighting in PSRs, we may adjust the ordering for ShadowCam CMs to maximize
+                            coverage while minimizing the effects of staggered illumination between ShadowCam
+                            images (see Section 6. Common Artifacts).
+
+                            3.6. Ensuring Mosaic Accuracy
+
+                                  Once the images have been mosaicked together, we evaluate the image seams within
+                            a mosaic for image-to-image offsets using the ISIS qview application. We manually measure
+                            seam offsets using the measure tool built into qview, typically at distinctive features that lay
+                            on the seams, such as impact craters (Figure 6). For NAC CMs, a seam offset of less than 15
+                            m is acceptable, although most seams have less than ten meters of offset. As our method
+                            for creating the ground source is different for ShadowCam CMs, we are able to enforce
+                            stricter tolerances, with most image seams having less than six meters of offset, and seams
+                            of mosaics intended to be used as ground sources having less than two meters of offset [57].
+                            Control networks for mosaics containing seams that exceed these tolerances are refined,
+                            either by removing tie points with high residual values, adding additional tie points, or a
+                            combination of both (Figure 1).
+
+                                  Recently, we have developed a method to automatically analyze image-to-image
+                            offsets in a mosaic. For this method, we crop the images to the area of overlap using the
+                            ISIS maptrim and mask applications. We then use the ISIS coreg application to create a CSV
+                            file with sample and line offsets throughout the overlapping region. The coreg application
+                            is an ISIS pattern-matching application provided by ISIS that creates an evenly spaced grid
+                            of points and attempts to register the two input images at these points [16­18]. We then
+                            plot these offsets and visually inspect the plots for areas where the image-to-image offsets
+                            are unacceptable (Figure 6). Occasionally, this method fails to generate data in some parts
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                             13 of 32
+
+                            of the overlapping area due to a failure to register points in coreg. If this is the case, we will
+                            manually check these regions using qview as discussed above. While primarily automated,
+                            this method requires significant processing time; therefore, we have not yet systematically
+                            applied it to all of the existing controlled mosaics for a comprehensive analysis.
+
+                            Figure 6. Cropped area of NAC_ROI_ORIENTALLOL, centered at 13.62N, 238.63E (pixel scale
+                            1.5 mpp). (A) Area of overlap between LROC NAC images M1109068403R and M1109075540L,
+                            map-projected to the SLDEM2015 prior to any bundle adjustment, overlaid with the image-to-image
+                            offset vectors between the images as determined with coreg. Measured offsets values are greater than
+                            20 m. Locations of duplicated features are indicated with white arrows. (B) The same area of image
+                            overlap area of NAC_ROI_ORIENTALLOL, after applying a bundle adjustment and photometric
+                            correction. The offset vectors demonstrate that the bundle adjustment successfully improved the
+                            image-to-image offsets to less than 5 m.
+
+                                  For some applications, such as landing site analysis, it is important to understand the
+                            absolute positional accuracy of our CMs when compared to the lunar reference frame. The
+                            degree to which we can ascertain the absolute accuracy of NAC and ShadowCam CMs
+                            depends on the availability and accuracy of high-resolution data for comparison. Because
+                            neither precisely known points (e.g., retroreflectors) nor high resolution, spatially accurate
+                            ground truth (e.g., LDEMs) are widely available, effective offset analysis for NAC CMs
+                            relies on overlapping images with similar illumination, allowing us to average locations
+                            to estimate positional accuracy [49]. While ShadowCam CMs also lack sufficient precisely
+                            known points, they typically overlap high-resolution polar LDEMs produced by the LOLA
+                            team, which we use to determine their positional accuracy.
+
+                                  As the pixel scale of the best available DTM for most NAC CMs (the SLDEM2015)
+                            is larger than the positional error of most NAC images [39], we conduct offset analysis
+                            by aligning a series of similarly illuminated NAC images to the final CM. This method
+                            uses the NAC images to determine the median location of a point and treats that median
+                            location as the "true" location of that point. We then compare the "true" location to the
+                            location of that point in the CM [49]. To achieve full coverage of the CM, we select nine
+                            points in the CM, generally laid out in a uniform 3 × 3 pattern grid across the mosaic, as
+                            described by Burnette et al. [60].
+
+                                  We use the following criteria to select the images used to determine the "true" location
+                            of the point: the images cannot have subsolar longitude differences from the mosaic of more
+                            than 60, cannot have incidence angle differences from the mosaic of more than 25, must
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                             14 of 32
+
+                            be less than 80% shadowed, and must contain an overlapping 200 × 200 pixel area around
+                            each point to align to the mosaic. Qualifying images are processed into level 2 cubes and
+                            subsequently run through the ISIS findfeatures application, using the SIFT/SIFT algorithm
+                            to determine the offset between the image and the CM [16­18]. We reject images where
+                            findfeatures fails and calculate the median offsets from the remaining images. We then shift
+                            the remaining NAC images by their median offset value. Additionally, we generate GIF files
+                            with the shifted NAC images placed on top of the CM to confirm that findfeatures properly
+                            aligned the NACs to the CM [60]. If findfeatures failed to properly align the NAC images,
+                            we select a new location in the mosaic and rerun the analysis. The results of this method
+                            applied to our completed NAC CMs are discussed in Section 4. Positional Error Analysis.
+
+                                  While this method allows us to assess positional accuracy in the absence of precisely
+                            known points, it has some limitations. The primary limitation is that we are comparing the
+                            mosaic to uncontrolled images, which contain positional error themselves. While this error
+                            should average out if we use enough images in the analysis, often there is an insufficient
+                            number of NAC images that meet the above criteria, so we may only be able to make
+                            comparisons to a couple of images.
+
+                                  For ShadowCam CMs, we evaluate absolute accuracy by aligning the level 2 cubes
+                            used in the mosaic to hillshades derived from the LDEMs as described in Wagner et al. [65].
+                            We downsample the level 2 cubes to the pixel scale of the best available LDEM and then
+                            use ISIS coreg to determine the offsets between the cubes and the LDEM hillshades. We
+                            then apply these offsets to the level 2 cubes using the ISIS editlab application and create
+                            GIFs to visualize the shifted cubes compared to the LDEM hillshades. Subsequently, we
+                            examine the GIF files to determine if the shifted cubes had remaining offsets of less than
+                            two pixels. Only about one-third of all shifts result in valid offsets [65]. We then average
+                            the valid shifts together to produce a single final offset value and subsequently shift the
+                            mosaic by this value using the ISIS editlab application to modify the upper-left corner point
+                            of the mosaic [16­18].
+
+                                  While NAC CMs generally only cover one ROI, the images we use to create Shadow-
+                            Cam CMs often cover significantly more than just the target ROI. To reduce file size and
+                            increase usability, we trim ShadowCam CMs to a specific ROI (e.g., a particular PSR and
+                            the adjacent shadowed terrain) using the ISIS maptrim application. Additionally, we do
+                            not analyze image-to-image offsets and absolute positional offsets for areas outside of the
+                            trim bounds of a mosaic, and, as a result, these areas may exceed our standard tolerances.
+                            When possible, we use the same bounds for every mosaic of a specific ROI to facilitate
+                            future mosaic stacking (i.e., for max pixel calculations). As a result, some mosaics include
+                            null-pixel padding, as not every mosaic has full coverage of the ROI.
+
+                            3.7. Preparation for PDS Upload
+
+                                  Once a CM is ready for upload to the PDS, we assign it a standardized name. The
+                            naming conventions for NAC and ShadowCam CMs can be found in Tables 1 and 2,
+                            respectively.
+
+                                  After we name the mosaic, we create several derived products. We release the follow-
+                            ing derived products for both NAC and ShadowCam CMs: reduced resolution mosaics
+                            (5 mpp and 20 mpp), bundleout.txt files with bundle-adjustment results as generated by
+                            jigsaw, binned and unbinned residual plots that display the distribution of jigsaw control
+                            point residuals throughout the mosaic (Figure 7), an image list, and a README.txt file that
+                            provides specific information on the full set of derived products and the mosaic, such as
+                            images used, center coordinates, and illumination data. We also release the control network
+                            with ShadowCam CMs.
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  15 of 32
+
+                            Figure 7. Binned residual plot from NAC_ROI_APENNINELOC with a subsection of the residual
+                            plot highlighted (top right). The binned residual plot takes the residual data and aggregates it into
+                            0.05-degree bins to better display trends in the residuals. The colored arrows denote the magnitude
+                            and direction of the residuals produced by jigsaw.
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                16 of 32
+
+                            Table 1. Naming scheme for NAC controlled mosaics. Each mosaic is named using the
+                            following template: NAC_ROI_xxxxxxxxSSv_AyyyBzzzz. An example of this is NAC_ROI_
+                            FENYICTRLOA_E454S2575.
+
+Abbreviation                                                                          Meaning
+
+   xxxxxxxx                                 Eight-character string related to the feature of interest or a nearby feature
+                            Sun angle. HI is used for high sun mosaics with an average incidence angle of <45 degrees. LO is
+       SS
+                                           used for low sun mosaics with an average incidence angle of 45 degrees
+        v                   Incremental character (A­Z) used to distinguish mosaics with the same site name and sun angle
+        A
+      yyy                            Projection used. "E" is used for equirectangular. "P" is used for polar stereographic
+        B                                 Center latitude of the mosaic to the tenth of a degree with no decimal point
+      zzzz
+                            Hemisphere. "S" is used for the Southern Hemisphere. "N" is used for the Northern Hemisphere
+                                         Center longitude of the mosaic to the tenth of a degree with no decimal point
+
+                            Table 2. Naming scheme for ShadowCam controlled mosaics. Each mosaic is named using the
+                            following template: shadowcam_cmosaic_feature##_AyyyBzzzz_ssss_tttt. An example of this is
+                            "shadowcam_cmosaic_faustini01_p871s0905_summer_10am".
+
+Abbreviation                                                             Meaning
+    feature
+       ##      A word that represents the feature name or is indicative of the target's relation to other features
+        A                Incremental number (01­99) used to distinguish mosaics with the same site name
+      yyy              Projection used. "e" is used for equirectangular. "p" is used for polar stereographic
+        B                    Center latitude of the mosaic to the tenth of a degree with no decimal point
+      zzzz
+              Hemisphere. "s" is used for the Southern Hemisphere. "n" is used for the Northern Hemisphere
+      ssss                 Center longitude of the mosaic to the tenth of a degree with no decimal point
+
+       tttt       Local lunar season as determined by subsolar latitude (summer, fall, winter, spring). In the
+              northern hemisphere, summer is defined as above subsolar latitude of 1.0 and winter is defined as
+
+                     below subsolar latitude of -1.0. For the southern hemisphere these values are flipped
+              Relative lunar time. Based on the center longitude and the average subsolar longitude of the mosaic
+
+                            4. Positional Error Analysis
+
+                            4.1. NAC Controlled Mosaics
+
+                                  While the LROC NAC and KPLO ShadowCam images are two of the most spatially
+                            accurate datasets available for the Moon, these datasets do contain some positional error.
+                            For the LROC NAC, the on-orbit geometric calibration of LROC NAC images has been
+                            evaluated in relation to phases of LRO's operations [49,66]. The mean positional accuracy
+                            of LROC NAC images ranges from 5.2 m to 31.1 m and varies with mission phase, orbit,
+                            and Miniature Inertial Measurement Unit (MIMU) operations (Table 3).
+
+                            Table 3. Mean and median image offset by operational phase for NAC images. Images collected in
+                            the Commissioning phase may have low orbital and positional accuracy [49].
+
+Operational Phase               Time Period     Mean Image  Median Image  95th Percentile
+                                                    Offset       Offset   Image Offsets
+  Commissioning                 18 June 2009­       10.0 m        9.7 m
+                            15 September 2009        5.2 m        4.4 m         N/A
+  Mapping Orbit             15 September 2009­      12.1 m       10.6 m        12.7 m
+Frozen Orbit with           11 December 2011        31.1 m       28.1 m        27.7 m
+                            11 December 2011­                                  61.8 m
+   MIMU active
+Frozen Orbit with              12 March 2018
+                              12 March 2018­
+  MIMU inactive
+                                    Present
+
+                                                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                     17 of 32
+
+                                  There are only five laser retroreflector locations on the Moon that are known to meter-
+                            level accuracy [67]. This sparsity means these points are too disperse and rare to use
+                            for evaluating the positional accuracy of regional CMs. Additionally, a sufficiently high-
+                            resolution and accurately georeferenced global basemap or DTM is not currently available
+                            for evaluating positional accuracy. While using NAC DTMs would seem like an obvious
+                            choice for this type of analysis, many NAC CMs do not overlap existing NAC DTMs.
+                            Expanding on the work of Wagner et al. [49,67], we performed an analysis of positional
+                            offsets in all NAC CMs using the ISIS findfeatures tool. We conducted this analysis on 5037
+                            points across a total of 645 released and unreleased NAC CMs, with 4858 points returning
+                            valid data. Of these points, 1408 of them contained five or more images obtained while
+                            the MIMU was active and 131 of them contained five or more images obtained during the
+                            Mapping Orbit. Comparisons to Mapping Orbit images and images collected while the
+                            MIMU was active are preferred, as these images have the best mean positional accuracy,
+                            with Mapping Orbit images being preferred over Frozen Orbit images with the MIMU
+                            active (Table 3). Additionally, the more images that a point is compared to, the more
+                            accurate the positional offset information is assumed to be, as the intrinsic error within the
+                            comparison images should average out as more images are used in the comparison. For
+                            the purpose of this work, we used the cut off value of five images from Wagner et al. [49].
+
+                                  When comparing NAC CMs to five or more NAC images collected while the MIMU
+                            was active, we find that the median positional error in our NAC CMs is <12 m in latitude
+                            and <5 m in longitude, with 95% of these points having a positional error of 42 m in
+                            latitude and <17 m in longitude. When compared to five or more NAC images collected
+                            during the Mapping Orbit, the median positional error is determined to be <10 m in latitude
+                            and <6 m in longitude, with 95% of these points having a positional error of <62 m in
+                            latitude and <40 m in longitude. This analysis is further expanded upon in Table 4.
+
+                            Table 4. Positional Error Statistics for the LROC NAC CMs with outliers included. A list of mosaics
+                            with positional offsets in the upper 2.5 percentile can be found in Table A4.
+
+           Median Latitude       All Points  All Points with      Points with          Points
+               Offset (m)                       5 Images      5 MIMU Images    with 5 Mapping
+                                     10.7
+  Median Longitude Offset (m)         3.8           12.6               11.2       Orbit Images
+            Mean Latitude            14.3            4.3                4.4
+               Offset (m)             5.4           16.3               15.0              9.4
+           Mean Longitude           198.0                                                5.2
+               Offset (m)            69.2            6.1                6.1             17.4
+                                     39.8           171.8              177.3
+  Maximum Latitude Offset (m)        15.2           69.2               59.7              8.1
+Maximum Longitude Offset (m)         13.6           43.6               42.0             170.8
+                                      6.1                                               52.8
+              95 Percentile         4858            16.9               16.9             61.7
+         Latitude Offset (m)
+                                                    14.5               14.6             39.6
+              95 Percentile
+        Longitude Offset (m)                         6.7                6.7             22.4
+ Standard Deviation of Latitude                     2487               1408
+                                                                                        11.1
+               Offset (m)                                                                131
+Standard Deviation of Longitude
+
+               Offset (m)
+          Number of Points
+
+                                  Because the positional accuracy of NAC images has varied throughout LROC's lifetime,
+                            it is important to understand the positional error of NAC CMs throughout the mission.
+                            To evaluate this, we separated estimated CM positional offsets by mosaic target date and
+                            the number of images used for comparison (Figures 8 and 9) and calculated associated
+
+                                                              https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                              18 of 32
+
+                             summary statistics (Tables 5­7). Positional error in NAC CMs tends to increase throughout
+                             the various phases of the LRO mission and is correlated with the positional error of
+                             uncontrolled NAC images for each operational phase.
+
+                             Figure 8. Box plots of latitude (top) and longitude (bottom) point offsets of NAC CMs (m, total
+                             m = 645) by all valid points containing any number of image comparisons (n, total n = 4858), separated
+                             by year. Vertical lines between 2011/2012 and 2018/2019 denote the three main operational phases
+                             (Mapping Orbit, Frozen Orbit with MIMU, and Frozen Orbit without MIMU). Note: the 2009 box and
+                             whisker plot consists of one Commissioning mosaic (NAC_ROI_APOLLO11HIA) with n = 6 points
+                             measured and one Mapping Orbit mosaic (NAC_ROI_EXPSITECLOB) with n = 8 points measured.
+
+                             Table 5. Positional error statistics for points compared to five or more images for the LROC NAC
+                             CMs, grouped by operational phase.
+
+        Median Latitude      Commissioning  Mapping Orbit  Frozen Orbit with MIMU    Frozen Orbit
+             Offset (m)                                                            Without MIMU
+                                     33.2           8.4                  14.5
+Median Longitude Offset (m)           3.2           4.9                   6.0              22.3
+          Mean Latitude              32.3           5.8                  11.2               6.5
+             Offset (m)               0.5           3.9                   4.4              20.1
+        Mean Longitude                 4             76                  1779
+             Offset (m)                                                                     4.1
+                                                                                           628
+        Number of Points
+
+                                                           https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                   19 of 32
+
+                             Figure 9. Box plots of latitude (top) and longitude (bottom) point offsets of NAC CMs (m, total
+                             m = 607) by all valid points containing five or more image comparisons (n, total n = 2487), separated
+                             by year. Vertical lines between 2011/2012 and 2018/2019 denote the three main operational phases
+                             (Mapping Orbit, Frozen Orbit with MIMU, and Frozen Orbit without MIMU). Note: the 2009 box
+                             and whisker plot consists of one Commissioning NAC CM mosaic (NAC_ROI_APOLLO11HIA)
+                             with n = 4 points measured and one Mapping Orbit mosaic (NAC_ROI_EXPSITECLOB) with
+                             n = 8 points measured.
+
+                             Table 6. Positional error statistics for points compared to five or more images for the 134 LROC NAC
+                             CMs made using a NAC DTM, grouped by operational phase.
+
+        Median Latitude      Commissioning  Mapping  Frozen Orbit with MIMU    Frozen Orbit
+             Offset (m)                                                      Without MIMU
+                                     33.2       3.4                11.7
+Median Longitude Offset (m)           3.2       2.5                 5.4              14.3
+          Mean Latitude              32.3       3.1                 9.4               7.1
+             Offset (m)               0.5       2.1                 4.1              12.9
+        Mean Longitude                 4        20                  421
+             Offset (m)                                                               6.0
+                                                                                      86
+        Number of Points
+
+                                                     https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                   20 of 32
+
+                             Table 7. Positional error statistics for points compared to five or more images for the LROC NAC
+                             CMs that do not contain a NAC DTM, grouped by operational phase.
+
+        Median Latitude      Commissioning  Mapping  Frozen Orbit with MIMU    Frozen Orbit
+             Offset (m)                                                      Without MIMU
+                                    N/A        10.2                15.4
+Median Longitude Offset (m)         N/A         5.9                 6.2              23.6
+          Mean Latitude             N/A         7.0                11.9               6.5
+             Offset (m)             N/A         4.5                 4.5              21.6
+        Mean Longitude                          56                 1358
+             Offset (m)                0                                              4.0
+                                                                                     542
+        Number of Points
+
+                             4.2. ShadowCam Controlled Mosaics
+
+                                   The positional error for uncontrolled ShadowCam images is similar to that of the
+                             LROC NAC, with Wagner et al. [65] reporting 95th percentile offset values for ShadowCam
+                             images of ~55 m.
+
+                                   Currently, there are not enough completed ShadowCam CMs to calculate statistically
+                             significant positional error values for ShadowCam CMs. However, as all ShadowCam
+                             CMs are shifted to the best available LDEM, the center of these mosaics should be within
+                             one pixel of the highest resolution LDEM available for the target site (typically 10­20 m)
+                             (Table A2) [40,41,57,58,65].
+
+                             5. Jigsaw Residuals
+
+                                   As discussed above in Section 3.4. Control Networks, we use jigsaw to apply a bundle
+                             adjustment to the images used in the mosaic, reducing image boundary mismatches and
+                             aligning images to the ground source [14]. Jigsaw simultaneously updates spacecraft loca-
+                             tion and motion through least squares regression of the ground and tie points in a control
+                             network [14]. As part of this regression, residual values are calculated for every measure
+                             in the control network, as is a summary measurement of remaining error in a typical
+                             observation, known as "sigma0". We can use these values to assess the overall accuracy of
+                             a bundle adjustment, with lower values indicating a more successful bundle adjustment.
+
+                                   As the sigma0 value provides a general estimate of the effectiveness of the bundle
+                             adjustment, it is the first data point we use to evaluate the effectiveness of a jigsaw solution.
+                             A sigma0 value of 1.0 or less suggests that any errors in the control network are purely
+                             due to random noise; we investigate any solution with a sigma0 value greater than 1.0 for
+                             potential registration errors. In certain cases, we release mosaics with sigma0 values greater
+                             than 1.0; however, this is rare and only in circumstances where relative image offsets are
+                             within tolerance and the sigma0 value is resistant to lowering despite multiple attempts.
+                             Figure 10 shows the distribution of sigma0 values in our NAC and ShadowCam mosaics.
+
+                                   We assess the residual values of the individual points to evaluate the accuracy of
+                             the bundle adjustment on a point-per-point basis. The closer the residual value is to 0,
+                             the closer the point matches the modeled solution. When assessing issues with a control
+                             network, we investigate points with high residual values first, as these points are the most
+                             likely to have been misregistered by pointreg and may need to be modified or removed.
+                             These auto-registration errors are more common in ShadowCam CMs as pointreg struggles
+                             to accurately register control points placed by autoseed near edges of illuminated areas in
+                             ShadowCam images due to the more variable lighting within a scene. As displayed in
+                             Figure 11, the 1st and 99th percentile residuals are largely within a -2.5-to-2.5-pixel range
+                             for our NAC mosaics and within a -1.0-to-1.0-pixel range for our ShadowCam mosaics.
+                             However, we have only completed 17 ShadowCam CMs at this time.
+
+                                                     https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525            21 of 32
+
+                            (a)  (b)
+
+                            Figure 10. Distribution of sigma0 values in our CMs. (a) Distribution of sigma0 values in our NAC
+                            CMs. All but 10 NAC mosaics have a sigma0 value of 1.0 or less, with the mean value of all sigma0
+                            values being 0.41. (b) Distribution of sigma0 values in our ShadowCam CMs. As of this point, only
+                            17 ShadowCam CMs have been completed. These mosaics have a mean sigma0 of 0.27.
+
+                            (a)  (b)
+
+                            Figure 11. Distribution of the 1st and 99th percentile residual values (in pixels) for our CMs, as
+                            reported in the mosaics' bundleout.txt file. (a) Distribution of residuals in our NAC CMs. (b) Distri-
+                            bution of residuals in our ShadowCam CMs.
+
+                            6. Common Artifacts
+
+                            6.1. NAC Controlled Mosaics
+
+                                  Some common artifacts that appear in NAC CMs are diagonal noise, crosstrack oscil-
+                            lations, and gaps in image overlaps.
+
+                                  Recently, we have observed a diagonal noise pattern in NAC images dating back to
+                            2016. The noise occurs every 15 pixels and is fixed in amplitude regardless of the image
+                            signal. As this noise has been present since 2016, this noise may appear in NAC CMs that
+                            contain images from 2016 onwards. Starting in the summer of 2024, we implemented a
+                            correction to this noise as part of our NAC calibration process for CMs.
+
+                                  First observed in March 2015 in NAC image M1167874395L, some NAC images
+                            throughout LROC's lifetime contain extreme crosstrack oscillations that begin abruptly and
+                            fade out downtrack. We attribute this to camera vibrations caused by micro-dynamics, and
+                            the LROC team continues to investigate it. Depending on the severity of the oscillations,
+                            mosaics that contain these images may have the regions affected by oscillations nulled
+                            out (Figure 12). However, due to the relative rarity of these artifacts, we currently do not
+                            attempt any corrections for these images.
+
+                                 https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  22 of 32
+
+                            Figure 12. An 800 pixel by 800 pixel section of NAC image M1167874395L centered at line no. 23,047
+                            and sample no. 3037. Crosstrack oscillation begins abruptly at line no. 22,616, near the top of the
+                            image, and dissipates downwards. This is thought to be caused by spacecraft micro-dynamics, but
+                            the cause and possible mitigations are still being investigated.
+
+                            6.2. ShadowCam Controlled Mosaics
+                                  Most common ShadowCam image artifacts are discussed in detail in Humm et al. [53];
+
+                            however, some key artifacts may affect the usability of ShadowCam CMs. The borders of
+                            some ShadowCam CMs may include transparent pixels that cut into regions with usable
+                            data (Figure 13). These regions exist due to changes in bounds of shadowed terrain
+                            between orbits, and the treatment of HIS pixels post map-projection by ISIS. While we try
+                            to minimize these effects with image ordering, it is not always possible to remove them.
+
+                                  Some ShadowCam images acquired during January and February 2023 have crosstrack
+                            data loss due to X-band downlink issues, causing some lines to have an abundance of low in-
+                            strument saturation (LIS) pixels, a special ISIS pixel type which the ShadowCam team uses
+                            to represent missing data due to limitations in the data transmission pipeline [16­18,68].
+                            These LIS pixels primarily occur in ShadowCam CMs that contain images from January and
+                            February 2023. It is possible these LIS pixels appear in ShadowCam mosaics with images
+                            targeted after February 2023, but it is significantly less likely. This issue is most noticeable
+                            in a mosaic's associated products, such as residual plots, as our tools for creating these
+                            products were not designed to handle missing data. Finally, the first column in each of the
+                            ShadowCam channels in an image contains pixels with a lower-than-normal DN value be-
+                            cause some signal is transferred from the bias pixels, rather than the illuminated pixels [53].
+
+                                  Some NAC and ShadowCam images contain pixels with significantly higher signal
+                            than the surrounding pixels. We believe that these artifacts are caused by cosmic rays hitting
+                            the instrument's charge-coupled devices (CCDs). Due to ShadowCam's CCDs having
+                            230× more surface area of electrically active pixels than the NAC's, this is significantly
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                             23 of 32
+
+                            more common in ShadowCam images than NAC images [69]. Currently, there is no
+                            correction for cosmic-ray-induced artifacts.
+
+                            Figure 13. The poleward edge of shadowcam_cmosaic_faustini02_p871s0879_summer_12pm cen-
+                            tered on -87.56N 76.45E. Due to the change in illumination conditions between orbits, the bounds
+                            of the shadowed terrain have shifted, resulting in transparent HIS pixels cutting into regions of
+                            usable data.
+
+                            7. Product Usage and Science
+
+                                  By connecting multiple images into a large, seamless mosaic with similar pixel scale
+                            and illumination conditions, we can use CMs to facilitate multiple mission planning and
+                            science applications. CMs are particularly useful for planning spacecraft landings and
+                            surface operations as these mosaics facilitate detailed analysis of surface features greater
+                            than five meters, hazard detection, and accurate coordinate determination over a region
+                            larger than a single image or image pair (see Section 4. Positional Error Analysis) [49].
+                            Mission planners can also use CMs to determine rock abundance, an indicator for landing
+                            site hazardousness [70].
+
+                                  CMs are also vital to mapping efforts, with scientists able to create detailed regional
+                            lunar geologic and geomorphic maps of large areas of the Moon with a single image mo-
+                            saic [71­73]. The ability to map small lunar features (<10 m) within the appropriate geologic
+                            context is often complicated by poor image alignment and varying illumination conditions
+                            between images. Our CMs attempt to mitigate image alignment issues and differences in
+                            lighting conditions across the region, allowing scientists to accurately map and measure
+                            small terrain features. Furthermore, CMs at different illumination conditions aid mapping
+                            by emphasizing different surface features; low-incidence/high-sun-angle CMs emphasize
+                            variations in surface albedo and high-incidence/low-sun-angle CMs emphasize changes
+                            in topography. This is especially important in crater counting, as different illumination
+                            geometries can reveal and hide different features, especially small features [74]. Addition-
+                            ally, using well-controlled images reduces the likelihood of craters being duplicated or
+                            completely hidden, which can result in an inaccurate crater size-frequency distribution
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                                                             24 of 32
+
+                            (CSFD) measurement due to craters not being visible (i.e., in shadow or not being enhanced
+                            by much lighting) or crater diameters being inaccurately measured [36,74]. This is more
+                            apparent for small craters and count areas, which decreases the accuracy of absolute model
+                            ages (AMA) for a given unit or landform [75].
+
+                            8. Conclusions and Future Work
+
+                                  We outline a systematic photogrammetric pipeline for the creation of regional lunar
+                            CM products. This paper describes our pre-processing, control network, bundle adjustment,
+                            photometric correction, and mosaicking methodology, and provides the parameters used
+                            for each of these steps. Additionally, we present our methodologies for assessing the
+                            absolute accuracies in ShadowCam and LROC NAC regional CMs.
+
+                                  Furthermore, we have provided an in-depth analysis of the bundleout errors and
+                            positional accuracy of our CM products in order to provide scientists and mission planners
+                            with accurate estimations of the margin of error associated with our CM products. Most
+                            of the bundleout residuals in our NAC CMs are less than 2.5 pixels and less than 1 pixel
+                            in our ShadowCam CMs at the 99th percentile. We have yet to thoroughly analyze the
+                            overall positional offset of our ShadowCam CMs; however, the median positional offsets of
+                            our NAC CMs are <12 m in latitude and <5 m in longitude, with each mosaic's potential
+                            error comparable to the images used to create the mosaic. We have listed mosaics with
+                            extraneously high absolute positional errors in Table A4, and the LROC team is working to
+                            reduce these errors. Our team will continue to evaluate and modify our methodology to
+                            improve both relative and absolute accuracies.
+
+                                  Moreover, while we discussed the acceptable tolerances for image accuracy, we did
+                            not conduct a comprehensive analysis on the distribution of image-to-image offsets within
+                            LROC NAC and ShadowCam CMs. A new quantitative evaluation of image-to-image
+                            offsets is ongoing and the results will be presented in a future study.
+
+                                  While the methodology we have described in this paper was specifically designed
+                            for LROC NAC and ShadowCam CMs, these methods should also be largely applicable
+                            to produce regional controlled mosaics on other large planetary bodies as well, although
+                            adaptations to the ISIS definition files and the jigsaw parameters will need to be made for
+                            known and estimated positional accuracies and variations in how images overlap. Minimal
+                            adaptations will likely be required for other pushbroom sensors with comparable resolu-
+                            tions, such as the Mars Reconnaissance Orbiter (MRO) [76] Context Camera (CTX) [77] and
+                            High-Resolution Imaging Science Experiment (HiRISE) [78] instruments.
+
+                            9. Data Availability
+
+                                  We release CMs as reduced data records (RDRs) under their respective instrument's
+                            PDS archive every three months. The most recent release at the time of submission was
+                            in December 2025. In addition to each instrument's respective PDS archive, all released
+                            CMs can be found using various online resources, including the new data portal located at
+                            https://data.im-ldi.com/ [68]. The data portal contains both LROC NAC and ShadowCam
+                            RDRs, located, respectively, under the LROC PDS (RDR) and ShadowCam PDS (RDR) tab,
+                            and users can search for CMs using a variety of parameters, such as name, location, and
+                            pixel scale.
+
+                                  As of December 2025, we have released 743 LROC NAC ROI mosaics. For the LROC
+                            NAC CMs, the Intuitive Machines PDS archive is located at https://pds.lroc.im-ldi.com/
+                            data/LRO-L-LROC-5-RDR-V1.0/LROLRC_2001/DATA/BDR/NAC_ROI/ and contains
+                            each mosaic with its corresponding files. In addition to the LROC PDS node, the link
+                            https://data.lroc.im-ldi.com/lroc/rdr_product_select provides users with an additional
+                            way to access and download LROC RDR data. The associated shapefiles for a CM can
+
+                                                                                                                                https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                            25 of 32
+
+                            also be downloaded from this interface. To see these products projected on the Moon, in
+                            addition to the data portal, additional web map services (WMS) where LROC NAC CMs
+                            can also be accessed are Lunaserv (http://lunaserv.im-ldi.com/) [79] and ACT-REACT
+                            Quickmap (https://quickmap.lroc.im-ldi.com/). These web map services allow you to
+                            overlay other available data products with NAC ROI CMs to conduct geomorphic and
+                            scientific queries.
+
+                                  To date, there are 16 ShadowCam CMs released as of December 2025. The PDS archive
+                            for ShadowCam RDR products can be found at https://pds.shadowcam.im-ldi.com/.
+                            ShadowCam CMs are available at https://pds.shadowcam.im-ldi.com/derived/cmosaic/
+                            and on the Data Portal at https://data.im-ldi.com/mds.html.
+
+                            Author Contributions: Conceptualization, W.M.C., S.A.G. and M.R.H.; methodology, W.M.C., S.A.G.,
+                            M.R.H. and R.V.W.; software, W.M.C., S.A.G. and R.V.W.; validation, W.M.C. and S.A.G.; formal
+                            analysis, W.M.C. and S.A.G.; investigation, W.M.C. and S.A.G.; resources, M.S.R.; data curation,
+                            W.M.C. and S.A.G.; writing--original draft preparation, W.M.C., S.A.G. and M.R.H.; writing--review
+                            and editing, all authors; visualization, W.M.C. and S.A.G.; supervision, M.R.H. and N.F.C.; project
+                            administration, W.M.C. and S.A.G.; and funding acquisition, M.S.R. All authors have read and agreed
+                            to the published version of the manuscript.
+
+                            Funding: This work was funded by the National Aeronautics and Space Administration under the
+                            Lunar Reconnaissance Orbiter project, contract No. NNG07EK00C and contract No. 80GSFC25C0006,
+                            and under the ShadowCam project, contract No. NNH17CG00C. The APC was funded by the
+                            National Aeronautics and Space Administration under the Lunar Reconnaissance Orbiter project,
+                            contract No. 80GSFC25C0006.
+
+                            Data Availability Statement: All LROC NAC and ShadowCam Controlled Mosaics, and associated
+                            products, are/will be available in their respective PDS Archives following an embargo from the
+                            date of image acquisition in accordance with contractual obligations. All other data are available
+                            upon request.
+
+                            Acknowledgments: We are grateful to the team members whose work supported the development
+                            of the LROC NAC and ShadowCam CM products. This paper is dedicated to the memory of Jessica
+                            Walsh, whose efforts helped guide the development of lunar controlled mosaics. We also appreciate
+                            the continued support from the broader LROC and ShadowCam teams.
+
+                            Conflicts of Interest: The authors declare no conflicts of interest.
+
+                            Abbreviations
+
+                            The following abbreviations are used in this manuscript:
+
+                            LROC   Lunar Reconnaissance Orbiter Camera
+                            LRO    Lunar Reconnaissance Orbiter
+                            NAC    Narrow Angle Camera
+                            DTM    Digital Terrain Model
+                            ROI    Region of Interest
+                            NAC-L  Narrow Angle Camera Left
+                            NAC-R  Narrow Angle Camera Right
+                            KPLO   Korea Pathfinder Lunar Orbiter
+                            ISIS   Integrated Software for Imagers and Spectrometers
+                            USGS   United States Geological Survey
+                            mpp    Meters per Pixel
+                            FOV    Field of View
+                            CM     Controlled Mosaic
+                            PSR    Permanently Shadowed Region
+                            SNR    Signal-to-Noise Ratio
+
+                                                                                      https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                  26 of 32
+
+                            OHRC       Orbiter High Resolution Camera
+                            LUTI       Lunar Terrain Imager
+                            TDI        Time Delay Integration
+                            EDR        Experimental Data Record
+                            PDS        Planetary Data System
+                            NAIF       Navigation and Ancillary Information Facility
+                            SPICE      Spacecraft Planet Instrument C-matrix Events
+                            DEM        Digital Elevation Model
+                            LOLA       Lunar Orbiter Laser Altimeter
+                            SLDEM2015  LRO Lunar Orbiter Laser Altimeter DEM coregistered with Selene Data
+                            GLD100     Global Lunar Digital Terrain Model 100 m
+                            LDEMs      LOLA Lunar DEMs
+                            SPK        Spacecraft Position Kernels
+                            IAK        Instrument Addendum Kernel
+                            DN         Digital Number
+                            HIS        High Instrument Saturation
+                            RMS        Root Mean Squared
+                            MIMU       Miniature Inertial Measurement Unit
+                            LIS        Low Instrument Saturation
+                            CCD        Charge-Coupled Devices
+                            CSFD       Crater Size Frequency Distribution
+                            AMA        Absolute Model Age
+                            MRO        Mars Reconnaissance Orbiter
+                            CTX        MRO Context Camera
+                            HiRISE     High-Resolution Imaging Science Experiment
+                            RDR        Reduced Data Record
+                            WMS        Web Map Service
+
+                            Appendix A. Definition Files
+
+                            Table A1. Definition files used in our CM production pipeline. Our older CMs may have been
+                            made with different definition files. Notably, older CMs often had reduced XSpacing and YSpacing
+                            parameters in the autoseed definition file. This resulted in a control network with a significantly higher
+                            point density, however we have since determined that these denser control networks minimally
+                            improved the overall accuracy of the mosaic, while significantly increasing the processing time.
+
+                            Autoseed Definition File:       Photomet Parameters File:
+
+                            Group = PolygonSeederAlgorithm  Object = NormalizationModel
+                                                               Group = Algorithm
+                            Name       = Strip                 Name = Mixed
+                                                               Incmat = 87.0
+                            MinimumThickness = 0               Albedo = 0.05
+                                                               Incref = 0.0
+                            MinimumArea = 20                   Thresh = 10E30
+                                                               EndGroup
+                            XSpacing   = 750
+                                                            EndObject
+                            YSpacing   = 1500               Object = PhotometricModel
+
+                            End_Group                          Group = Algorithm
+                                                                  Name = HapkeHen
+                                                                  Wh = 0.278906221
+                                                                  Hh = 0.0438
+                                                                  B0 = 1.0
+                                                                  Theta = 10.0
+                                                                  HG1 = -0.229315607
+                                                                  HG2 = 0.0
+
+                                                               EndGroup
+                                                            EndObject
+
+                                                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                                27 of 32
+
+                                 Table A1. Cont.
+
+                                 Pointreg Definition File:                    Qnet Registration Definition File
+
+                                 Object = AutoRegistration                    Object = AutoRegistration
+
+                                 Group = Algorithm                                           Group = Algorithm
+
+                                      Name              = MaximumCorrelation                 Name           = MaximumCorrelation
+
+                                      Tolerance = 0.7                                        Tolerance = 0.4
+
+                                      ReductionFactor = 2                                    ReductionFactor = 2
+
+                                      Gradient = Sobel                                       Gradient       = Sobel
+
+                                 End_Group                                    End_Group
+
+                                 Group = PatternChip                                         Group = PatternChip
+
+                                      Samples = 51                                           Samples = 51
+
+                                      Lines       = 151                                      Lines          = 151
+
+                                      ValidPercent = 52                                      ValidPercent = 52
+
+                                      ValidMinimum = 0.001                                   ValidMinimum = 0.001
+
+                                      MinimumZScore = 1.0                                    MinimumZScore = 1.0
+
+                                 End_Group                                                   End_Group
+
+                                 Group = SearchChip                                          Group = SearchChip
+
+                                      Samples = 201                                          Samples = 201
+
+                                      Lines = 421                                            Lines = 421
+
+                                      ValidPercent = 52                                      ValidPercent = 52
+
+                                      ValidMinimum = 0.001                                   ValidMinimum = 0.001
+
+                                 End_Group                                                   End_Group
+
+                                 Group = SurfaceModel                                        Group = SurfaceModel
+
+                                      DistanceTolerance = 1.5                                DistanceTolerance = 1.5
+
+                                      WindowSize            =7                               WindowSize            =7
+
+                                 End_Group                                                   End_Group
+
+                                 End_Object                                   End_Object
+
+                                 End                                          End
+
+                                 Appendix B. DTMs and Their Corresponding A Priori + Sigma Values
+
+                                 Table A2. Information on the DTMs used in the CM production pipeline. Table adapted from Wagner
+                                 et al. [49].
+
+Latitude                    DTM                   Link                      Latitude Sigma   Longitude Sigma           Radius Sigma
+ Range
+  Any           LROC NAC or            https://data.lroc.im- ldi.com/lroc/  DTM Pixel Scale  DTM Pixel Scale       (LOLA RMS reported in
+            ShadowCam DTM, if                     rdr_product_select                 15               15              DTM ReadMe) ×3
+0 ± 79                                                                               15
+0 ± 60              available          https://data.lroc.im- ldi.com/lroc/                                                       40
+                    GLD100                    view_rdr/WAC_GLD100                    15
+ 75­90            (~100 mpp)                                                                            15             8
+                  SLDEM2015              https://astrogeology.usgs.gov/
+75­90 S            (~60 mpp)            search/map/Moon/LRO/LOLA/                                       15             6
+
+60­90 N        LDEM (30 mpp)                Lunar_LRO_LOLAKaguya_
+75­90 N                                    DEMmerge_60N60S_512ppd
+80­90 N   LDEM_60N_60MPP_ADJ
+83­90 N             (60 mpp)          https://imbrium.mit.edu/BROWSE/
+                                         LOLA_GDR/POLAR/NORTH_
+          LDEM_75N_30MPP_ADJ                              POLE/
+                    (30 mpp)
+                                      https://imbrium.mit.edu/BROWSE/
+          LDEM_80N_20MPP_ADJ             LOLA_GDR/POLAR/SOUTH_
+                    (20 mpp)                              POLE/
+
+          LDEM_83N_10MPP_ADJ                               https:
+                    (10 mpp)          //pgda.gsfc.nasa.gov/products/98
+
+                                                                                                        https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525                                                                                               28 of 32
+
+                                 Table A2. Cont.
+
+Latitude                    DTM                   Link               Latitude Sigma   Longitude Sigma          Radius Sigma
+ Range
+60­90 S   LDEM_60S_60MPP_ADJ                         https:
+                    (60 mpp)     //pgda.gsfc.nasa.gov/products/90
+75­90 S
+          LDEM_75S_30MPP_ADJ                         https:
+80­90 S             (30 mpp)     //pgda.gsfc.nasa.gov/products/81,
+
+83­90 S   LDEM_80S_20MPP_ADJ              plus more tiles at https:
+                    (20 mpp)     //pgda.gsfc.nasa.gov/products/78
+87­90 S
+          LDEM_83S_10MPP_ADJ
+                    (10 mpp)
+
+               ldem_87s_5mpp
+                     (5 mpp)
+
+                                 Appendix C. Jigsaw Parameters
+
+                                 Table A3. Typical parameters used in the jigsaw bundle adjustment procedure.
+
+                                      Jigsaw Parameter                                            Input
+
+                                          observations                                              Yes
+                                              radius                                                Yes
+                                                                                                    Yes
+                                       outlier_rejection                                        Positions
+                                             spsolve                                                 30
+                                                                                                   0.01
+                                 spacecraft_position_sigma                                          Yes
+                                    camera_angles_sigma                                             Yes
+                                            imagecsv                                                Yes
+                                           output_csv                                              True
+                                         residuals_csv                                              100
+                                          overexisting                                               0
+                                            ckdegree                                                All
+                                         cksolvedegree                                 <DTM latitude sigma>
+                                            camsolve                                  <DTM longitude sigma>
+                                    point_latitude_sigma                                <DTM radius sigma>
+                                   point_longitude_sigma                                           True
+                                     point_radius_sigma                                             yes
+                                       errorpropogation
+                                              update
+
+                                 Appendix D. Positional Outliers
+
+                                 Table A4. The following LROC NAC mosaics have median latitude or median longitude offset values
+                                 that are in the upper 2.5 percentile of the calculated positional median offset values as of December
+                                 2025. The following reported values are determined by taking the median value of all data points for
+                                 that mosaic containing all available images for that point. Mosaics with an absolute median latitude
+                                 offset of >47.5 m or an absolute median longitude offset of >21.9 m are reported here.
+
+                                     Mosaic ID                       Median Latitude                   Median Longitude
+                                                                         Offset (m)                         Offset (m)
+                                 AITKNCTRLOE
+                                 APOLLO14LOA                                 -4.4                                49.7
+                                 COPERNICLOB                               -166.1                               -2.4
+                                 DAEDALUSLOA                                -82.8                                28.6
+                                  EXPSITE4LOA                               -18.0                              -29.3
+                                  FINSEN__LOA                                                                    25.9
+                                  FRIGORISLOA                                66.4                                 5.7
+                                 GERLACHELOA                                -47.9                              -33.9
+                                 MANZINUSLOA                                -39.3                              -46.0
+                                 SCHAEBRLLOA                                -48.7                              -34.4
+                                                                            -19.1                               -3.2
+                                                                            -63.3
+
+                                                                                      https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  29 of 32
+
+References
+
+1. Laura, J.R.; Beyer, R.A. Knowledge inventory of foundational data products in planetary science. Planet. Sci. J. 2021, 2, 18.
+       [CrossRef]
+
+2. Archinal, B.; Weller, L.; Richie, J.; Lee, E.; Bennett, K.; Speyerer, E.; Tyburczy, T. Controlled High-Resolution LROC NAC Polar
+       Mosaics. In Proceedings of the 54th Lunar and Planetary Science Conference, The Woodlands, TX, USA, 13­17 March 2023.
+       Abstract 2333.
+
+3. Becker, K.J.; Robinson, M.S.; Becker, T.L.; Weller, L.A.; Turner, S.; Nguyen, L.; Selby, C.; Denevi, B.W.; Murchie, S.L.; McNutt, R.L.;
+       et al. Near Global Mosaic of Mercury. In Proceedings of the AGU Fall Meeting, San Francisco, CA, USA, 14­18 December 2009.
+       Abstract P21A-1189.
+
+4. Burnette, S.R.; Brown, H.M.; Henriksen, M.R.; Wagner, R.V.; Robinson, M.S.; Collins, W.; Grieser, S.; Boyd, A.K. LROC NAC
+       Candidate Artemis III Landing Sites Controlled Mosaics. In Proceedings of the Artemis III Candidate Landing Regions Workshop,
+       Virtual, 4­5 April 2023. Abstract 2039.
+
+5. Collins, W.M.; Brown, H.M.; Henriksen, M.R.; Wagner, R.V.; Boyd, A.K.; Robinson, M.S.; Chou, W.P.; Carr, N.F.; Grieser, S.A.;
+       Burnette, S.R.; et al. Optimized Illuminated Terrain Coverage of the Candidate Artemis III Landing Sites with NAC and
+       ShadowCam Controlled Mosaics. In Proceedings of the 55th Lunar and Planetary Science Conference, The Woodlands, TX, USA,
+       11­15 March 2024. Abstract 1775.
+
+6. Denevi, B.W.; Chabot, N.L.; Murchie, S.L.; Becker, K.J.; Blewett, D.T.; Domingue, D.L.; Ernst, C.M.; Hash, C.D.; Hawkins, S.E., III;
+       Keller, M.R.; et al. Calibration, projection, and final image products of MESSENGER's Mercury Dual Imaging System. Sp. Sci.
+       Rev. 2018, 214, 2. [CrossRef]
+
+7. Dickson, J.L.; Ehlmann, B.L.; Kerber, L.; Fassett, C.I. The Global Context Camera (CTX) Mosaic of Mars: A Product of Information-
+       Preserving Image Data Processing. Earth Sp. Sci. 2024, 11, e2024EA003555. [CrossRef]
+
+8. Edmundson, K.L.; Weller, L.A.; Becker, K.J.; Becker, T.L.; Rosiek, M.R.; Robinson, M.S.; Solomon, S.C. Preliminary Photogrammet-
+       ric Control of Messenger Orbital Images of Mercury. In Proceedings of the Geological Society of America Annual Meeting &
+       Exposition, Minneapolis, MN, USA, 9­12 October 2011; Volume 43, p. 267.
+
+9. Klem, S.M.; Henriksen, M.R.; Stopar, J.; Boyd, A.; Robinson, M.S. Controlled LROC Narrow Angle Camera High Resolution
+       Mosaics. In Proceedings of the 45th Lunar and Planetary Science Conference, The Woodlands, TX, USA, 17­21 March 2014.
+       Abstract 2885.
+
+10. Robbins, S.J.; Kirchoff, M.R.; Hoover, R.H. Fully Controlled 6 Meters per Pixel Mosaic of Mars's South Polar Region. Earth Sp. Sci.
+       2020, 7, e2019EA001054. [CrossRef]
+
+11. Robbins, S.J.; Kirchoff, M.R.; Hoover, R.H. Fully controlled 6 Meters per Pixel Equatorial Mosaic of Mars from Mars Reconnaissance
+       Orbiter Context Camera Images, Version 1. Earth Sp. Sci. 2023, 10, e2022EA002443. [CrossRef]
+
+12. Kim, J.; Lin, S.-Y.; Xiao, H. Remote Sensing and Data Analyses on Planetary Topography. Remote Sens. 2023, 15, 2954. [CrossRef]
+13. Brown, D.C. A Solution to the General Problem of Multiple Station Analytical Stereotriangulation. In RCA Data Reduction Technical
+
+       Report No. 43; D. Brown Associates, Inc.: Melbourne, FL, USA, 1958.
+14. Edmundson, K.L.; Cook, D.A.; Thomas, O.H.; Archinal, B.A.; Kirk, R.L. Jigsaw: The ISIS3 Bundle Adjustment for Extraterrestrial
+
+       Photogrammetry. ISPRS Ann. Photogramm. Remote Sens. Spat. Inf. Sci. 2012, I-4, 203­208. [CrossRef]
+15. Triggs, B.; McLauchlan, P.F.; Hartley, R.I.; Fitzgibbon, A.W. Bundle adjustment--A modern synthesis. In Vision Algorithms: Theory
+
+       and Practice; Triggs, B., Zisserman, A., Szeliski, R., Eds.; Springer: Berlin/Heidelberg, Germany, 2000; Volume 1883, pp. 298­372.
+       [CrossRef]
+16. Anderson, J.A.; Sides, S.C.; Soltesz, D.L.; Sucharski, T.L.; Becker, K.J. Modernization of the Integrated Software for Imagers and
+       Spectrometers. In Proceedings of the 35th Lunar and Planetary Science Conference, League City, TX, USA, 15­19 March 2004.
+       Abstract 2039.
+17. Laura, J.; Acosta, A.; Addair, T.; Adoram-Kershner, L.; Alexander, J.; Alexandrov, O.; Alley, S.; Anderson, D.; An-
+       derson, J.; Anderson, J.; et al. Integrated Software for Imagers and Spectrometers. Zenodo. 2022. Available online:
+       https://doi.org/10.5281/zenodo.2563341 (accessed on 26 January 2026).
+18. Sides, S.C.; Becker, T.L.; Edmundson, K.L.; Backer, J.W.; Wilson, T.J.; Weller, L.A.; Humphrey, I.R.; Bery, K.L.; Shepherd, M.R.;
+       Hahn, M.A.; et al. The USGS Integrated Software for Imagers and Spectrometers (ISIS 3) Instrument Support, New Capabilities,
+       and Releases. In Proceedings of the 48th Lunar and Planetary Science Conference, The Woodlands, TX, USA, 20­24 March 2017.
+       Abstract 2739.
+19. Dial, G.; Grodecki, J. IKONOS accuracy without ground control. In Proceedings of the ISPRS Commission I Mid-Term Symposium,
+       Denver, CO, USA, 10­15 November 2002.
+20. Grodecki, J.; Dial, G. IKONOS geometric accuracy validation. In Proceedings of the ISPRS Commission I Mid-Term Symposium,
+       Denver, CO, USA, 10­15 November 2002.
+21. Grodecki, J.; Dial, G. Block adjustment of high-resolution satellite images described by rational polynomials. Photogramm. Eng.
+       Remote Sens. 2003, 69, 59­68. [CrossRef]
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  30 of 32
+
+22. Fawdon, P.; Orgel, C.; Adeli, S.; Balme, M.; Calef, F.J.; Davis, J.M.; Frigeri, A.; Grindrod, P.; Hauber, E.; Deit, L.; et al. The
+       high-resolution map of Oxia Planum, Mars; the landing site of the ExoMars Rosalind Franklin rover mission. J. Maps. 2024, 20,
+       2302361. [CrossRef]
+
+23. Fergason, R.L.; Hare, T.M.; Mayer, D.P.; Galuszka, D.M.; Redding, B.L.; Smith, E.D.; Shinaman, J.R.; Cheng, Y.; Otero, R.E.
+       Mars 2020 Terrain Relative Navigation Flight Product Generation: Digital Terrain Model and Orthorectified Image Mosaics. In
+       Proceedings of the 51st Lunar and Planetary Science Conference, The Woodlands, TX, USA, 16­20 March 2020. Abstract 2020.
+
+24. Henriksen, M.R.; Manheim, M.R.; Burns, K.N.; Seymour, P.; Speyerer, E.J.; Deran, A.; Boyd, A.K.; Howington-Kraus, E.; Rosiek,
+       M.R.; Archinal, B.A.; et al. Extracting accurate and precise topography from LROC narrow angle camera stereo observations.
+       Icarus 2017, 283, 122­137. [CrossRef]
+
+25. Manheim, M.R.; Henriksen, M.R.; Robinson, M.S.; Kerner, H.R.; Karas, B.A.; Becker, K.J.; Chojnacki, M.; Sutton, S.S.; Blewett, D.T.
+       High-Resolution Regional Digital Elevation Models and Derived Products from MESSENGER MDIS Images. Remote Sens. 2022,
+       14, 3564. [CrossRef]
+
+26. Miller, S.B.; Walker, A.S. Further developments of Leica digital photogrammetric systems by Helava. ACSM/ASPRS Annu. Conv.
+       Expo. 1993, 3, 256­263.
+
+27. Miller, S.B.; Walker, A.S. Die Entwicklung der digitalen photogrammetrischen Systeme von Leica und Helava. Z. Photogramm.
+       Fernerkund. 1995, 63, 4­16.
+
+28. Moratto, Z.M.; Broxton, M.J.; Beyer, R.A.; Lundy, M.; Husmann, K. Ames Stereo Pipeline, NASA's Open Source Automated
+       Stereogrammetry Software. In Proceedings of the 41st Lunar and Planetary Science Conference, The Woodlands, TX, USA, 1­5
+       March 2010. Abstract 2364.
+
+29. Beyer, R.A.; Alexandrov, O. The Ames Stereo Pipeline: NASA's Open Source Software for Deriving and Processing Terrain Data.
+       Earth Sp. Sci. 2018, 5, 537­548. [CrossRef]
+
+30. Robinson, M.S.; Brylow, S.M.; Tshimmel, M.; Humm, D.; Lawrence, S.J.; Thomas, P.C.; Denevi, B.W.; Bowman-Cisneros, E.; Zerr,
+       J.; Ravine, M.A.; et al. Lunar Reconnaissance Orbiter Camera (LROC) Instrument Overview. Sp. Sci. Rev. 2010, 105, 81­124.
+       [CrossRef]
+
+31. Robinson, M.S.; Brylow, S.M.; Caplinger, M.A.; Carter, L.M.; Clark, M.J.; Denevi, B.W.; Estes, N.M.; Humm, D.C.; Mahanti, P.;
+       Peckham, D.A.; et al. ShadowCam Instrument and Investigation Overview. J. Astron. Sp. Sci. 2023, 40, 149­171. [CrossRef]
+
+32. Chowdhury, A.R.; Saxena, M.; Kumar, A.; Joshi, S.R.; Amitabh; Dage, A.; Mittal, M.; Kirkire, S.; Desai, J.; Shah, D.; et al. Orbiter
+       high resolution camera onboard Chandrayaan-2 orbiter. Curr. Sci. 2019, 118, 560­565. [CrossRef]
+
+33. Youk, Y.; Ryu, D.; Yoon, J. High-resolution terrain imager development and performance evaluation for lunar exploration. Appl.
+       Opt. 2024, 63, 221­227. [CrossRef]
+
+34. Mahanti, P.; Williams, J.P.; Robinson, M.S.; Wagner, R.; Mazarico, E.; Henriksen, M.; Brown, H.; Kumari, N. Dynamic Secondary
+       Illumination in Permanent Shadows within Artemis III Candidate Landing Regions. Planet. Sci. J. 2024, 5, 62. [CrossRef]
+
+35. Grieser, S.; Henriksen, M.; Wagner, R.; Mahanti, P.; Manheim, M.; Robinson, M. Investigation of Lunar Polar Regions using
+       ShadowCam Mosaics. In Proceedings of the 45th COSPAR Scientific Assembly, Busan, Republic of Korea, 13­21 July 2024.
+       Abstract B3.1-0010-24.
+
+36. Martin, A.C.; Gray, P.E.; Henriksen, M.R.; Robinson, M.S. LROC NAC Feature Mosaics: An Effective Tool for Lunar Investigations.
+       In Proceedings of the 4th Planetary Data Workshop, Flagstaff, AZ, USA, 18­20 June 2019. Abstract 7077.
+
+37. Bland, M.T.; Martin, E.S.; Patthoff, A. Increasing the usability and accessibility of Voyager 2 images of Triton. Planet. Sci. J. 2024, 5,
+       112. [CrossRef]
+
+38. Acton, C.H., Jr. Ancillary data services of NASA's Navigation and Ancillary Information Facility. Planet. Sp. Sci. 1996, 44, 65­70.
+       [CrossRef]
+
+39. Barker, M.K.; Mazarico, E.; Neumann, G.A.; Zuber, M.T.; Haruyama, J.; Smith, D.E. A new lunar digital elevation model from the
+       Lunar Orbiter Laser Altimeter and SELENE Terrain Camera. Icarus 2016, 273, 346­355. [CrossRef]
+
+40. Barker, M.K.; Mazarico, E.; Neumann, G.A.; Smith, D.E.; Zuber, M.T.; Head, J.W. Improved LOLA Elevation Maps for South Pole
+       Landing Sites: Error Estimates and Their Impact on Illumination Conditions. Planet. Sp. Sci. 2021, 203, 105119. [CrossRef]
+
+41. Barker, M.K.; Mazarico, E.; Neumann, G.A.; Smith, D.E.; Zuber, M.T.; Head, J.W.; Sun, X. A New View of the Lunar South Pole
+       from the Lunar Orbiter Laser Altimeter (LOLA). Planet. Sci. J. 2023, 4, 183. [CrossRef]
+
+42. Barker, M.K.; Mazarico, E.; Neumann, G.A.; Smith, D.E.; Zuber, M.T.; Head, J.W.; Sun, X. Large-scale roughness properties of
+       the Lunar North and South Polar Regions as Measured by the Lunar Orbiter Laser Altimeter (LOLA). Planet. Sci. J. 2025, 6, 83.
+       [CrossRef]
+
+43. Scholten, F.; Oberst, J.; Matz, K.-D.; Roatsch, T.; Wählisch, M.; Speyerer, E.J.; Robinson, M.S. GLD100: The near-global lunar 100 m
+       raster DTM from LROC WAC stereo image data. J. Geophys. Res. 2012, 117, E00H17. [CrossRef]
+
+44. Smith, D.E.; Zuber, M.T.; Jackson, G.B.; Cavanaugh, J.F.; Neumann, G.A.; Riris, H.; Sun, X.; Zellar, R.S.; Coltharp, C.; Connelly,
+       J.; et al. The Lunar Orbiter Laser Altimeter Investigation on the Lunar Reconnaissance Orbiter Mission. Sp. Sci. Rev. 2010, 150,
+       209­241. [CrossRef]
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  31 of 32
+
+45. Mazarico, E.; Rowlands, D.D.; Neumann, G.A.; Smith, D.E.; Torrence, M.H.; Lemoine, F.G.; Zuber, M.T. Orbit determination of
+       the Lunar Reconnaissance Orbiter. J. Geod. 2012, 86, 193­207. [CrossRef]
+
+46. Mazarico, E.; Goossens, S.J.; Lemoine, F.G.; Neumann, G.A.; Torrence, M.H.; Rowlands, D.D.; Smith, D.E.; Zuber, M.A. Improved
+       Orbite Determination of Lunar Orbiters with Lunar Gravity Fields Obtained by the Grail Mission. In Proceedings of the 44th
+       Lunar and Planetary Science Conference, The Woodlands, TX, USA, 18­22 March 2013. Abstract 2414.
+
+47. Smith, D.E. LRO Raw Radio Science Data Products, LRO-L-RSS-1-TRACKING-V1.0 (Dataset); Ver 1; NASA Planetary Data System:
+       Pasadena, CA, USA, 2010. [CrossRef]
+
+48. Acton, C.; Bachman, N.; Semenov, B.; Wright, E. A look towards the future in the handling of space science mission geometry.
+       Planet. Space Sci. 2018, 150, 9­12. [CrossRef]
+
+49. Wagner, R.V.; Henriksen, M.R.; Manheim, M.R.; Meyer, H.M.; Banks, M.E.; Malaret, E.; Mazarico, E.; Speyerer, E.J.; Robinson,
+       M.S. Where is That Crater? Best Practices for Obtaining Accurate Coordinates from LROC NAC Data. Planet. Sci. J. 2024, 5, 157.
+       [CrossRef]
+
+50. Humm, D.C.; Tschimmel, M.; Brylow, S.M.; Mahanti, P.; Tran, T.N.; Braden, S.E.; Wiseman, S.; Danton, J.; Eliason, E.M.; Robinson,
+       M.S. Flight Calibration of the LROC Narrow Angle Camera. Sp. Sci. Rev. 2016, 200, 431­473. [CrossRef]
+
+51. Wagner, R.V.; The LROC Team. Lunar Reconnaissance Orbiter Narrow Angle Camera Processing Guide. Ver 1.1.2.; Zenodo. 2025.
+       Available online: https://zenodo.org/records/15392665 (accessed on 26 January 2026).
+
+52. Isbell, C.E.; Becker, K.J.; Kestay, L.; Sides, S.; Kirk, R.L.; Archinal, B.A.; Anderson, J.A. Light Time and Stellar Aberration
+       Corrections in ISIS, Status and Looking Ahead. In Proceedings of the 46th Lunar and Planetary Science Conference, The
+       Woodlands, TX, USA, 16­20 March 2015. Abstract 2719.
+
+53. Humm, D.C.; Kinczyk, M.J.; Brylow, S.M.; Wagner, R.V.; Speyerer, E.J.; Estes, N.M.; Mahanti, P.; Boyd, A.K.; Robinson, M.S.
+       Calibration of ShadowCam. J. Astron. Sp. Sci. 2023, 40, 173­197. [CrossRef]
+
+54. ShadowCam Team. shadowcam_edr_cal. 2023. Available online: https://www.shadowcam.im-ldi.com/software (accessed on 26
+       January 2026).
+
+55. Manheim, M.R.; Henriksen, M.R.; Wagner, R.V.; Michaud, C.H.; The ShadowCam Team. ShadowCam digital Terrain Models of
+       Permanently Shadowed Regions. In Proceedings of the 55th Lunar and Planetary Science Conference, The Woodlands, TX, USA,
+       11­15 March 2024. Abstract 1294.
+
+56. Bailey, A.M.; Martin, A.C.; Grey, P.E.; Henriksen, M.R.; Robinson, M.S.; The LROC Team. LROC NAC Feature Mosaics: A
+       Powerful Tool for Lunar Landing Missions. In Proceedings of the 5th Planetary Data Workshop, Virtual, 28 June­2 July 2021.
+       Abstract 5142.
+
+57. Grieser, S.G.; Collins, W.M.; Henriksen, M.R.; Mahanti, P.; Robinson, M.S. ShadowCam Controlled Mosaics: A Valuable Data
+       Product for High-Resolution Lunar Mapping. In Proceedings of the 56th Lunar and Planetary Science Conference, The Woodlands,
+       TX, USA, 10­14 March 2025. Abstract 2523.
+
+58. Mazarico, E.; Neumann, G.A.; Smith, D.E.; Zuber, M.T.; Torrence, M.H. Illumination conditions of the lunar polar regions using
+       LOLA topography. Icarus 2011, 211, 1066­1081. [CrossRef]
+
+59. Henriksen, M.R.; Gojic, D.; Gray, P.E.; Wagner, R.V.; Robinson, M.S. Regional LROC NAC Controlled Mosaics and Absolute
+       Accuracy Assessement. In Proceedings of the 2nd Planetary Data Workshop, Flagstaff, AZ, USA, 8­11 June 2015. Abstract 7033.
+
+60. Burnette, S.R.; Henriksen, M.R.; Wagner, R.V.; Robinson, M.S. Analysis of LROC NAC Controlled Mosaic Uncertainty. In
+       Proceedings of the 6th Planetary Data Workshop, Flagstaff, AZ, USA, 26­28 June 2023. Abstract 7034.
+
+61. Hapke, B.W. Bidirectional reflectance spectroscopy: 1. Theory. J. Geophys. Res. 1981, 86, 3039­3054. [CrossRef]
+62. Hapke, B. Bidirectional reflectance spectroscopy: 3. Corrections for macroscopic roughness. Icarus 1984, 59, 41­59. [CrossRef]
+63. Hapke, B. Bidirectional reflectance spectroscopy: 4. The extinction coefficient and the opposition effect. Icarus 1986, 67, 264­280.
+
+       [CrossRef]
+64. Boyd, A.K.; Robinson, M.S.; Stopar, J.D. LROC NAC Photometric Analysis: A Global Solution and Local Applications. In
+
+       Proceedings of the 45th Lunar and Planetary Science Conference, The Woodlands, TX, USA, 17­21 March 2014. Abstract 2826.
+65. Wagner, R.V.; Speyerer, E.J.; Robinson, M.S. Cartographic Accuracy of ShadowCam Images. In Proceedings of the 55th Lunar and
+
+       Planetary Science Conference, The Woodlands, TX, USA, 11­15 March 2024. Abstract 2357.
+66. Speyerer, E.J.; Wagner, R.V.; Robinson, M.S.; Licht, A.; Thomas, P.C.; Becker, K.; Anderson, J.; Brylow, S.M.; Humm, D.C.;
+
+       Tschimmel, M. Pre-flight and on-orbit geometric calibration of the Lunar Reconnaissance Orbiter Camera. Sp. Sci. Rev. 2016, 200,
+       357­392. [CrossRef]
+67. Wagner, R.V.; Nelson, D.M.; Plescia, J.B.; Robinson, M.S.; Speyerer, E.J.; Mazarico, E. Coordinates of anthropogenic features on the
+       Moon. Icarus 2017, 283, 92­103. [CrossRef]
+68. Estes, N.M.; Bowley, K.S.; Hoppe, R.; Leland, J.; Silva, V.; Robinson, M.S. Shedding Light: A First Look at ShadowCam PDS Data.
+       In Proceedings of the 55th Lunar and Planetary Science Conference, The Woodlands, TX, USA, 11­15 March 2024. Abstract 1543.
+69. Speyerer, E.J.; Robinson, M.S.; Humm, D.C.; Estes, N.M.; Silva, V.H.; Wagner, R.V.; Mahanti, P.; Brylow, S.M. Geometric calibration
+       of the ShadowCam instrument on the Korea Pathfinder Lunar Orbiter. J. Astron. Sp. Sci. 2024, 41, 249­270. [CrossRef]
+
+                            https://doi.org/10.3390/rs18030525
+Remote Sens. 2026, 18, 525  32 of 32
+
+70. Golombek, M.; Rapp, D. Size-frequency distributions of rocks on Mars and Earth analog sites: Implications for future landed
+       missions. J. Geophys. Res. 1997, 102, 4117­4129. [CrossRef]
+
+71. Surkov, Y.; Yuriy, S.; Vadym, K.G.; Urs, M.l.; Sergey, V. Lunar spinels in the Aristarchus crater and cobra head. Planet. Sp. Sci.
+       2024, 240, 105831. [CrossRef]
+
+72. Williams, J.-P.; Mahanti, P.; Robinson, M.S.; Wagner, R.V.; Chertok, M.; Schörghofer, N.; Mazarico, E.; Denevi, B.W.; Li, S.; Paige,
+       D.A. The Faustini Permanently Shadowed Region on the Moon. Planet. Sci. J. 2024, 5, 209. [CrossRef]
+
+73. Carli, C.; Giacomini, L.; Serventi, G.; Sgavetti, M. Geological Map of the Proclus Crater: A Study Case to Integrate Composition
+       and Morpho-Stratigraphic Mapping on the Moon. Remote Sens. 2025, 17, 3786. [CrossRef]
+
+74. Wilcox, B.B.; Robinson, M.S.; Thomas, P.C.; Hawke, B.R. Constraints on the depth and variability of the lunar regolith. Meteorit.
+       Planet. Sci. 2025, 40, 695­710. [CrossRef]
+
+75. van der Bogert, C.H.; Michael, G.; Kneissl, T.; Hiesinger, H.; Pasckert, J.H. Effects of Count Area Size on Absolute Model Ages
+       Derived from Random Crater Size-Frequency Distributions. In Proceedings of the 46th Lunar and Planetary Science Conference,
+       The Woodlands, TX, USA, 16­20 March 2015. Abstract 1742.
+
+76. Zurek, R.W.; Smrekar, S.E. An overview of the Mars Reconnaissance Orbiter (MRO) science mission. J. Geophys. Res. 2007,
+       112, E05S01. [CrossRef]
+
+77. Malin, M.C.; Bell, J.F., III; Cantor, B.A.; Caplinger, M.A.; Calvin, W.M.; Clancy, R.T.; Edgett, K.S.; Edwards, L.; Haberle, R.M.;
+       James, P.B.; et al. Context Camera Investigation on board the Mars Reconnaissance Orbiter. J. Geophys. Res. 2007, 112, E05S04.
+       [CrossRef]
+
+78. McEwen, A.S.; Eliason, E.M.; Bergstrom, J.W.; Bridges, N.T.; Hansen, C.J.; Delamere, W.A.; Grant, J.A.; Gulick, V.C.; Herkenhoff,
+       K.E.; Keszthelyi, L.; et al. Mars Reconnaissance Orbiter's High Resolution Imaging Science Experiment (HiRISE). J. Geophys. Res.
+       2007, 112, E05S02. [CrossRef]
+
+79. Estes, N.M.; Hanger, C.D.; Licht, A.A.; Cisneros, E. Lunaserv Web Map Service: History, Implementation Details, Development,
+       and Uses. In Proceedings of the 44th Lunar and Planetary Science Conference, The Woodlands, TX, USA, 18­22 March 2013.
+       Abstract 2609.
+
+Disclaimer/Publisher's Note: The statements, opinions and data contained in all publications are solely those of the individual
+author(s) and contributor(s) and not of MDPI and/or the editor(s). MDPI and/or the editor(s) disclaim responsibility for any injury to
+people or property resulting from any ideas, methods, instructions or products referred to in the content.
+
+                            https://doi.org/10.3390/rs18030525
+

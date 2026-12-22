@@ -22,7 +22,7 @@ import time
 
 import numpy as np
 
-from sim.orbital_map import landmark_r95_m
+from sim.orbital_map import landmark_r95_m, with_map_err
 from sim.settings import CameraModel
 
 R95_FIX_M = 2.8            # draft Table 1, traverse 3: 95th percentile after a fix
@@ -36,7 +36,7 @@ class StandinNav:
         self.s = settings
         self.rng = rng
         self.half_fov = math.radians(settings.hfov_deg) / 2
-        self.map_r95 = landmark_r95_m()
+        self.map_r95 = landmark_r95_m(with_map_err(settings))
         self.view_max_m = CameraModel().gate_m    # farthest rim "seen": CameraNav's gate (A24 sec. III-E2)
 
     def start(self, est_xy, sigma_m, crater_map):

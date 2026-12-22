@@ -474,7 +474,7 @@ SETTINGS = (("density", DENSITY_RAMP, "craters per km$^2$"), ("spacing", SPACING
 
 def fig_home(batches, path, standin):
     """Share of Scouts home with the reserve against drift, by crater density and by fix spacing."""
-    fig, ax = drift_axes(len(batches), 2, 7.2, 2.6 * len(batches), sharey=True)
+    fig, ax = drift_axes(len(batches), 2, 7.2, 2.6 * len(batches) + 0.4, sharey=True)
     for a, (name, so) in zip(ax, batches):
         for p, (key, ramp, unit) in zip(a, SETTINGS):
             xs = sorted({s["drift"] for s in so})
@@ -485,7 +485,9 @@ def fig_home(batches, path, standin):
             p.set_ylim(0, 1.05)
             p.yaxis.set_major_formatter(lambda v, _: f"{v:.0%}")
             row_title(p, name, "by crater density" if key == "density" else "by fix spacing", len(batches) > 1)
-            p.legend(title=unit, frameon=False, fontsize=7, title_fontsize=7, loc="upper right")
+            if p in ax[0]:      # above the column, clear of every bar
+                p.legend(title=unit, frameon=False, fontsize=7, title_fontsize=7, ncols=3, loc="lower left",
+                         bbox_to_anchor=(0, 1.1), borderaxespad=0)
         a[0].set_ylabel("Scouts home with the reserve")
     drift_save(fig, path, standin)
 
@@ -548,8 +550,9 @@ def fig_miss(batches, path, standin):
                 at = j + (i - (len(dens) - 1) / 2) * 0.25 + np.linspace(-0.07, 0.07, len(v))
                 p.plot(at, v, "o", ms=5, color=DENSITY_RAMP[i], mec="white", mew=0.6)
         p.axhline(find, color=INK2, lw=1.2, ls=(0, (4, 3)), zorder=1)
-        p.annotate(f"dock found within {find:g} m (assumed)", (1, find), xycoords=("axes fraction", "data"),
-                   textcoords="offset points", xytext=(0, -9), ha="right", fontsize=7, color=INK2)
+        if p is ax[0][0]:       # the baseline's panel, the one with no points under the line at the right
+            p.annotate(f"dock found within {find:g} m (assumed)", (1, find), xycoords=("axes fraction", "data"),
+                       textcoords="offset points", xytext=(0, -9), ha="right", fontsize=7, color=INK2)
         p.set_yscale("log")
         p.set_yticks([1, 3, 10, 30, 100, 300], ["1", "3", "10", "30", "100", "300"])
         p.minorticks_off()

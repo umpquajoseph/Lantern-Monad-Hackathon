@@ -64,7 +64,7 @@ def one(z, kind, cm, drift, seed):
         while k < len(F) and F[k, 0] <= T[i, 0] + 1e-6:
             a, b, h = st[k], st[k + 1], F[k, 3]
             if kind == "joint":
-                if b > a or cm.joint_p_miss < 1:
+                if b > a or cm.missing_rims:
                     f.update_all(pts[a:b], comp[a:b], h)
             elif kind == "reloc":
                 f.update(pts[a:b].astype(float), comp[a:b], h)

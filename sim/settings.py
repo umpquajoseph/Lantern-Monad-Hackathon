@@ -94,6 +94,8 @@ class Settings:
                                   "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
+    missing_rims: int = S(0, "with fix_scoring all_craters, 1: a mapped crater that should show close ahead and does "
+                             "not counts against a position (docs/spec.md 'Rules on trial'). 0: it counts for nothing")
     filter_recovery: str = S("none", "'none': A24 Alg. 2 as published. 'augmented_mcl': Thrun, Burgard and Fox "
                                      "(2005), Probabilistic Robotics, Table 8.3, fresh particles when images stop "
                                      "matching (sim/camera/pf.py). 'relocate': a filter that trusts an image only as "
@@ -474,8 +476,11 @@ class CameraModel:
                                  "bench/camera/rim_pieces.py: scatter of a real piece's marks about its rim")
     joint_piece_rms_m: tuple = S(((7.0, 0.26), (9.0, 0.26), (11.0, 0.31), (13.5, 0.33)),
                                  "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
-    joint_p_miss: float = S(1.0, "chance that a mapped crater close ahead (reloc_see_m, reloc_see_deg) shows no rim, "
-                                 "scored by the all_craters filter; 1 scores nothing")
+    missing_rims: int = S(0, "1: the all_craters filter also weighs the mapped craters a frame should show and does "
+                             "not (Settings.missing_rims)")
+    joint_p_miss: float = S(0.13, "bench/recovery/miss_rate.py: share of mapped craters close ahead (reloc_see_m, "
+                                  "reloc_see_deg) that show no rim from the true pose, 378 looks on three grounds; "
+                                  "from 20 m or more off, about 70%")
     joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
                                           "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
                                           "a long memory would lean on that; bench/camera/track_replay.py --wander")

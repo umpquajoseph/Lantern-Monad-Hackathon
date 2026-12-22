@@ -22,6 +22,8 @@ open as several hypotheses (Reid 1979, multiple hypothesis tracking):
   same likelihood spread over the ground at the density of craters the map is expected to lack; a false
   rim's follows from the odds that a piece like it is real (CameraModel.joint_odds). An unmapped
   crater seen clearly becomes a landmark of its hypothesis. A piece that fits no crater moves nothing.
+- With missing_rims, a mapped crater a hypothesis expects close ahead and the frame does not show weighs
+  that hypothesis down by the measured chance of a miss.
 - The joint_hypotheses heaviest are kept; near-identical ones are merged.
 """
 from __future__ import annotations
@@ -246,15 +248,15 @@ def _children(X, P, lid, n, H, near, nm, SM, pts, K, si, ss, mid, lam_new, e_fal
 
 
 @nb.njit(cache=True)
-def _missing(X, P, lid, n, H, near, nm, SM, sure, sr, K, ch, sh, see0, see1, cos_half, lmiss, out):
-    """Log-weight of the mapped craters each hypothesis expects to see and the frame does not show. A crater
+def _missing(X, P, lid, n, H, near, nm, SM, sure, sr, K, ch, sh, see0, see1, cos_half, out):
+    """out[h, c]: hypothesis h expects to see mapped crater near[c] and the frame does not show it. A crater
     counts when the near point of its rim lies see0 to see1 m ahead and within the view's half angle even at
     1 sigma of its range from the Scout; it is shown when a point of a likely rim lies within 2 sigma (and at
     least 2 m) of its circle. sure: those points, relative to the Scout; sr the scatter of a real piece."""
     M = np.zeros((3, 3))
     for h in range(H):
-        out[h] = 0.0
         for c in range(len(near)):
+            out[h, c] = False
             slot = -1
             for s in range(n[h]):
                 if lid[h, s] == near[c]:
@@ -282,8 +284,7 @@ def _missing(X, P, lid, n, H, near, nm, SM, sure, sr, K, ch, sh, see0, see1, cos
                 if abs(math.hypot(sure[a, 0] - q[0], sure[a, 1] - q[1]) - q[2]) <= tol:
                     shown = True
                     break
-            if not shown:
-                out[h] += lmiss
+            out[h, c] = not shown
 
 
 @nb.njit(cache=True)
@@ -333,6 +334,7 @@ class JointFilter:
         self.X[0, :2] = mean
         self.P[0, [0, 1, 2, 3], [0, 1, 2, 3]] = [sigma ** 2, sigma ** 2, self.drift ** 2, self.drift ** 2]
         self.w, self.h, self._est = np.ones(1), 1, None
+        self.missed = [frozenset()]     # the craters each hypothesis has already been weighed down for
 
     def move(self, dx, dy):
         d = math.hypot(dx, dy)
@@ -389,20 +391,27 @@ class JointFilter:
         return n
 
     def _weigh_missing(self, sure, ch, sh):
-        """Weigh the hypotheses by the mapped craters that should show in this frame and do not."""
+        """Weigh the hypotheses by the mapped craters that should show in this frame and do not. A crater missed
+        once is mostly missed again (bench/recovery/miss_rate.py), so it counts once in a hypothesis."""
         cm = self.cm
         m, r95 = self._estimate()
         lo, hi = cm.reloc_see_m
         near = np.flatnonzero(np.hypot(self.map[:, 0] - m[0], self.map[:, 1] - m[1])
                               < hi + self.mu0[:, 2] + 1.5 * r95 + 5.0)
-        if not len(near) or self.h < 2:
+        if not len(near):
             return
         pts = np.concatenate(sure) if sure else np.zeros((0, 2))
-        out = np.zeros(self.h)
+        out = np.zeros((self.h, len(near)), np.bool_)
         _missing(self.X, self.P, self.lid, self.n, self.h, near, self.mu0[near], self.prior_P,
                  np.ascontiguousarray(pts), cm.joint_piece_rms_m[-1][1], len(pts), ch, sh, lo, hi,
-                 math.cos(math.radians(cm.reloc_see_deg)), math.log(cm.joint_p_miss), out)
-        w = self.w * np.exp(out - out.max())
+                 math.cos(math.radians(cm.reloc_see_deg)), out)
+        lw = np.zeros(self.h)
+        for h, k in zip(*np.nonzero(out)):
+            j = int(near[k])
+            if j not in self.missed[h]:
+                self.missed[h] = self.missed[h] | {j}
+                lw[h] += math.log(cm.joint_p_miss)
+        w = self.w * np.exp(lw - lw.max())
         self.w = w / w.sum()
         self._est = None
 
@@ -414,7 +423,7 @@ class JointFilter:
         matched = {}
         reach = cm.joint_piece_max_m + 12.0
         pcs = self.pieces(rover_xy, comp)
-        if cm.joint_p_miss < 1.0:
+        if cm.missing_rims:
             self._weigh_missing([p[:K] @ rot for p, K, _, _ in pcs], c, s)
         for pts, K, r, odds in pcs:
             w = pts @ rot
@@ -482,6 +491,7 @@ class JointFilter:
                     if len(kids) >= self.H:
                         break
             self.h = len(kids)
+            self.missed = [self.missed[q[4]] for q in kids]
             wt = np.array([q[5] for q in kids])
             self.w = wt / wt.sum()
             for i, q in enumerate(kids):

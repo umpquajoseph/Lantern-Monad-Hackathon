@@ -42,6 +42,8 @@ class CameraNav:
         self.st = Stereo(self.K, self.s, self.cm)
         if self.s.fix_scoring:
             self.cm = replace(self.cm, fix_scoring=self.s.fix_scoring)
+        if self.s.missing_rims:
+            self.cm = replace(self.cm, missing_rims=self.s.missing_rims)
         self.joint = self.cm.fix_scoring == "all_craters"
         if self.joint and self.s.filter_recovery != "none":
             raise ValueError("fix_scoring all_craters holds the belief itself; filter_recovery must be none")
@@ -141,7 +143,7 @@ class CameraNav:
         rs, hdg = fr["rims"], float(pose_true[2])
         prior = self.pf.mean()
         t1 = time.perf_counter()
-        upd = self.pf.update_all(rs.rover[:, :2], rs.comp, hdg) if rs.n else dict(pieces=0, hypotheses=0, matched=[])
+        upd = self.pf.update_all(rs.rover[:, :2], rs.comp, hdg) if rs.n or self.cm.missing_rims else dict(pieces=0, hypotheses=0, matched=[])
         t2 = time.perf_counter()
         used = bool(upd["matched"])
         self.tied = self.tied or used

@@ -153,7 +153,7 @@ def total(method, dens, spacing, drift, key="home"):
 
 
 # The passages that read the results; rewrite them when the numbers change their meaning.
-RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = MISS_TEXT = "==[Written when the batches are complete.]==^7"
+RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = MISS_TEXT = CLOSING_TEXT = "==[Written when the batches are complete.]==^7"
 if DONE:
     P, J, W, GAIN = R["published"], R["joint"], R["side"], R["side_vs_joint"]
     ALL_F, NEAR = (80, 108, 348), (80, 108)
@@ -187,6 +187,15 @@ if DONE:
         "Fixes spaced 348 m apart were less reliable: at the denser sites, at 2% and 3% drift, "
         f"{total('joint', (336, 1540), (348,), (2, 3))} of 12 Scouts returned, against "
         f"{total('joint', (336, 1540), NEAR, (2, 3))} of 24 with closer fixes.")
+    CLOSING_TEXT = (
+        "A Scout using the published method loses its position when it steers by its own estimate. At 2% wheel drift, none of "
+        f"{P['d2']['n']} simulated Scouts returned. Matching every image against the whole crater map brought "
+        f"{J['d2']['home']} of {J['d2']['n']} back with the same camera, so we adopt it as PROSPECT's navigation method. In "
+        "simulation it works within three limits: at least 336 mapped craters per km{sup:2}, wheel drift of 3% or less, and a fix planned "
+        f"every 108 m or less. Within them {total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts returned. Side cameras "
+        f"are the option if drift may reach 4%, where they raised the number returning from {J['d4']['home']} to "
+        f"{W['d4']['home']} of {W['d4']['n']}. Deposits logged by returning Scouts were placed within "
+        f"{J['finds_home']['p95']:.0f} m in 95% of cases, which gives a second Scout a small area to search before drilling.")
     mid = [sum(x[f"d{d}"]["home"] for d in (2, 3)) for x in (J, W)]
     gl = [sum(GAIN[f"d{d}"][k] for d in (2, 3)) for k in ("gained", "lost")]
     SIDE_TEXT = (
@@ -436,6 +445,10 @@ para("The Scouts are also too confident in their position. Averaged over all Sco
      "explain some of the losses at 4%^31.")
 
 heading("4.7 Technology Readiness and Risk", 12)
+para("NASA rates the maturity of a technology on a scale of technology readiness levels (TRL), from 1, where research is "
+     "beginning, to 9, where the technology has flown successfully. At TRL 2 a practical use has been proposed with "
+     "little experimental proof, at TRL 3 a proof of concept is built and studied, and at TRL 4 components are tested "
+     "together [17].")
 para("ShadowNav has been tested in simulation [2] and on real night-time stereo images from a field test [8], "
      "which we assess as TRL 3, with [8] ==possibly supporting TRL 4==^9. Map-wide matching, with or without side images, has run only in "
      "simulation, on rendered images, and we assess it ==at TRL 2==^9, as we do map refinement and deposit "
@@ -445,6 +458,14 @@ para("ShadowNav has been tested in simulation [2] and on real night-time stereo 
      "Scouts, and lamp and computer loads beyond the energy budget. They are addressed respectively by a drift "
      "requirement on the mobility system, by crater density as a site-selection criterion, by confirming every "
      "find with a second Scout, by the choice of registration method, and by the energy budget.")
+
+heading("4.8 Summary and Next Steps", 12)
+para(CLOSING_TEXT)
+para("Three actions follow for the team. The first is to ==count mapped craters==^16 at each candidate PSR and set a drift "
+     "limit of 3% for the wheels and odometry. The second is to test map-wide matching on ==night-time images of real "
+     "craters==^30 and time it on a ==flight-class computer==^17. The third is to repeat the sorties in ==other PSRs, "
+     "with drift that changes direction==^29, and to choose between fixed and turning side cameras once the ==exposure time of each image==^11 "
+     "is known.")
 
 # ------------------------------------------------------------------ references
 heading("References", 12)
@@ -479,6 +500,7 @@ refs = [
     "Analysts,” Icarus, 2014. doi:10.1016/j.icarus.2014.02.022.^26",
     "[16] Colaprete, A., “Volatiles Investigating Polar Exploration Rover,” Project Implementation Plan, NASA, "
     "NTRS 20210015009, 2021.",
+    "[17] NASA, “Technology Readiness Levels,” nasa.gov, accessed 22 Dec 2026.",
 ]
 for r in refs:
     p = para(r, align=WD_ALIGN_PARAGRAPH.LEFT, size=10)

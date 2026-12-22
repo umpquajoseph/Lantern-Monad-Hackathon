@@ -83,7 +83,15 @@ The Scouts are also too confident in their position. Averaged over all Scouts us
 
 ## 4.7 Technology Readiness and Risk
 
+NASA rates the maturity of a technology on a scale of technology readiness levels (TRL), from 1, where research is beginning, to 9, where the technology has flown successfully. At TRL 2 a practical use has been proposed with little experimental proof, at TRL 3 a proof of concept is built and studied, and at TRL 4 components are tested together [17].
+
 ShadowNav has been tested in simulation [2] and on real night-time stereo images from a field test [8], which we assess as TRL 3, with [8] <mark>possibly supporting TRL 4</mark><sup>9</sup>. Map-wide matching, with or without side images, has run only in simulation, on rendered images, and we assess it <mark>at TRL 2</mark><sup>9</sup>, as we do map refinement and deposit checks. <mark>The next step is to run it on night-time images of real craters, which the team's Earth mock-up could collect</mark><sup>30</sup>. The principal risks are wheel drift above the rate the method tolerates, a crater floor with too few mapped craters, a Scout whose bound is wrong, a dock registration error shared by all Scouts, and lamp and computer loads beyond the energy budget. They are addressed respectively by a drift requirement on the mobility system, by crater density as a site-selection criterion, by confirming every find with a second Scout, by the choice of registration method, and by the energy budget.
+
+## 4.8 Summary and Next Steps
+
+A Scout using the published method loses its position when it steers by its own estimate. At 2% wheel drift, none of 27 simulated Scouts returned. Matching every image against the whole crater map brought 20 of 27 back with the same camera, so we adopt it as PROSPECT's navigation method. It is dependable within limits: at least 336 mapped craters per km<sup>2</sup>, wheel drift of 3% or less, and a fix planned every 108 m or less. Within them 35 of 36 Scouts returned. Side cameras are the option if drift may reach 4%, where they raised the number returning from 1 to 13 of 27. Deposits logged by returning Scouts were placed within 9 m in 95% of cases, which gives a second Scout a small area to search before drilling.
+
+Three actions follow for the team. The first is to <mark>count mapped craters</mark><sup>16</sup> at each candidate PSR and set a drift limit of 3% for the wheels and odometry. The second is to test map-wide matching on <mark>night-time images of real craters</mark><sup>30</sup> and time it on a <mark>flight-class computer</mark><sup>17</sup>. The third is to repeat the sorties in <mark>other PSRs, with drift that changes direction</mark><sup>29</sup>, and to decide on side cameras once the <mark>exposure time of each image</mark><sup>11</sup> is known.
 
 ## References
 
@@ -118,6 +126,8 @@ ShadowNav has been tested in simulation [2] and on real night-time stereo images
 [15] Robbins, S. J., et al., “The Variability of Crater Identification among Expert and Community Crater Analysts,” Icarus, 2014. doi:10.1016/j.icarus.2014.02.022.<sup>26</sup>
 
 [16] Colaprete, A., “Volatiles Investigating Polar Exploration Rover,” Project Implementation Plan, NASA, NTRS 20210015009, 2021.
+
+[17] NASA, “Technology Readiness Levels,” nasa.gov, accessed 22 Dec 2026.
 
 ## Future work (not part of the draft)
 

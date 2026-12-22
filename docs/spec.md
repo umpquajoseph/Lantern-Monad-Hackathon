@@ -132,6 +132,12 @@ Approved in chat on 21 Dec 2026 as an innovation to test, off by default:
     relied on.
   - *Fix spacing:* unchanged. Drive frames correct the position but do not
     count as fixes, so the Scout drives the same half circles as before.
+- **Wide look** (`fix_wide_deg`, needs every crater in view). At each
+  image spot of a fix the Scout also turns the camera to either side and
+  scores those frames too. With 50° either side the three frames show 160°
+  where one shows 60°, so a Scout whose belief points the camera beside its
+  landmark still sees it, and more craters tie each fix to the map. The
+  angle is `assumed`. The turn costs no energy or time in the simulation.
 
 ## What Lantern produces
 

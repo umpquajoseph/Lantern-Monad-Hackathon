@@ -106,6 +106,29 @@ design choice, with how many landmarks it removes at each crater density.
   planar at crater scale. On the true ground the uphill landmark it was
   meant for still hid 5 to 6.5 m of its bowl from the mast.
 
+Approved in chat on 21 Dec 2026 as an innovation to test:
+
+- **Knowing it is lost, and recovering** (`filter_recovery=relocate`,
+  `sim/camera/relocate.py`). A24 sec. VI leaves both open. The Scout's
+  belief is held by a filter that differs from A24 Alg. 1 and 2 in five
+  ways, each using only what the Scout knows:
+  1. An image is scored against every mapped crater near each guess of
+     the position, not one planned landmark.
+  2. A rim the map does not explain leaves the belief alone. A24's update
+     lets it move and narrow the belief.
+  3. A mapped crater that should be close ahead and is not seen counts
+     against a guess.
+  4. Only rims within 10 m count. Beyond that a growing share of the
+     detector's marks lie on no true rim.
+  5. The 95% bound grows with distance driven, as the drift does, until an
+     image fits. The drift rate is held as slowly varying (over 1 km,
+     assumed).
+
+  The camera's drive frames (step 5) weigh the belief too. An image counts
+  as a fix only when a rim in it fits the landmark. The filter's gain leans
+  on item 5: A24's drift points one way for a whole sortie, and wheels on
+  real slopes may not.
+
 ## What Lantern produces
 
 - **Figure 1a.** Probability of returning with the reserve, and

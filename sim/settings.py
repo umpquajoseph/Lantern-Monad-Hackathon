@@ -84,8 +84,8 @@ class Settings:
                                          "circle (2 pi r), the way out to the circle included")
     filter_recovery: str = S("none", "'none': A24 Alg. 2 as published. 'augmented_mcl': Thrun, Burgard and Fox "
                                      "(2005), Probabilistic Robotics, Table 8.3, fresh particles when images stop "
-                                     "matching (sim/camera/pf.py). 'relocate': a second filter scores every image "
-                                     "against the whole map, tells when ShadowNav's is lost and puts it back "
+                                     "matching (sim/camera/pf.py). 'relocate': a filter that trusts an image only as "
+                                     "far as it fits the whole map, so its bound grows until one does "
                                      "(sim/camera/relocate.py; docs/spec.md 'Rules on trial'). A24 sec. VI names "
                                      "both as open")
     fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "
@@ -411,7 +411,7 @@ class CameraModel:
     reloc_particles: int = S(2000, NUMERICS + "; sim/camera/relocate.py")
     reloc_points: int = S(60, NUMERICS + "; rim points scored per image, spread evenly over those detected")
     reloc_range_m: float = S(10.0, "A24 Table 1: stereo is best at 0-10 m. Beyond 10 m a growing share of marks are on no true rim "
-                                   "(reloc_rim_share), 27% at 10-11 m and 75% at 14-17 m")
+                                   "(reloc_rim_share), 29% at 10-11 m and 76% at 14-17 m")
     reloc_rim_share: tuple = S(((6.0, 0.98), (8.5, 0.85), (10.5, 0.70), (13.0, 0.45), (15.5, 0.25)),
                                "bench/recovery/rim_reliability.py: share of detected rim points within 1.5 m of a true "
                                "crater rim, by range, over 3,008 frames of four paper5 sorties")

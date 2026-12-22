@@ -123,6 +123,9 @@ class Check:
         jump = np.abs(db - d_odo) > 0.05
         # a fix image's row repeats the step's time and odometer, with the fix number set
         at_img = (d_odo == 0) & (P[1:, C["fix"]] >= 0)
+        # with Settings.fix_scoring all_craters a drive frame corrects the belief too, in the step's own row
+        td = np.array([e["t"] for e in self.of("drive_image")], np.float32)
+        at_img |= np.isin(P[1:, C["t"]].astype(np.float32), td)
         stray = jump & ~at_img
         self.out(not stray.any(), "3b belief moves only by odometry and fixes",
                  f"{int(stray.sum())} belief jumps away from a fix image", [tuple(P[k + 1, [C['x'], C['y']]]) for k in np.flatnonzero(stray)[:5]])

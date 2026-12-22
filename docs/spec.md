@@ -109,6 +109,30 @@ design choice, with how many landmarks it removes at each crater density.
   planar at crater scale. On the true ground the uphill landmark it was
   meant for still hid 5 to 6.5 m of its bowl from the mast.
 
+Approved in chat on 21 Dec 2026 as an innovation to test, off by default:
+
+- **Every crater in view** (`fix_scoring=all_craters`,
+  `sim/camera/joint.py`). A24 scores an image against its one planned
+  landmark and takes that landmark's mapped position as exact. Here every
+  camera frame, drive frames included, is scored against every mapped
+  crater near the Scout, and the Scout's position and the crater map are
+  corrected together.
+  - *In view:* a rim piece is compared with each crater whose near side
+    could lie there given the current uncertainty. Pieces beyond 15 m, or
+    unlikely to be a real rim by their size and range, are left out
+    (odds fitted on world seed 1, checked on seed 2:
+    `bench/camera/rim_pieces.py`).
+  - *Map error:* a crater enters at its mapped position with the map's own
+    error. Repeated looks sharpen it; several craters average theirs.
+  - *Craters the map lacks:* each piece may also be an unmapped crater,
+    which then serves as a landmark, or a false rim, which moves nothing.
+    Several readings are kept open until later frames settle them.
+  - *Drift:* the filter infers the wheel drift from the fixes and forgets
+    it over 200 m of driving (assumed). A24's fixed drift direction is not
+    relied on.
+  - *Fix spacing:* unchanged. Drive frames correct the position but do not
+    count as fixes, so the Scout drives the same half circles as before.
+
 ## What Lantern produces
 
 - **Figure 1a.** Probability of returning with the reserve, and

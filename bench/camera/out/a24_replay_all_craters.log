@@ -11,6 +11,7 @@ loop: landmarks 652 (14.3 m) and 26 (8.7 m), 408 m apart
 loop: landmarks 652 (14.3 m) and 26 (8.7 m), 408 m apart
   loop     map exact   drift 2%: 4521 m, final error mean 7.21 sd 2.94 max 16.74 m, >5 m 80%, >10 m 20%; per survey error 6.7 -> 0.3 m (median), -1.00 m per image; inside r95 100% (170 s)
   loop     map exact   drift 3%: 4521 m, final error mean 16.98 sd 22.51 max 110.94 m, >5 m 100%, >10 m 60%; per survey error 10.1 -> 0.4 m (median), -1.33 m per image; inside r95 87% (166 s)
+  loop     map lantern drift 1%: 4521 m, final error mean 4.35 sd 2.29 max 9.50 m, >5 m 43%, >10 m 0%; per survey error 3.7 -> 1.7 m (median), -0.38 m per image; inside r95 100% (172 s)
   loop     map lantern drift 2%: 4521 m, final error mean 8.05 sd 2.62 max 13.26 m, >5 m 90%, >10 m 23%; per survey error 7.6 -> 2.3 m (median), -0.82 m per image; inside r95 100% (107 s)
   loop     map lantern drift 3%: 4521 m, final error mean 17.23 sd 14.09 max 81.38 m, >5 m 97%, >10 m 73%; per survey error 12.1 -> 2.6 m (median), -1.26 m per image; inside r95 83% (130 s)
   A24: Table 3 south vA 5loop, 2%: mean 13.0 m, sd 15.0, max 57.0, >5 m in 40%; Fig. 12c, 1%: never diverges

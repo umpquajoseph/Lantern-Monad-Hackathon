@@ -1,0 +1,1654 @@
+arXiv:1906.08826v3 [astro-ph.EP] 11 Mar 2020          Automated crater shape retrieval using
+                                                          weakly-supervised deep learning
+
+                                                 Mohamad Ali-Diba,b,e, Kristen Menouc,d, Alan P. Jacksonb,f, Chenchong
+                                                                              Zhuc,e, Noah Hammondb
+
+                                              aInstitut de recherche sur les exoplan`etes, D´epartement de physique, Universit´e de Montr´eal.
+                                                             2900 boul. E´douard-Montpetit, Montr´eal, Quebec, H3T 1J4, Canada
+
+                                              bCentre for Planetary Sciences, Department of Physical & Environmental Sciences, University
+                                                                  of Toronto Scarborough, Toronto, Ontario M1C 1A4, Canada
+
+                                                 cDepartment of Astronomy & Astrophysics, University of Toronto, Toronto, Ontario M5S
+                                                                                                3H4, Canada
+
+                                                dPhysics & Astrophysics Group, Dept. of Physical & Environmental Sciences, University of
+                                                      Toronto Scarborough, 1265 Military Trail, Toronto, Ontario, M1C 1A4, Canada
+
+                                                eCanadian Institute for Theoretical Astrophysics, University of Toronto, 60 St. George St,
+                                                                                  Toronto, Ontario M5S 3H8, Canada
+
+                                                  fSchool of Earth and Space Exploration, Arizona State University, 781 E. Terrace Mall,
+                                                                                          Tempe, AZ 85287, USA
+
+                                              Keywords: Moon; Crater Detection; Automation; Deep Learning
+
+                                              Corresponding authors:
+
+                                                  · M.A-D. malidib@astro.umontreal.ca
+
+                                              Preprint submitted to Elsevier  March 12, 2020
+Abstract
+
+    Crater ellipticity determination is a complex and time consuming task
+that so far has evaded successful automation. We train a state of the art
+computer vision algorithm to identify craters in Lunar digital elevation
+maps and retrieve their sizes and 2D shapes. The computational backbone
+of the model is MaskRCNN, an "instance segmentation" general framework
+that detects craters in an image while simultaneously producing a mask
+for each crater that traces its outer rim. Our post-processing pipeline then
+finds the closest fitting ellipse to these masks, allowing us to retrieve the
+crater ellipticities. Our model is able to correctly identify 87% of known
+craters in the longitude range we hid from the network during training and
+validation (test set), while predicting thousands of additional craters not
+present in our training data. Manual validation of a subset of these `new'
+craters indicates that a majority of them are real, which we take as an in-
+dicator of the strength of our model in learning to identify craters, despite
+incomplete training data. The crater size, ellipticity, and depth distribu-
+tions predicted by our model are consistent with human-generated results.
+The model allows us to perform a large scale search for differences in crater
+diameter and shape distributions between the lunar highlands and maria,
+and we exclude any such differences with a high statistical significance.
+The predicted test set catalogue and trained model are available here.
+
+                                                2
+1. Introduction
+
+    Craters are one of the dominant morphological structures on most so-
+lar system objects. Their numbers can be used as a diagnostic tool to esti-
+mate the relative surface age of airless objects, while their size distributions
+hold valuable information on the impactors (see, for example, reviews by
+Werner and Ivanov 2015; Fassett 2016). Finding new craters and retrieving
+their sizes has, however, generally been a manual process, and as such is
+rather time consuming, especially for smaller radii where the significantly
+larger number of craters makes the compilation of global databases diffi-
+cult. The impressive database of Martian craters published by Robbins and
+Hynek (2012), for example, took years to compile.
+
+    The usefulness of crater databases, combined with the time consuming
+nature of manual compilation, means that crater identification and cata-
+loguing has been the target of automation attempts for some time through
+a variety of methods such as early pattern recognition algorithms (Boud,
+1981), edge-detection (e.g. Emami et al., 2015), Hough transforms (e.g.
+Salamuni´ccar and Loncari´c, 2010), support-vector machines (e.g. Wetzler
+et al., 2005) and decision trees (e.g. Stepinski et al., 2012). Recently atten-
+tion has turned to neural networks as perhaps the most promising avenue
+(e.g. Cohen et al., 2016; Palafox et al., 2017). A neural network-based au-
+tomation method has been demonstrated recently by Silburt et al. (2019)
+who trained a convolutional neural network (CNN) in a UNET architecture
+("DeepMoon") to identify craters on the surface of the Moon with a re-
+
+                                                3
+call on known craters of 92%, and a false positive rate on newly identified
+ones of 11±7% (see also the techniques of Harris (2018); Christoff et al.
+(2018)).
+
+    Characterizing the shape and ellipticity distributions of craters, on the
+other hand, is another hard task that is yet to be decisively automated.
+Crater ellipticity is controlled mainly by the impact angle (Gault and Wedekind,
+1978; Melosh, 1989), and the surface's geophysical properties, and is hence
+useful in order to understand the obliquity history of bodies (Holo et al.,
+2018), the surface's geophysical properties (Elbeshausen et al., 2009, 2013),
+and improve age modeling (Liu et al., 2018). Historically, crater elliptic-
+ity was determined through slow and inefficient visual inspection (Schultz
+and Lutz-Garihan, 1982; Barlow, 1988; Bottke et al., 2000; Herrick and
+Forsberg-Taylor, 2003). It is only relatively recently that numerical meth-
+ods have been applied to the problem (Liu et al., 2018; Robbins and Hynek,
+2012; Robbins, 2019), and rarely en masse.
+
+    In this work we present a new method based on MaskRCNN, a neural
+network capable of identifying craters with accuracy comparable to Deep-
+Moon while simultaneously retrieving their shapes accurately. This allows
+for a large sample study of lunar crater ellipticities, and to automate sys-
+tematic searches for any dichotomies between craters of the highlands and
+of the maria.
+
+    We discuss our data sources, training set generation algorithm, methods
+and neural network architecture in section 2, present our results on crater
+
+                                                4
+size distribution, ellipticity, and depth in section 3, and finally conclude in
+section 4.
+
+2. Methods
+
+2.1. Data Preparation
+    All machine learning models needs to be trained on a significant amount
+
+of data in order to learn the specific task (in this case crater identification).
+In particular, convolutional neural networks (CNNs) like MaskRCNN are
+composed of sequential arrangements of simple non-linear functions - neu-
+rons - which have free parameters, and training a CNN means tuning these
+parameters to control the network's output. In addition, CNNs have exter-
+nal free hyperparameters such as how many times to pass the input dataset
+through the network during training (the number of "training epoch"), and
+regularization options to prevent overfitting.
+
+    The training data format, however, needs to be consistent with the neu-
+ral network's architecture. MaskRCNN works by searching for instances of
+specific objects (craters) in an image, and returns the bounding boxes con-
+taining the object in addition to the associated object masks. This implies
+that, for each training example, the input needs to be an image of the sur-
+face of the Moon containing one or more craters, while the training target
+is a series of independent masks, each covering an individual crater. This
+data format allows the network to learn to map a lunar surface image into
+crater masks containing all of the relevant shape information. In practice
+
+                                                5
+however, using actual optical images introduces the complex problem of
+shadows, and so we follow Silburt et al. (2019) in using digital elevation
+maps (DEMs) instead. This training data format is analogous to the one
+used by DeepMoon, and hence we use a slightly modified version of the
+data generation pipeline of Silburt et al. (2019), which we refer readers to
+for further details. This method generates training data by randomly crop-
+ping "poststamp" images representing local areas from a global digital ele-
+vation map of the Lunar Reconnaisance Orbiter (LRO) and Kaguya merged
+digital elevation model (Barker et al., 2016; LOLA Team and Kaguya Team,
+2015). This has a pixel scale of 512 pixels/degree, or 59 meters/pixel at
+the equator. The cropped image is transformed to an orthographic projec-
+tion using the Cartopy Python package and downsampled to 512 × 512
+pixels. The location of the cropped image is randomly selected with a uni-
+form distribution, and its size is randomly selected (before downsampling)
+from a log-uniform distribution with minimum and maximum bounds of
+1500 and 6500 pixels (before the second cropping mentioned below). The
+maximum size was chosen to keep distortion within the postage-stamp im-
+ages after re-projection to a minimum, while the minimum size was chosen
+to provide sufficient excess around the edge for the second cropping.
+
+    The key differences between our data processing pipeline and that of
+Silburt et al. (2019) are:
+
+    · We downsample the cropped images to 512 × 512 pixels instead of
+       256 × 256 pixels, as this allows for higher resolution instance masks,
+
+                                                6
+  leading to a better shape retrieval at the expense of increased memory
+  usage.
+
+· Since our ultimate goal is to retrieve the craters' shapes, we represent
+  the target craters (the CNN's output during the training process) as
+  binary full masks (disks) instead of the binary "empty" rings used in
+  DeepMoon. This is to preserve more information on the shapes and
+  facilitate ellipse fitting of the predicted masks in the postprocessing
+  phase (fitting an ellipse to a slightly noisy disk is easier than to a
+  distorted ring), and allows us to be consistent with MaskRCNN archi-
+  tecture that expects full masks.
+
+· Instead of the target being one image containing multiple crater bi-
+  nary rings, each crater now is contained within its own separate tar-
+  get image containing a binary mask. This allows in principle for the
+  detection of overlapping craters that would have partially (or com-
+  pletely) disappeared if their binary masks were present in the same
+  image.
+
+· We eliminated the padding along the edges of images, as we found
+  these to significantly affect ellipticity retrievals. This is done by trans-
+  forming a region about twice the width and height of the desired
+  512 × 512 pixels to an orthographic projection, then cropping the cen-
+  tral 512 × 512 pixels to obtain a padding-free image. This means that
+  each input image contains, to varying degrees, a larger portion of
+
+                                           7
+       lunar surface than those used by Silburt et al. (2019).
+
+    · In the test set, we separate highlands and maria craters when, for ex-
+       ample, calculating the diameter and ellipticity distributions for com-
+       parison purposes. However, this separation is only made for the test
+       set, not in the training set, and we use all craters when calculating
+       the recall and precision.
+
+    Note that the largest DEM section taken by the pipeline is 6500 pixels
+across, and this corresponds to a physical size of 383.5 km at 59 m/pixel.
+This acts as an upper limit to the diameter of craters the machine can find,
+which is reduced further by a factor 3 (to around 125 km) due to limitations
+on the maximum mask size in a given image as described in Section 2.3
+
+    The data used to construct the targets was obtained by merging the
+global crater dataset assembled by Povilaitis et al. (2018) using the LRO
+Wide Angle Camera (WAC) Global Lunar DEM, and, for diameters larger
+than 20 km, the global crater dataset assembled by Head et al. (2010) using
+the LOLA DEM. Hereafter this combined database is referred to as the P+H
+database.
+
+    Our training and validation sets span the region of the Moon between
+-60 and +180 degrees longitude, over the entire latitude range we are
+considering (-60 to +60 degrees), while the test set covers the remaining
+area (where many large lunar maria are present). Note that the lunar
+maria concentration is approximately centered at 0 longitude, mostly in
+
+                                                8
+the northern latitudes.
+    We note that during the final phases of writing this manuscript a new
+
+global dataset of craters was published by Robbins (2019) that includes
+craters with diameters down to 1-2 km. The database compiled by Rob-
+bins (2019) also contains significantly more craters at sizes larger than
+5 km than the P+H database. As discussed by Robbins (2019), this is be-
+cause they adopt a more liberal/inclusive approach to including surface
+features that may be craters, whereas Povilaitis et al. (2018) and Head
+et al. (2010) adopt a more conservative approach, including only features
+with a high degree of certainty of being a crater. While this means that the
+Robbins (2019) database may be more complete than the P+H database,
+it also means that it is likely to have more features whose interpretation
+as an impact structure might not be certain. For machine learning train-
+ing purposes, it can be better to use a less complete but more conservative
+database than a more complete one with a higher false positive rate, as the
+added false positives have the potential to confuse the algorithm.
+
+    In addition, the P+H database has the advantage of having been com-
+piled from a DEM like that which we are using for training our model,
+whereas the Robbins (2019) database was compiled using both optical im-
+ages and DEMs. It is possible that some craters might be clearer in optical
+images than in the DEM, and vice versa. For both of these reasons we chose
+to continue with the P+H database, but note that future authors may wish
+to try training with the Robbins (2019) database, especially if using optical
+
+                                                9
+images rather than a DEM. While we do not re-train the algorithm with the
+Robbins (2019) database, we do use it for comparison, as described in the
+later sections.
+
+    One caveat of the P+H database is that there is a slight deficit in the
+number of craters with diameters of around 20 km, at the boundary of
+the two constituent databases. Robbins (2019) provide a good analysis of
+this feature in the comparison of their new database to existing ones in
+the literature (including P+H). From figure 2 of Robbins (2019) we can
+make a rough estimate that this results in there being 10% fewer craters
+with diameters close to 20 km than one would expect. At this level it is not
+a dramatic problem, but it is nonetheless something we will return to in
+some of our later analysis.
+
+2.2. MaskRCNN
+    The central algorithm we use to identify craters and retrieve their shapes
+
+is MaskRCNN 1 (Mask Region Convolutional Neural Network, Girshick et al.
+(2013); He et al. (2017)).
+
+    This versatile framework was designed to detect, within any individual
+given image, multiple instances for objects of different classes (technically
+referred to as "object detection and instance segmentation"). For example,
+here the aim is to detect multiple craters (the class) in each image. Note
+
+    1https://github.com/facebookresearch/Detectron and https://github.com/
+matterport/Mask_RCNN
+
+                                               10
+that "under the hood" MaskRCNN is classifying each pixel, it is hence a
+"pixel-wise binary classifier". In this case, each pixel is classified as either
+(part of a) "crater" or "background".
+
+    MaskRCNN moreover simultaneously generates a "segmentation mask"
+for each detected instance. Here for example, for each crater it generates a
+mask covering it and tracing its rim (see Fig. 1 for examples.). The masks
+have the same rough shape as the crater, thus giving us shape information.
+Finally, each mask is contained within a well defined bounding box, giving
+us spatial information.
+
+    In practice we use the Matterport implementation of MaskRCNN, built
+with Keras Chollet (2015) on top of a Tensorflow Abadi et al. (2016)
+backend. We modified the default MaskRCNN setup to provide additional
+augmentation at training time: all images to the network are randomly
+flipped vertically and horizontally, and they may additionally be rotated
+by 90, 180 or 270 degrees. Image augmentation is used to increase the
+amount and variety of training data. Additional model configuration details
+can be found in Appendix A.
+
+    Our MaskRCNN is trained on a dataset of 1980 individual poststamp
+DEM images plus their masks. An additional 70 images and masks are
+used as a validation set. Each crater has its own individual mask and thus
+is effectively a single training example. As the median number of craters
+per image is 25 our training set therefore contains 50,000 training ex-
+amples. All model layers are trained for 80 epochs, using the standard
+
+                                               11
+Figure 1: Poststamp (DEM) image in our test set showing the identified craters bounded by
+the detection boxes, and their associated shape masks. The axis labels are pixel numbers.
+The numbers shown near craters are the detection certainty. This image shows that our
+algorithm successfully identified tens of craters across a large size spectrum, including
+overlapping and embedded cases. It also visibly retrieved deviations from circularity in
+its prediction masks. Our algorithm correctly identified 90% of all catalogued craters
+in the test set while retrieving size and ellipticity distributions consistent with manual
+techniques. While its performance decreases for large craters, this is a technical limitation
+that can be solved with more computational time, and we do not consider it a major issue
+due to the paucity of these craters. Our algorithm clearly separates overlapping craters
+in most cases, with a false identification rate due to overlap around 12% for craters with
+ellipticities between 1.2 and 2. Craters whose center lies off the edge (there are two good
+examples at the right-hand edge of this image) are typically not detected in individual
+poststamps, but this is mitigated by our sampling scheme as they will appear in other
+poststamps away from the edge.
+
+                                               12
+Stochastic Gradient Descent optimizer with a learning rate of 10-3. The
+model with the best validation performance on the standard MS COCO2
+mAP50 metric (mean Average Precision at an intersection over union, or
+Jaccard Index, of 0.5) is kept for predictions on the test set. In essence this
+is a maximization of mask overlap that also penalizes against false detec-
+tions.
+
+    Model weights are initialized with "MS COCO" pretrained values, so our
+training procedure can be seen as effectively fine-tuning a pretrained CNN
+to our specific dataset. This means that we took a model that is already
+capable (through earlier training) of detecting and classifying everyday ob-
+jects in an image (people, cars, etc..), and that already "knows" fundamen-
+tal concepts such as edges and natural world textures. By starting from
+this pretrained model, it is easier for the CNN to learn more complicated
+concepts such as crater rims.
+
+    Grey DEM images are fed to MaskRCNN as identically valued in each of
+the three RGB channels of the model. For better contrast, the images are
+pre-processed with the Contrast Limited Adaptive Histogram Equalization
+(CLAHE) algorithm, as implemented in the OpenCV library. In practice, we
+apply this contrast enhancement only on lightness (L-band) after an RGB
+to LAB color space transformation (see Appendix B for the detailed prepro-
+cessing algorithm). Note that prior to any other processing the source DEM
+
+    2http://cocodataset.org
+
+                                               13
+is downsampled from 16-bit greyscale to 8-bit greyscale, as in the Deep-
+Moon pipeline. This is to allow for the training set to fit on the GPU mem-
+ory. We emphasize, however, that 8-bit topography could wash out shallow
+impact craters which could significantly affect their detection, especially
+in cases when superposed impactors may display fairly subtle topography.
+Note that to calculate the craters depth (section 3.4), we use the original
+unprocessed DEMs where the pixel values are linear to elevation.
+
+2.3. Post-Processing
+    After visually inspecting our test set predictions, we found several (but
+
+rare) instances where the machine failed entirely, predicting a mask that
+covers almost the entire poststamp image. This is likely due to the com-
+plexity of the machine learning task of predicting the same object at very
+different size scales. We hence filter all masks whose pixel area is bigger
+than 1/3 of a 512x512 image. This corresponds to roughly 0.3% of the to-
+tal unique craters. Combined with the image processing pipeline described
+in Section 2.1, this cut means that the largest crater the machine can detect
+is 125 km in diameter. As larger craters are small in number and easily
+found by hand we do not consider this a major shortcoming.
+
+    While MaskRCNN predicts the position and shape of a crater through
+respectively the bounding box and mask it returns, we still need to retrieve
+the physical diameter and ellipticity from the boxed mask. Calculating the
+diameter is a straightforward task, as to first order it suffices to define the
+
+                                               14
+diameter (in pixels) as simply the length of the mask's bounding box, and
+then (knowing the poststamp image's location on the Moon) convert this
+quantity to real diameter in kilometers. In practice we use the average of
+the two (x, y) lengths. Any errors introduced by this method are small
+compared to the uncertainties we have on the measured crater diameters.
+Therefore, we are virtually getting the crater diameters for "free", com-
+pared to DeepMoon where a separate pipeline had to be implemented in
+order to calculate these values with a brute-force fitting algorithm. Note
+that we ignore any errors on the diameters introduced by the ellipticity of
+the craters resulting in some bounding boxes deviating from exact squares.
+This is justified by the relatively low number of highly elliptical craters.
+
+    Retrieving the ellipticity on the other hand is formally a computer vision
+task consisting of fitting the near-circular mask image to an ellipse template
+and then measuring its semi-major and semi-minor axes. We do this using
+using OpenCV's "fitEllipse" module (Bradski, 2000) implemented using
+the direct least-square fitting method of Pilu et al. (1996). This module
+takes the crater mask as input, then returns the center of the fitted ellipse,
+its major and minor axes, and an orientation angle. Individual predicted
+masks in MaskRCNN are returned as binary images, and hence the bound-
+ary of the crater is traced by the outermost non-zero pixels. We finally
+define the ellipticity ( ) of the crater as the ratio of its major to minor axis.
+We note that the direct least-squares fitting of ellipses has well documented
+biases, and some other methods such as Szpak et al. (2015) can perform
+
+                                               15
+better under some circumstances (Robbins, 2019). This is discussed further
+in section 3.3.2.
+
+    We emphasise that we do not have a ground truth for crater ellipticity
+from the P+H catalogues (even though Robbins (2019) provided one that
+we compare against later), the ground truth masks on which MaskRCNN
+is trained are all perfectly circular. Therefore the machine learns the non-
+circular shape deviations as a byproduct of detecting craters with various
+shapes, something referred to as "weak-supervision". In other words, we
+do not directly teach the machine to identify shapes, it learns them as part
+of its primary detection-focused task. The main value of this approach is
+that the algorithm learns the shape without any prior bias on said shape. It
+could have failed entirely (for example, returning perfect circle masks, as
+seen in training, for all, even non-circular craters). Instead we find that it
+does return elliptical shapes, implying that the model did indeed learn this
+concept.
+
+    The results of section 3.3 should thus be taken with this in mind and
+viewed more as a guideline of what can be achieved by machine learning
+algorithms. The comparison between ellipticity data obtained by MaskR-
+CNN and literature studies also offers a test on how well the algorithm is
+learning to identify the features that define the shape of a crater.
+
+    Note that the number of craters with significant ellipticity is expected to
+be small so this is unlikely to have a noticeable effect on the basic task of
+crater identification.
+
+                                               16
+    After we determine crater properties for each poststamp image, addi-
+tional calculations are required to derive a global crater catalog from them.
+Since we randomly crop poststamp images from a single global DEM to
+generate our dataset, the same crater can (and usually does) appear in
+multiple images. To generate accurate global crater size and shape distri-
+butions, we need to filter these duplicate craters. We hence use the same
+method as Silburt et al. (2019) (section 2.5), where we classify craters as
+duplicates if their longitudes L, latitudes L, and radii R overlap within a
+certain tolerance factor:
+
+           (Li - Lj)2 cos2         L    + (Li - Lj)2  < DL,L            (1)
+                             180
+
+                     CK2 D min (Ri, Rj)2
+
+                          abs (Ri - Rj)  <    DR                        (2)
+                          min (Ri, Rj)
+
+with  CKD  =    180  and  L  =  1  (Li  + Lj).  Note  that  eq.  1  is  mathemat-
+              RMoon             2
+
+ically equivalent to the more intuitive form
+
+              (xi - xj)2 + (yi - yj)2 / min (ri, rj)2 < Dx,y
+
+but where we converted the (x, y) coordinates into absolute (longitude, lat-
+itude). Here we use DL,L=2.08 and DR=1.44, values we found (through
+trial-and-error) to minimize the false-duplicate error rate. To assess this
+approach and check its validity we created a set of 300 randomly chosen
+
+                                   17
+pairs of craters classified as duplicates by the algorithm using these pa-
+rameters, then visually inspected them. We estimated the false-duplicate
+error rate to be around  4%, with craters nested within other craters of
+comparable diameter being its main source. Since the sample was taken
+from the entirety of the test set, this number should be considered as a
+number-weighted average between highland and maria craters.
+
+3. Results
+
+3.1. Crater Identification on the Moon
+    The first and most basic task our model needs to do is crater identifica-
+
+tion: in any given DEM, find all existing craters. The performance of such
+machines is measured via precision and recall, defined respectively as:
+
+P = Tp                                            (3)
+TP + Fp
+
+R = Tp                                            (4)
+TP + Fn
+
+where Tp is the number of true positive craters, Fp are false positives and Fn
+are the false negatives. High precision implies that most craters that were
+
+found by the model are actually present in the ground truth, while high
+
+recall implies that the model was able to find most craters in the ground
+
+truth list (independent of false positive rate).
+
+18
+    In table 1 we compare the precision and recall to DeepMoon3. We fol-
+low DeepMoon in calculating two sets of recall/precision: Post-CNN where
+the values are separately calculated for each of the individual poststamp
+images before being averaged over the entire test set; and Post-processing
+where they are calculated from the global unique crater distribution. Post-
+CNN recall allows us to quantify the performance of the model on individ-
+ual small scale images (how many known craters per image MaskRCNN is
+finding), while Post-processing recall gives us the overall performance of
+the model on the entire test set (how many of all known test set craters
+it is finding). Note that by transforming from a set of individual images
+to a global catalog we are essentially doing significant ensembling, giving
+the same crater multiple chances of being detected in at least one of the
+images.
+
+    For post-CNN, we find that MaskRCNN has a 20% higher recall than
+DeepMoon (87.6% compared to 54%), with a 12% lower variance. This
+implies that MaskRCNN is significantly more robust in detecting craters
+in any given image, successfully identifying on average 87.6% of all known
+craters. After post-processing however, MaskRCNN has found in total 85.1%
+of all craters in the test set, while DeepMoon has found 92%. While we
+should note that the two models used different longitudes to define their
+test sets, Fig. 2 shows clearly that DeepMoon is better at detecting interme-
+
+    3Note that DeepMoon's test set extended from +60 to +180 degrees longitude, while
+in this work the test set is between -60 and -180 degrees longitude.
+
+                                               19
+Accuracy Metric    MaskRCNN    MaskRCNN     DeepMoon    DeepMoon
+                   (Post-CNN)  (Post-proc)  (Post-CNN)  (Post-proc)
+      Recall       87.6 ± 8%                57 ± 20%
+    Precision      66.5 ± 17%     85.1%     80 ± 15%        92%
+                                  40.2%                     56%
+         F1            0.75        0.54         0.66        0.69
+Frac. long. error     10.5%                     10%
+ Frac. lat. error      7.5%           -         10%           -
+Frac. rad. error                      -          8%           -
+                        7%            -                       -
+
+Table 1: Accuracy metrics table comparing the test set precision, recall, F1 score, and frac-
+tional error on craters coordinates of MaskRCNN to DeepMoon. Post-CNN is the average
+of the values calculated for each poststamp image, and is hence biased by craters present
+in more than one image. Post-processing is the value calculated over the entire test set
+once unique craters have been extracted, and their physical dimensions retrieved.
+
+diate sized (15-40 km) craters than MaskRCNN, probably leading to the
+better overall recall. It is interesting to note that this size range is roughly
+centred on the 20 km range where, as we discussed in Section 2.1, there
+is a known deficit in the P+H database. DeepMoon does not appear to
+have been influenced by this deficit, whereas MaskRCNN may have been,
+suggesting that MaskRCNN may be more sensitive to quirks in the training
+data. Moreover, this size range coincides roughly with the simple to com-
+plex crater morphology transition, and hence an alternative explanation is
+that DeepMoon is better than MaskRCNN in detecting complex craters.
+
+    The post-processing precision of MaskRCNN is 40.2%, compared to 56%
+for DeepMoon. However, as Silburt et al. (2019) argued, the low precision
+score for these models is due to the machines identifying a large number of
+`new' craters (i.e. craters not present in the GT test set). This is not surpris-
+ing since the crater identification methodology of Povilaitis et al. (2018)
+
+                                               20
+was conservative, including only surface features definitively identified as
+craters. MaskRCNN's lower precision can hence be interpreted as the ma-
+chine identifying more new craters with respect to the number of ground
+truth craters than DeepMoon. We emphasize that we are comparing the
+performance of the two models on different test sets generated from dif-
+ferent longitude ranges, and so one should be cautious when interpreting
+these results.
+
+    As an ultimate test for the performance of our model, we calculated
+the false positive rate of "new" craters identified but not present in the
+ground truth catalogues. This was done in the same fashion as Silburt
+et al. (2019) where a group of 3 astronomers were shown a representative
+random sample of data (30 poststamp images containing a total of 349
+uncatalogued craters), and tasked with counting what they subjectively
+deemed as false detections. We then calculated the arithmetic mean of the
+3 estimates to finally get a false positive rate of 24%.
+
+    We emphasise that the `new' craters identified by the machine are not
+necessarily (and in most cases are unlikely to be) new to science and may
+well have been examined by previous studies, especially regional ones. The
+key point here is that they are not present in the ground truth P+H data set
+and thus represent the machine applying the patterns it has learned from
+the craters contained in the ground truth and identifying additional surface
+features that satisfy them.
+
+    While global metrics are useful, it is important to characterize the per-
+
+                                               21
+ Accuracy Metric    5-10 km  10-15  15-20   20-30  30-100                    100-500
+Recall (Post-CNN)    82.5%   90.5%  90.5 %  90.0%  83.5%                      72.2%
+Recall (Post-proc)   82.2%   90.1%  90.1 %  89.4%  82.8%                      64.4%
+
+Table 2: The test set recall scores of MaskCNN for different diameter bins.
+
+formance of the CNN for different crater size bins. We hence calculate the
+diameter-dependent recall scores, and summarize them in table 2. We find
+that the recall is consistently high ( 90%) for craters between 10-30 km
+in diameter, then decreases to 82% for smaller craters (due to the intrinsic
+difficulty in identifying small objects). The recall also decreases gradually
+for craters larger than 30 km, as these are less common in the GT, but also
+because their pixel sizes are larger than the network's convolutional filters.
+
+    We note that the intermediate sized, 10-30 km craters are likely to be
+detectable at all of the levels of downsampling used in our poststamp gen-
+eration pipeline, whereas the smaller 5-10 km craters will be harder to
+detect at the largest scales and the larger craters will be greater than the
+poststamp size (and thus undetectable) at the smallest scales. This effec-
+tively means that the intermediate-sized craters have more chances to be
+detected and so the slightly higher recall here is probably not surprising.
+
+    Craters larger than 100 km in diameter have a significantly older aver-
+age age, and therefore have undergone more erosion and resurfacing. As
+discussed previously in Section 2.3, our model is also insensitive to craters
+significantly larger than 100 km and so we should expect it to perform sig-
+nificantly more poorly in this size range. Since the number of craters in
+
+                                               22
+this size range is small we inspect the performance of our model on these
+craters by manually inspecting all of the craters larger than 100 km in di-
+ameter (68 unique ones in total in the test set). We find 13 false positives
+(many of which are multi-ringed basins that confused the CNN), and 5
+craters not present in the GT. The false detection rate for large craters is
+then  20%. We finally calculate the recall for this size bin and find 72%
+for post CNN and 64% for the unique distribution.
+
+    Finally, alongside the recall and precision that tell us how good the ma-
+chine is at identifying the presence of a crater, we also wish to examine how
+well the machine reproduces the dimensions and location of the crater. Av-
+eraging over all detected craters that can be identified with a target crater
+in the ground truth we find that the fractional error in the centroid location
+of the crater has a standard deviation of 10.5% of the crater radius in longi-
+tude and 7.5% of the crater radius in latitude. The difference between the
+longitude and latitude errors is likely due to the effects of the projection.
+For the radius we find that the standard deviation over the whole dataset is
+7%. These values are consistent with the uncertainties calculated through
+comparing results from different human experts (Robbins et al., 2014).
+
+    To test for any size or location dependent biases we show in Table 3 the
+fractional error in the radius as a function of latitude and in Figure 3 the
+radius as predicted by the machine versus the radius in the ground truth.
+Table 3 shows that there is no correlation between the fractional error in
+the radius and the latitude, reassuring us that in the ±60 latitude range
+
+                                               23
+Latitude range -60 to -40 -40 to -20 -20 to 0 0 to 20 20 to 40 40 to 60
+
+frac. dR 0.04 90.2%  87.7% 90.2 % 89.1% 87.1% 89.3%
+
+Table 3: Fraction of craters where the fractional radius error between the ground truth and
+predictions defined as abs(RG - RP )/R¯ is less than 0.04, for different GT craters latitude
+ranges. As the lowest value found is 87.1%, we conclude that the detection precision is to
+
+a large degree uncorrelated with latitude.
+
+we examine there are no residual effects from the projection correction.
+Our model, however, does predict slightly more craters in the northern lat-
+itudes. This is consistent with the ground truth where the northern hemi-
+sphere contains around 9% more craters than the south, but we note that
+other catalogs find a larger number of craters in the southern hemisphere.
+This difference may be due to a preference (in both the ground truth and
+the machine predicted databases) for more clear-cut (less degraded) crater
+candidates. From Figure 3 we can see that our model does have a slight
+tendency to underpredict the crater radius for craters larger than around
+20 km, and that the dispersion is somewhat larger for these larger craters.
+
+    Note that while crater overlap can contribute to these errors if treated
+as an individual crater, it should not preferentially result in errors in either
+latitude or longitude. Unidentified overlap will contribute to the mean er-
+ror in centroid location, but this is infrequent enough that the contribution
+is minor.
+
+    As we identified in Section 2.1, while we do not use the database of Rob-
+bins (2019) for training our model, it can still be useful as an additional
+source of testing and comparison. In table 4 we compute the `recall' for
+
+                                               24
+Arc fraction  5-10 km  10-15 km  15-20 km  20-30 km  30-100 km  >100 km
+   >0.95       81.3%     91.9%     95.1%     92.8%     87.2%     100%+
+   >0.75       48.1%     81.6%     86.3%     88.6%     88.0%     75.0%
+    >0.5       35.6%     65.2%     73.7%     80.6%     84.3%     70.3%
+
+Table 4: Recall (for post-processed output) for MaskRCNN compared to the Robbins
+(2019) database with three different cuts based on the arc fraction parameter. +There
+
+were only two craters in this bin.
+
+the post-processed output of MaskRCNN compared to the Robbins (2019)
+database, using the same radius bins as for the recall calculation with the
+ground truth P+H database. In addition, we make use of the arc frac-
+tion parameter provided by Robbins (2019), cutting the database at three
+different values of the arc fraction and computing the recall against those
+slices. The arc fraction is the fraction of a complete circle or ellipse used
+when fitting the crater. A fresh, young crater would be expected to have an
+arc fraction of 1.0 or very close to that value, while older craters that have
+been eroded and overprinted by other craters and lost parts of their crater
+rims will have lower arc fractions. The arc fraction can thus be taken as a
+loose proxy of how degraded the crater is and thus a rough guide to how
+confident we can be about the fit and the identification of the feature as a
+crater.
+
+    What we can see from table 4 is that for craters in the Robbins (2019)
+database with the most complete rims the recall is very similar to, or marginally
+better than, the recall we determine for the P+H database on which the
+machine was trained. Moving to craters with up to a quarter of the rim
+missing we can see that the recall is still comparable to that obtained for
+
+                                 25
+the P+H database for craters larger than 10 km in diameter. The exception
+is craters in the 5-10 km range where the recall has dropped dramatically.
+We should not be surprised by this large drop however when we remem-
+ber the differences in the raw data from which the databases are derived.
+The Robbins (2019) database was compiled using optical imagery of sig-
+nificantly higher resolution than the DEM on which we are training the
+machine, this is how they were able to identify craters as small as 1 km.
+Moving from a higher resolution to a lower resolution the first craters that
+we would expect to pass from detectable to undetectable are the smallest,
+most degraded ones as in the lower resolution imagery the subtle features
+that indicate that an incomplete feature is indeed a crater are harder to dis-
+cern. We see the same behaviour when we further include all craters in the
+Robbins (2019) database with an arc fraction of >0.5, with the recall on
+5-10 km craters continuing to fall and the 10-15 km range now beginning
+to drop substantially while the other size bins fall by lesser amounts.
+
+    The behaviour of the Robbins (2019) recall as a function of size and arc
+fraction reinforces our discussion in Section 2.1 regarding our reasoning
+for using the P+H database for model training. Since smaller craters are
+larger in number using the Robbins (2019) database would likely have
+resulted in a very large number of craters that the machine would have
+had great difficulty identifying from the DEM input which would likely
+have made training much more difficult. The recall as a function of size
+and arc fraction is also interesting as it gives us information on how the
+
+                                               26
+degradation state of a crater influences the ability of the machine to detect
+it relative to the resolution of the input data. Finally, we now calculate
+the number of craters that were identified by the machine but were not
+present in the catalogues, and compare it between the two different ground
+truths. For the P+H dataset,  10000 such "new" craters were identified,
+compared to 7000 when considering the Robbins (2019) catalogue with
+arc fraction larger than 0.5. Note that for lower arc fractions, the matching
+crater numbers increases much slower, then plateaus. We interpret this
+as the hyper-parameters of the recall assessment module (equivalent to
+solving equation 1 for the GT and predicted distributions) being fine tuned
+for DEMs, not optical imagery.
+
+3.2. Crater size distribution
+    The major success of DeepMoon was the accurate retrieval of the test
+
+set's crater size-frequency distribution. In this section we analyze the per-
+formance of MaskRCNN on this fundamental task. In Fig. 2 we show the
+crater size distribution predicted by MaskRCNN presented as a cumulative
+size-frequency distribution (NASA Technical Memorandum number 79,730
+(1978)). We show the separate distributions of the lunar highlands and
+maria, compared to the ground truth from our test set. The predicted dis-
+tribution closely follows the GT for craters larger than 30 km, while increas-
+ing more steeply for smaller diameters. This is due to MaskRCNN "discov-
+ering" a large number of smaller craters not present in the GT. One of the
+
+                                               27
+shortcomings of DeepMoon was the decrease in detection performance for
+craters larger than 40 km. Comparing MaskRCNN and DeepMoon curves
+in Fig. 2 we can see that although there is a slight drop-off in the perfor-
+mance of MaskRCNN at larger crater diameters it is a marked improvement
+over DeepMoon for these sizes. MaskRCNN however detects less interme-
+diate sized craters with diameters between 15 and 40 km than DeepMoon
+(even though it is still finding more craters than in the ground truth), while
+detecting more for diameters smaller than 15 km.
+
+    This highlights the importance of models ensembling in machine learn-
+ing, since different models can have better performance in different regimes.
+Note that the distributions inferred by both DeepMoon and MaskRCNN
+plateau for craters smaller than 5 km, which is a sign of GT incompleteness
+and the intrinsic difficulty in identifying craters at these scales. We can also
+see the distribution of highlands craters begin to roll over at around 7 km,
+whereas the mare distribution only begins to roll over below 5 km. This
+difference is likely because the lower density of craters on the mare results
+in less confusion and easier detection at these small scales. The highlands
+distribution (and also the total distribution) beginning to roll over above
+5 km is consistent with table 2, which shows that recall begins to drop
+slightly below 10 km.
+
+    In Fig. 2 we can also infer that the cumulative size distributions of high-
+land and maria craters are very similar except at very large sizes where
+the maria distribution suffers from low number statistics, and very small
+
+                                               28
+Figure 2: Lunar crater size-frequency distributions represented as CSFD plots, for our test
+set. Black is the human-generated ground truth, red and blue are MaskRCNN's predictions
+for the maria and highlands craters, respectively, and green is both combined. The model
+predictions follow the GT closely for intermediate and large craters, before increasing
+more steeply for small craters where MaskRCNN is detecting new craters not present in
+the GT. When comparing DeepMoon and MaskRCNN it should be emphasized that their
+test sets used different longitudes.
+
+                                               29
+Figure 3: The predicted craters radii as a function of the GT radii. Scatter points distri-
+bution is symmetric with respect to the blue diagonal for craters smaller than  20 km,
+implying that the fractional radius error is independent of the craters size in this range.
+
+                                               30
+sizes where the distributions plateau due to resolution limitations. This is
+demonstrated further with a 2-sample Kolmogorov-Smirnov test for craters
+larger than 10 km (where the GT can be assumed to be reasonably com-
+plete), returning a p-value of 0.17 and thus the null hypothesis that the two
+populations are the same cannot be rejected .
+
+3.3. Lunar Crater Ellipticity Distribution
+    Not all craters are exactly circular, impacts at a non-normal angle can
+
+result in elliptical craters, elongated along the direction of travel of the
+impactor (e.g. Gault and Wedekind, 1978). The expected distribution of
+impact angles is well known (P ()d = 2 sin 2d, Shoemaker 1962), and
+peaks at an angle of 45, diminishing towards both perfectly vertical and
+perfectly grazing. Given a large set of impact craters however it is expected
+that a fraction of them will occur at shallow enough angles to generate sig-
+nificant ellipticity. The well defined distribution of expected impact angles
+allows the ellipticity distribution to be mapped onto the angle distribution
+to find the impact angle that results in a certain ellipticity. The threshold
+angle at which a given ellipticity is achieved varies between different sur-
+faces and depends on the strength of the target material (e.g. Collins et al.,
+2011). Stronger materials more readily retain information about impact
+orientation and have a larger threshold angle for a given ellipticity. The
+ellipticity distribution on the surface of a body is thus of interest since it
+provides some access to information about the strength of the surface ma-
+
+                                               31
+                  103  All
+
+                       d > 10 pix (nominal)
+                       d > 15 pix
+Absolute Frequency102  d > 20 pix
+
+                  101
+
+         100
+           1.00 1.05 1.1C0rater E1ll.i1p5ticity ( 1).20 1.25 1.30
+
+Figure 4: Crater ellipticity frequency distribution as predicted by our model for the test
+set, for different levels of minimum crater diameters in pixels. Notice the spikes when
+all craters are considered, due to inaccurate ellipse fitting of the smallest craters resolved
+with a small number of pixels. These disappear when we exclude craters smaller than 10
+pixel in diameters.
+
+terials.
+    Ellipse fitting is easier with the mask approach that we use here com-
+
+pared with the binary rings used by Silburt et al. (2019) and so here we
+examine the crater shape distribution found by MaskRCNN. In Fig. 4 we
+show the ellipticity ( ) frequency distribution of craters in the test set. An
+issue for ellipse fitting with small craters is the quantisation of the crater
+dimensions into the image pixels. For example, a crater that is 7 pixels
+along the longest dimension can be 7 by 7 ( = 1), 6 by 7 ( = 1.16), etc,
+but not values in between. To deal with this issue we introduce a cut-off in
+the on-image uncalibrated diameter (in pixels) below which we consider
+
+                                               32
+a crater to be too small for accurate ellipse fitting and exclude it from the
+distribution. The blue histogram in Fig. 4 shows all of the craters with no
+cut-off and has distinct spikes at = 1 and multiple values at and larger
+than = 1.12. The green, red and orange histograms then show the distri-
+bution with successively larger cut-off sizes of 10, 15 and 20 pixels. We can
+see that even the 10 pixel cut-off is sufficient to eliminate almost all of the
+spikes and the shape of the distribution is very similar for all three values.
+As such for the rest of this section we use a cut-off size of 10 pixels.
+
+    Compared to standard crater counts (that either ignore ellipticity or use
+an average diameter) studies of elliptical craters are somewhat sparser. The
+earliest systematic observational studies specifically of elliptical craters fo-
+cussed on Mars (e.g. Barlow, 1988), while early lunar studies examined
+unusual or anomalous craters more generally rather than specifically ellip-
+tical craters (e.g. Schultz and Lutz-Garihan, 1982). Surprisingly, the first
+study that explicitly examines elliptical lunar craters is probably that of
+Bottke et al. (2000). In that work, the authors surveyed the lunar maria
+for elliptical craters using Lunar Orbiter IV images. They measured a total
+of 932 craters between 2.3 and 89 km in diameter, and concluded that 50
+of those ( 5.4%) have an ellipticity higher than 1.2. This compares well
+with our data for which we find that  3% (494 out of 16,664 craters) have
+
+  > 1.2.
+    It is however important to assess the reliability of these numbers. We
+
+hence manually inspect 50 unique craters with > 1.2, and find that 
+
+                                               33
+12% are misidentifications due to tight overlap of multiple small craters.
+Note that this is not necessarily a systematic problem since, as can be seen
+in Fig. 1, MaskRCNN correctly identifies the masks of many overlapping
+craters. While this issue is present for most crater sizes, it is more promi-
+nent for small (thus also shallow) craters. This false detection rate can be
+hence improved by using bigger images at higher resolution, necessitating
+significantly more computing power.
+
+3.3.1. Ellipticity ­ angle distribution
+    Previous studies like that of Bottke et al. (2000) have focussed on the
+
+proportion of craters that are more elliptical than a certain threshold, typi-
+cally = 1.1 or 1.2. This is partly because conducting a search for elliptical
+craters, fitting ellipses in a manual or only semi-automated fashion, is much
+more time-consuming than simple circular searches, especially for craters
+that are fairly close to circular. One can reasonably fit a circle by taking
+three points around the rim for example, whereas accurately fitting an el-
+lipse requires a minimum of five points. Concentrating on craters that are
+unambiguously elliptical dramatically reduces the number of craters that
+the human counter needs to examine. Our fully automated approach how-
+ever allows us to examine many more craters, including the full distribution
+from circular to highly elliptical as illustrated in Fig. 4.
+
+    In addition to converting the fraction with an ellipticity above a certain
+value into a threshold angle, having a large sample of ellipticities allows
+
+                                               34
+Figure 5: Ellipticity-impact angle distribution for the 16,664 craters in the test set, con-
+structed assuming that the impact angle follows a standard P ()d = 2 sin 2d distribu-
+tion. The left-hand axis shows the impact angle, , and the right-hand axis shows the
+probability of an impact at  .
+
+                                               35
+us to construct a complete ellipticity-angle distribution as shown in Fig. 5.
+From this we can see that impacts at less than 27 result in > 1.1, while
+impacts at less than 10 result in > 1.2. There are around 6 times as many
+craters with ellipticities in the range 1.1-1.2 than there are with > 1.2.
+This 27 threshold angle for > 1.1 compares well with the results of
+Collins et al. (2011) for numerical simulations of intermediate and gravity
+regime impacts with fairly low cohesion. Note that while the expected
+impact angle distribution for primary craters is well known the distribution
+for secondary craters may differ from this. However, we make no attempt
+to separate secondary craters and assume that all craters obey the expected
+impact angle distribution for primary craters in constructing Fig. 5.
+
+    Note that there are a small number (less than 0.3%) of craters in our
+dataset that have ellipticities greater than 2, which may be a result of fail-
+ures in the ellipse fitting, however, excluding these craters does not sig-
+nificantly change the distribution at intermediate ellipticities. Similarly,
+around 3.5% of the craters have ellipticities of exactly 1. This is due to
+the limitations of pixel-based imaging noted above, even for a crater that
+is 100 pixels in the long dimension the lowest non-circular ellipticity it can
+have is 1.01, and is why the curve in Fig. 5 appears to intersect the y-axis
+at 80 rather than 90. As with the small tail of very high ellipticities ex-
+cluding these does not significantly change the distribution at intermediate
+ellipticities.
+
+                                               36
+3.3.2. Comparison with Robbins (2019)
+    Recently, Robbins (2019) used their extensive new dataset to extract
+
+statistics on the ellipticity of Lunar craters. They found that, for craters
+larger than 10 km in diameter, 21% have > 1.2, 8.2% have > 1.3, and
+1.4% have > 1.5. Limiting our sample to the same diameter range we
+find that 3.2%, 2.0%, and 1.4% of craters have > 1.2, 1.3, 1.5 respectively.
+Bottke et al. (2000) use a different size range and restrict themselves to
+the lunar maria (their smallest crater being 2.3 km in diameter), but their
+sample of 932 craters contains 50 (5.4%) with > 1.2, 27 (2.9%) with
+
+  > 1.3 and 14 (1.5%) > 1.5. All three studies are in agreement at high
+ellipticities, but Robbins (2019) diverges substantially from Bottke et al.
+(2000) and us at moderate ellipticities.
+
+    Robbins (2019) themselves noted this discrepancy with Bottke et al.
+(2000) and put forward a number of possible explanations. Several of
+these relate to the differences between the samples used since Bottke et al.
+(2000) had a small sample restricted to the lunar maria and selected against
+secondary craters, whereas Robbins (2019) is a large global study and ag-
+nostic to whether craters are primary or secondary. However, our sample
+shares most of these differences and yet finds fractions of elliptical craters
+that are more similar to Bottke et al. (2000). As such, we suggest that
+the discrepancy between Robbins (2019) and Bottke et al. (2000), and our
+study, is unlikely to be due to the lack of secondary or highlands craters in
+Bottke et al. (2000).
+
+                                               37
+Figure 6: The fraction of craters in the Robbins (2019) database larger than 10 km in
+diameter that exceed a given ellipticity threshold as a function of the arc fraction, . A
+point on the x-axis contains all craters for which 1- < x, i.e. the point at x=0.1 contains
+all craters which have 1 -  < 0.1, or identically all craters for which  > 0.9
+
+                                               38
+    An important factor, noted by Robbins (2019), may be that their elliptic-
+ities show a strong bias for fits to be more elliptical when a smaller segment
+of the crater rim is traced. This is illustrated in figure 6 where we show how
+the fraction of craters that exceed 5 different ellipticity thresholds varies as
+a function of (1 - ), where  is the arc fraction - the fraction of the full el-
+lipse used to trace the crater rim. As we can see there is a strong correlation
+between the fraction of craters more elliptical than a given threshold and
+the arc fraction for  0.85 (1 -  0.15). Moreover for ellipticity thresh-
+olds of = 1.2 and greater the behaviour is the same with the lines lying
+roughly parallel to one another, in each case rising by a factor of around 3
+from 1 -  = 0.1 to 1 -  = 1.0 as we include craters that have less and less
+rim arc used for fitting. When greater than 90% of the rim is available for
+fitting however, the fraction of craters more elliptical than a given thresh-
+old is quite stable (the slightly different behaviour of the > 1.5 line at
+high arc fractions is due to the small numbers here). If we take these stable
+values then we find that the Robbins (2019) database has 6.5%, 2.4% and
+0.55% of craters with > 1.2, 1.3 and 1.5 respectively. These values are
+much closer to those in Bottke et al. (2000), and our study, albeit that they
+are now somewhat lower for the most elliptical craters.
+
+    While the similarity of the elliptical crater fractions when we only in-
+clude craters with rims that are > 90% complete hints that this may be
+the solution to the differences between Robbins (2019) and other studies
+it is not definitive. We do not have equivalent information for Bottke et al.
+
+                                               39
+(2000) so it is possible that the elliptical crater fraction would also fall for
+the Bottke et al. (2000) sample if we excluded craters with rims that are
+less than 90% complete. Nonetheless, the lower crater density in the maria,
+and the exclusion of more eroded craters, does mean that the Bottke et al.
+(2000) sample is likely to have contained a larger proportion of complete
+craters than Robbins (2019).
+
+    Our algorithm works in a fundamentally different way than Robbins
+(2019) or Bottke et al. (2000) so there is no direct comparison for the arc
+fraction parameter of Robbins (2019). We can however construct a crude
+analogue by dividing the craters in our sample into those which overlap
+and those which do not, since crater overlap is a major cause of segments
+of the rim being missing. Given two craters with centres at (x1, y1), (x2, y2)
+and radii r1, r2, where r1 > r2, their rims will overlap if
+
+(r1 - r2)2 < (x1 - x2)2 + (y1 - y2)2 < (r1 + r2)2.  (5)
+
+This criterion excludes craters for which the separation of the centres is
+smaller than the difference in the radii since these will be completely nested
+inside one another with no rim overlap. Note that this equation does as-
+sume that the craters are circular, but for moderate ellipticities the differ-
+ence is small.
+
+    In figure 7 we implement the split between craters that do, and do not,
+overlap in the sample of craters identified by our algorithm and show the
+
+40
+Figure 7: Histograms of crater ellipticity for craters identified by our algorithm, divided
+into craters that do not overlap (yellow) and those which do (blue).
+
+                                               41
+distribution of ellipticities for the two sub-samples. As we can see there
+is no discernable difference between the sub-samples. While the analogy
+between the division based on overlap and the arc fraction is far from per-
+fect (and overlap may exist in the non-overlapping set with craters not
+identified by our algorithm), this suggests that our ellipticities may be less
+influenced by the presence of overlapping craters and partial rims. We spec-
+ulate that this may be because to produce ellipticities we are fitting to the
+perimeters of the masks, and these are always complete with points roughly
+evenly spaced even if the rim of the underlying crater is not complete.
+
+    The machine is also less likely to recognise a crater for which the rim
+has very large portions missing due to overlap or erosion, as we identified
+with the recall comparison to Robbins (2019) in Section 3.1. This means
+that as with Bottke et al. (2000) the typical crater in our sample is likely
+to be less eroded than one in Robbins (2019). Since the machine was
+originally trained on circular masks it would also not be entirely surprising
+if it tended to favour a more circular prediction when information about
+the rim was significantly incomplete. Finally, it is important to note that,
+as identified by Robbins (2019), the bias for higher typical ellipticities with
+decreasing arc fraction may be at least partly real, in that it is possible that
+a preferential erosion mechanism could make older, more eroded craters
+appear more elliptical on average than younger, fresher ones.
+
+    Biases in ellipticity fits in large crater databases is clearly an area of
+interest and one in which the interaction of machine generated databases
+
+                                               42
+12                           Highlands
+                             Maria
+                    10
+Normalized Frequency
+                      8
+
+                      6
+
+                      4
+
+                      2
+
+                      10.00  1.05 C1ra.1te0r Elliptici1t.y1(5 ) 1.20  1.25
+
+Figure 8: Crater ellipticity frequency distribution for the highlands and maria, normalized
+for ease of comparison. This reveals no notable differences between the two.
+
+like ours and human generated databases like that of Robbins (2019) may
+be fruitful.
+
+3.3.3. Comparison of highlands and maria craters
+    As we have discussed, the relationship between impact angle and crater
+
+ellipticity depends on the strength of the target materials. As such it is in-
+teresting to compare the ellipticity distributions for different regions of the
+Moon as differences may indicate differences in the properties of the sur-
+face materials. The most obvious distinction in surfaces on the Moon is be-
+tween the maria and the highlands, and so in Fig. 8 we separate the crater
+populations of the maria and highlands and show the ellipticity frequency
+distributions for each. We can immediately see that the distributions are
+
+                                               43
+               2.0
+
+               1.8
+
+Ellipticity ( )1.6  Highlands
+
+               1.4  Maria
+
+               1.2
+
+               1.0         101                 102
+
+                                Diameter [Km]
+
+Figure 9: Ellipticity (ratio of major to minor axis) of the test set craters as a function of
+diameter, as predicted by MaskRCNN. We cut off this plot at 5 km, to limit the effects of
+artifically distorted small craters (with diameters comparable to pixel size) on the distri-
+bution. Red dots are for maria, and blue for highlands. The ratio of elliptical ( > 1.2) to
+non-elliptical craters predicted is consistent with the observational results of Bottke et al.
+(2000).
+
+very similar except perhaps at the high ellipticities where the maria suffer
+from low number statistics. A statistical test confirms this, with a 2-sample
+Kolmogorov-Smirnov test returning D = 0.146, implying that both samples
+were probably drawn from the same distribution. This is not surprising
+since the highlands inevitably dominate any global crater distribution and
+we have already noted the compatibility between our total results and those
+of Bottke et al. (2000) that were derived only from maria craters.
+
+                                44
+                             5-10 km                                                10-20 km
+
+                    102                Highlands                          102                 Highlands
+                                       Maria                                                  Maria
+
+Absolute Frequency  101                                                   101
+
+                    1001.00 1.05 1.10 1.15 1.20 1.25 1001.00 1.05 1.10 1.15 1.20 1.25
+
+                             20-40 km                                               40+ km
+
+                    102                Highlands                          102                 Highlands
+                                       Maria                                                  Maria
+
+Absolute Frequency  101                                                   101
+
+                    1001.00  1.05 Cr1a.t1e0r Elliptic1it.y15( ) 1.20  1.25 1001.00  1.05 Cr1a.t1e0r Elliptic1it.y15( ) 1.20  1.25
+
+Figure 10: Histograms of ellipticity for craters in 4 different diameter ranges, 5-10 km,
+10-20 km, 20-40 km and >40 km. The distributions for highlands craters are shown in
+blue, while the maria craters are shown in red. Note that the bin widths in the lower two
+panels are twice that in the upper panels due to the smaller numbers of craters at these
+larger sizes.
+
+                                                                      45
+3.3.4. Ellipticity as a function of crater size
+    The importance of the strength of the target materials relative to the
+
+gravity of the target body in determining the outcome of an impact depends
+on the scale of the impact, with material strength being more important at
+smaller scales. Collins et al. (2011) thus predicts that there should be some
+variation in the ellipticity distribution as a function of crater size. To exam-
+ine this, in Fig. 9 we show the ellipticity plotted against the crater diameter.
+Despite the large number of craters at diameters less than 20 km the pro-
+portion of craters with significant ellipticity appears lower than at larger
+diameters. This is illustrated in more detail in Fig. 10, in which we show
+histograms of crater ellipticity for 4 different diameter ranges. We can see
+that as we move to larger diameters the distribution flattens, which indeed
+indicates that the proportion of elliptical craters increases with increasing
+crater diameter. This is different from the prediction of Collins et al. (2011)
+who suggest that on the Moon the proportion of elliptical craters should in-
+crease with increasing size for diameters larger than around 80 km, but
+that for craters between about 10 and 80 km the proportion of elliptical
+craters should be roughly flat or slightly decreasing with increasing size.
+Similar results and conclusions were also found by Robbins (2019).
+
+3.4. Crater depth
+    A supplementary diagnostic for our model is the predicted crater depth
+
+distribution. This is possible to investigate since our dataset is generated
+
+                                               46
+from a global digital elevation map, and hence the brightness of the pixel
+is linearly proportional to the absolute elevation above or below a lunar
+reference radius. Note that LOLA's vertical precision is  10 cm, but that
+since we downsampled the colour depth from 16-bit to 8-bit the precision
+of the DEM we are using is less than this. Since ultimately what the neural
+network is "seeing" is just the pixels brightness, it is of interest to check
+whether the machine has a bias to certain crater depth values (and hence
+pixel brightness gradient).
+
+    To calculate depth, we first start by eliminating craters that are on the
+edge of the DEM or overlap with another crater. For each crater we take
+6 profiles at 30 degree angles that go 20% past the crater diameter with
+the first profile being north-south. We remove the background slope of the
+region by flattening the profiles and removing the linear trend. After av-
+eraging the profiles we calculate depth as the maximum versus minimum
+depth along the profile. Other techniques for calculating depth were con-
+sidered, such as parabolic fits or measuring from the crater floor to the
+average elevation outside the crater (see Robbins et al. (2018)). We found
+that measuring depth from the maximum to the minimum depth was the
+optimal method for use in automation. Our method is illustrated in Fig.
+11.
+
+    To examine the performance of the machine algorithm, in Fig. 12 we
+show the crater depth frequency distribution for three sets of craters, those
+present in both the GT and predictions, those in the GT that were not de-
+
+                                               47
+Figure 11: Two schematics showing an example profile across a crater. In the image on the
+bottom, red circles show non-overlapping craters and black shows the remaining craters.
+
+                                               48
+tected by the machine, and predicted craters that were not catalogued in
+the GT. The depths used for craters present in the GT are those determined
+using the GT centres and diameters, while the depths for craters that are
+not catalogued in the GT are those determined using the predicted cen-
+tres and diameters. For craters present in both the GT and the predictions
+we find that the mean absolute deviation in the depths determined using
+the two sets of centres and diameters is 3.7%, indicating that the choice
+of GT or predicted centre and diameter has little influence on the depth
+calculation (when using this depth definition). This is one reason for us-
+ing the maximum to minimum depth and a fairly generous extension of
+the profiles beyond the crater rim as modest shifts in the crater centre and
+diameter should not significantly affect the result.
+
+    Looking at the histograms of the detected and undetected craters we
+find these two to be roughly identical, indicating that the machine does not
+have a significant bias toward missing craters in the existing catalogue of
+a specific depth. Comparing these two histograms to that of the uncata-
+logued craters, we find that the overall shapes of three histograms follow
+the same general depth distribution trends, peaking at 0.7 km. The uncata-
+logued craters distribution however clearly shows a slight deficiency below
+0.7 km, and a slight excess beyond it. This is probably due to the intrinsic
+difficulty in identifying shallow craters in DEMs, as they have weaker pixel
+intensity gradient between the rim and the center. This makes it harder for
+what is ultimately a crater rims identifier to spot them. There is thus a slight
+
+                                               49
+                             GT, Not detected
+                    0.8      GT, detected
+Normalized frequency         Pred, uncatalogued
+
+                    0.6
+
+                    0.4
+
+                    0.2
+
+0.00                     1 Depth2 [km] 3                                                                            4
+
+                      Figure 12: Depth frequency distribution for the ground truth and predictions of our test set
+                      (post-processing). Blue represents craters that are both in GT and predicted distributions,
+                      while yellow represents craters not detected by our algorithm, and green the "new" craters
+                      predicted while not in the GT.
+
+                         50
+bias towards detecting deeper craters for those that are not in the existing
+catalogue, but this is not dramatic. We note that crater frequency should
+show an increase for craters shallower than 1 km, not a peak. Our screening
+for non overlapping craters therefore could have introduced an additional
+bias. Overall however, this suggests that our machine does not show sig-
+nificant bias with respect to depth, and is capable of detecting craters for a
+wide range of pixel brightness gradient, except possibly very shallow ones.
+In consequence, our model can be used to constrain the depth distribution
+of unknown craters, in addition to their sizes and shapes.
+
+3.4.1. Depth-diameter ratio
+    While depth histograms are a useful diagnosis for the machine's perfor-
+
+mance, what is more meaningful physically is the depth to diameter ratio
+that can provide insight into strength of the target material and the crater
+formation process (see, for example, the review of Robbins et al. (2018)).
+Figure 13 (top) shows our measurements for the depth versus diameter
+of craters in lunar highlands and maria. Shallow degraded and flooded
+craters are included in our data set (to the extent they are detected by the
+machine), creating a wide range in depth for a particular diameter. De-
+spite this, a clear transition in slope is observable near 18 km in diameter,
+corresponding with the transition from simple bowl shaped craters, to com-
+plex craters (Pike, 1977). Previous studies have found that simple craters
+have a depth to diameter slope of 0.1 to 0.2, while larger complex craters
+
+                                               51
+have have a depth to diameter slope of 0.05-0.005 (e.g. Pike, 1977; Stopar
+et al., 2017). Other studies such as Williams and Zuber (1998); Baker
+et al. (2012); Daubar et al. (2014) have investigated craters that are largely
+outside the size ranges we consider here. The most comparable study in
+number of craters, that of (Salamuni´ccar et al., 2012), which also used a
+computer-aided database, estimated the diameter of the simple-complex
+transition but did not explicitly fit the slopes in either regime. After filter-
+ing out degraded and flooded craters, we find a similar relationship (Fig.
+13 (bottom)).
+
+    To identify the deepest, presumably least modified craters, we took the
+following steps:
+
+  1. Assume craters shallower than 0.5 km deep are degraded.
+  2. For every crater diameter, determine the average and standard devia-
+
+      tion of crater depths in that diameter range, given a 2 km wide diam-
+      eter bin.
+  3. Assume least modified craters are deeper than one standard deviation
+      above the average in that size range.
+
+    Our approach only uses elevation information to identify degraded craters
+as opposed to other geologic indicators that could be seen in imagery, such
+as evidence of craters being modified by ejecta blankets or basalt flows.
+However, we are confident in our assumption that the deepest craters for
+a given diameter should represent the least modified craters. Implicitly we
+
+                                               52
+Figure 13: Depth-diameter diagram for the predicted craters, for highlands and maria
+separately. The knee at 20 km diameters is due to the transition from simple to complex
+craters. Top panel shows all of the craters, while bottom panel shows only craters we
+deemed pristine. The dashed lines are fits to the depth-diameter ratio of craters <15 km
+in diameter. The coloured bands represent the 1- spread around the mean for the un-
+modified craters only.
+
+                                               53
+are hence assuming that these craters are not anomalous (Chandnani et al.,
+2019). Finally, to identify the transition diameter from simple to complex
+craters, we perform the following steps:
+
+  1. Fit depth-diameter line to the least modified craters below 15 km for
+      both Mare and Highlands.
+
+  2. Determine the diameter when the trend breaks.
+  3. Approximate this diameter and the simple to complex transition point.
+
+Noting that again we do not account for anomalous craters, even though
+some are clearly present (for example around 8 km). However, since the
+goal is simply to understand the machine's performance, this simplification
+should be acceptable. It has also been predicted that the simple to com-
+plex crater transition occurs at different diameters in Mare (16 km) versus
+Highlands (21 km), due to differences in impact target strength (e.g. Pike,
+1980). Our depth to diameter measurements suggest transition diameter
+of  16 km in maria and  18 km in Highlands consistent with (Pike, 1980;
+Salamuni´ccar et al., 2012). We also find that complex mare craters are on
+average shallower than complex highland craters, though this may be due
+to infilling by mare basalts, since as noted our purely elevation based cri-
+terion for `unmodified' craters does not result in a perfect separation. Note
+that the apparent waviness in the complex craters in the lower panel of fig-
+ure 13, especially for the maria, is due to small number statistics. It is for
+this reason that we only fit the slope of the simple craters and the location
+
+                                               54
+of the simple-complex transition, which are not affected by small number
+problems.
+
+4. Summary & conclusions
+
+    In this work we trained the general computer vision framework MaskR-
+CNN to detect lunar craters in digital elevation maps, and extract their
+sizes and shapes accurately. Our model was able to detect on average 87%
+of all catalogued craters in an image, and identify  40% more craters than
+present in the P+H catalogs used for training and validation. This method
+was moreover able to recover the observed size distribution of the test set at
+all diameters, improving over our previous DeepMoon algorithm for large
+craters, but detecting less craters in the intermediate  20 km range. This
+may be indicative of either a greater sensitivity to changes in crater style
+around the simple-complex transition for MaskRCNN than for DeepMoon,
+or a bias introduced by the inherent deficiency of the P+H catalogues in
+craters around this size.
+
+    We note that our machine algorithm was trained on a relatively con-
+servative ground truth (consisting of the merged datasets of Povilaitis et al.
+(2018) and Head et al. (2010)). Comparison of the craters identified by our
+machine algorithm with the database of Robbins (2019) suggests that our
+algorithm is also fairly conservative, albeit less so than the input datasets.
+
+    One of the main advantages of MaskRCNN was retrieving the crater
+shapes (through the instance masks) for free, without prior explicit train-
+
+                                               55
+ing. Our retrieved shape distribution suggests that 3% of craters larger
+than 5 km in diameter have ellipticities of greater than 1.2. In terms of
+threshold angles we find that an impact at less than 27 should result in
+an ellipticity of greater than 1.1, while an impact at less than 10 should
+result in an ellipticity of greater than 1.2. These results are consistent with
+the previous observational work of Bottke et al. (2000) on the lunar maria,
+and with numerical investigations by Collins et al. (2011). Our results do
+not match with the raw ellipticities of the database compiled by Robbins
+(2019), which are also discordant with Bottke et al. (2000), however we
+find that when craters with less complete arcs used for the ellipse fits are
+excluded from Robbins (2019) the agreement is much better. While our
+broad fractions and thresholds are largely in agreement with Collins et al.
+(2011) we find that the proportion of elliptical craters increases contin-
+uously with increasing crater diameter above 5 km, which conflicts with
+their modelling work.
+
+    The efficiency of our approach allowed us to search for statistical dif-
+ferences in the size and shape distributions of highlands and maria craters,
+but we found these to be roughly identical. Automated shape retrieval has
+allowed us to construct one of the largest ellipticity datasets available with
+minimal additional cost. We finally found our model to perform well at all
+crater depths, except shallow craters  1.0 km deep.
+
+                                               56
+Acknowledgements
+
+    M.A.-D. thanks the Department of Physics at the American University
+of Beirut where he spent one semester as a visiting faculty. The authors
+thank Ari Silburt for useful discussions on DeepMoon. The authors thank
+S. Robbins and an anonymous referee for their thorough reviews which
+have helped improve this manuscript.
+
+A.
+
+    We adopted the following Matterport MaskRCNN model parameters in
+our work:
+IMAGES PER GPU = 2
+IMAGE MIN DIM = 256
+IMAGE MAX DIM = 512
+RPN ANCHOR SCALES = (4, 8, 16, 32, 64)
+TRAIN ROIS PER IMAGE = 600
+RPN NMS THRESHOLD = 0.7
+MEAN PIXEL = [165.32, 165.32, 165.32]
+LEARNING RATE = 1e-3
+USE MINI MASK = True
+MAX GT INSTANCES = 400
+DETECTION MAX INSTANCES = 400
+
+                                               57
+B.
+    Our Python preprocessing routine is provided here for reproductibility.
+
+It is applied to three identical channels in the present case.
+
+import cv2
+grid size = 8
+def rgb clahe justl(in rgb img):
+
+        bgr = in rgb img[:,:,[2,1,0]] # switch R and B (RGB  BGR)
+        lab = cv2.cvtColor(bgr, cv2.COLOR BGR2LAB)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(grid size,grid size))
+        return clahe.apply(lab[:,:,0])
+
+References
+Abadi, M., Agarwal, A., Barham, P., Brevdo, E., Chen, Z., Citro, C., Cor-
+
+  rado, G. S., Davis, A., Dean, J., Devin, M., Ghemawat, S., Goodfellow, I.,
+  Harp, A., Irving, G., Isard, M., Jia, Y., Jozefowicz, R., Kaiser, L., Kudlur,
+  M., Levenberg, J., Mane, D., Monga, R., Moore, S., Murray, D., Olah, C.,
+  Schuster, M., Shlens, J., Steiner, B., Sutskever, I., Talwar, K., Tucker, P.,
+  Vanhoucke, V., Vasudevan, V., Viegas, F., Vinyals, O., Warden, P., Wat-
+  tenberg, M., Wicke, M., Yu, Y., Zheng, X., Mar. 2016. TensorFlow: Large-
+  Scale Machine Learning on Heterogeneous Distributed Systems. ArXiv
+  e-prints.
+
+                                               58
+Baker, D. M. H., Head, J. W., Neumann, G. A., Smith, D. E., Zuber, M. T.,
+  Mar 2012. The transition from complex craters to multi-ring basins on
+  the Moon: Quantitative geometric properties from Lunar Reconnaissance
+  Orbiter Lunar Orbiter Laser Altimeter (LOLA) data. Journal of Geophysi-
+  cal Research (Planets) 117, E00H16.
+
+Barker, M. K., Mazarico, E., Neumann, G. A., Zuber, M. T., Haruyama, J.,
+  Smith, D. E., Jul. 2016. A new lunar digital elevation model from the
+  Lunar Orbiter Laser Altimeter and SELENE Terrain Camera. Icarus273,
+  346­355.
+
+Barlow, N. G., Aug. 1988. Crater size-frequency distributions and a revised
+  Martian relative chronology. Icarus75, 285­305.
+
+Bottke, W. F., Love, S. G., Tytell, D., Glotch, T., May 2000. Interpreting the
+  Elliptical Crater Populations on Mars, Venus, and the Moon. Icarus145,
+  108­121.
+
+Boud, A., Jan 1981. Image Analysis of Lunar Craters. Ph.D. thesis, The
+  University of Manchester (United Kingdom).
+
+Bradski, G., 2000. The OpenCV Library. Dr. Dobb's Journal of Software
+  Tools.
+
+Chandnani, M., Herrick, R. R., Kramer, G. Y., Oct 2019. Geologic Investiga-
+  tion of Deep Simple Craters in the Lunar Simple-to-Complex Transition.
+  Journal of Geophysical Research (Planets) 124 (10), 2482­2504.
+                                               59
+Chollet, F., 2015. Keras. https://github.com/fchollet/keras.
+
+Christoff, N., Manolova, A., Jorda, L., Mari, J., Sep. 2018. Morphological
+  crater classification via convolutional neural network with application on
+  mola data. In: ANNA '18; Advances in Neural Networks and Applications
+  2018. pp. 1­5.
+
+Cohen, J. P., Lo, H. Z., Lu, T., Ding, W., Mar. 2016. Crater Detection via
+  Convolutional Neural Networks. In: Lunar and Planetary Science Con-
+  ference. Vol. 47 of Lunar and Planetary Inst. Technical Report. p. 1143.
+
+Collins, G. S., Elbeshausen, D., Davison, T. M., Robbins, S. J., Hynek, B. M.,
+  Oct. 2011. The size-frequency distribution of elliptical impact craters.
+  Earth and Planetary Science Letters 310, 1­8.
+
+Daubar, I. J., Atwood-Stone, C., Byrne, S., McEwen, A. S., Russell, P. S.,
+  Dec 2014. The morphology of small fresh craters on Mars and the Moon.
+  Journal of Geophysical Research (Planets) 119 (12), 2620­2639.
+
+Elbeshausen, D., Wu¨nnemann, K., Collins, G. S., Dec. 2009. Scaling of
+  oblique impacts in frictional targets: Implications for crater size and for-
+  mation mechanisms. Icarus204, 716­731.
+
+Elbeshausen, D., Wu¨nnemann, K., Collins, G. S., Nov. 2013. The transition
+  from circular to elliptical impact craters. Journal of Geophysical Research
+  (Planets) 118, 2295­2309.
+
+                                               60
+Emami, E., Bebis, G., Nefian, A., Fong, T., 2015. Automatic crater detection
+  using convex grouping and convolutional neural networks. In: Bebis,
+  G., Boyle, R., Parvin, B., Koracin, D., Pavlidis, I., Feris, R., McGraw, T.,
+  Elendt, M., Kopper, R., Ragan, E., Ye, Z., Weber, G. (Eds.), Advances in
+  Visual Computing: 11th International Symposium, ISVC 2015, Las Vegas,
+  NV, USA, December 14-16, 2015, Proceedings, Part II. Springer, Cham,
+  pp. 213­224.
+  URL https://doi.org/10.1007/978-3-319-27863-6_20
+
+Fassett, C. I., Oct 2016. Analysis of impact crater populations and the
+  geochronology of planetary surfaces in the inner solar system. Journal
+  of Geophysical Research (Planets) 121 (10), 1900­1926.
+
+Gault, D. E., Wedekind, J. A., 1978. Experimental studies of oblique impact.
+  In: Lunar and Planetary Science Conference Proceedings. Vol. 9 of Lunar
+  and Planetary Science Conference Proceedings. pp. 3843­3875.
+
+Girshick, R., Donahue, J., Darrell, T., Malik, J., Nov. 2013. Rich feature hi-
+  erarchies for accurate object detection and semantic segmentation. arXiv
+  e-prints.
+
+Harris, A., 09 2018. Lunar crater identification using convolutional neural
+  net with eigenfunction expansion pooling layer. "".
+
+He, K., Gkioxari, G., Dolla´r, P., Girshick, R., Mar. 2017. Mask R-CNN. arXiv
+  e-prints.
+
+                                               61
+Head, J. W., Fassett, C. I., Kadish, S. J., Smith, D. E., Zuber, M. T., Neu-
+  mann, G. A., Mazarico, E., Sep. 2010. Global Distribution of Large Lunar
+  Craters: Implications for Resurfacing and Impactor Populations. Science
+  329, 1504.
+
+Herrick, R. R., Forsberg-Taylor, N. K., Nov. 2003. The shape and appearance
+  of craters formed by oblique impact on the Moon and Venus. Meteoritics
+  and Planetary Science 38, 1551­1578.
+
+Holo, S. J., Kite, E. S., Robbins, S. J., Aug. 2018. Mars obliquity history
+  constrained by elliptic crater orientations. Earth and Planetary Science
+  Letters 496, 206­214.
+
+Liu, Z., Yue, Z., Michael, G., Gou, S., Di, K., Sun, S., Liu, J., Sep. 2018. A
+  global database and statistical analyses of (4) Vesta craters. Icarus311,
+  242­257.
+
+LOLA Team, Kaguya Team, 2015. LRO LOLA and Kaguya Ter-
+  rain Camera DEM merge 60N60S 512ppd (59m). https:
+  //www.usgs.gov/media/images/lro-lola-and-kaguya-terrain-
+  camera-dem-merge-60n60s-512ppd.
+
+Melosh, H. J., 1989. Impact cratering: A geologic process. .
+
+Palafox, L. F., Hamilton, C. W., Scheidt, S. P., Alvarez, A. M., 2017. Auto-
+  mated detection of geological landforms on mars using convolutional
+  neural networks. Computers & Geosciences 101 (Supplement C), 48 ­
+                                               62
+56.
+
+URL  http://www.sciencedirect.com/science/article/pii/
+
+S0098300416305532
+
+Pike, R. J., 1977. Apparent depth/apparent diameter relation for lunar
+  craters. In: Merril, R. B. (Ed.), Lunar and Planetary Science Conference
+  Proceedings. Vol. 8 of Lunar and Planetary Science Conference Proceed-
+  ings. pp. 3427­3436.
+
+Pike, R. J., Jul. 1980. Formation of complex impact craters - Evidence from
+  Mars and other planets. Icarus43, 1­19.
+
+Pilu, M., Fitzgibbon , A., Fisher, R., 1996. Ellipse-specific direct least-square
+  fitting. Proceedings of 3rd IEEE International Conference on Image Pro-
+  cessing.
+
+Povilaitis, R. Z., Robinson, M. S., van der Bogert, C. H., Hiesinger, H.,
+  Meyer, H. M., Ostrach, L. R., Nov. 2018. Crater density differences: Ex-
+  ploring regional resurfacing, secondary crater populations, and crater
+  saturation equilibrium on the moon. Planet. Space Sci.162, 41­51.
+
+Robbins, S. J., Apr. 2019. A New Global Database of Lunar Impact Craters
+  > 1-2 km: 1. Crater Locations and Sizes, Comparisons With Published
+  Databases, and Global Analysis. Journal of Geophysical Research (Plan-
+  ets) 124, 871­892.
+
+                   63
+Robbins, S. J., Antonenko, I., Kirchoff, M. R., Chapman, C. R., Fassett,
+  C. I., Herrick, R. R., Singer, K., Zanetti, M., Lehan, C., Huang, D., Gay,
+  P. L., May 2014. The variability of crater identification among expert and
+  community crater analysts. Icarus234, 109­131.
+
+Robbins, S. J., Hynek, B. M., May 2012. A new global database of Mars
+  impact craters 1 km: 1. Database creation, properties, and parameters.
+  Journal of Geophysical Research (Planets) 117 (E5), E05004.
+
+Robbins, S. J., Watters, W. A., Chappelow, J. E., Bray, V. J., Daubar, I. J.,
+  Craddock, R. A., Beyer, R. A., Landis, M., Ostrach, L. R., Tornabene, L.,
+  Riggs, J. D., Weaver, B. P., Apr 2018. Measuring impact crater depth
+  throughout the solar system. Meteoritics and Planetary Science 53 (4),
+  583­637.
+
+Salamuni´ccar, G., Loncari´c, S., 2010. Method for crater detection from digi-
+  tal topography data: interpolation based improvement and application to
+  Lunar SELENE LALT data. In: 38th COSPAR Scientific Assembly. Vol. 38
+  of COSPAR Meeting. p. 3.
+
+Salamuni´ccar, G., Loncari´c, S., Mazarico, E., Jan 2012. LU60645GT and
+  MA132843GT catalogues of Lunar and Martian impact craters developed
+  using a Crater Shape-based interpolation crater detection algorithm for
+  topography data. Planet. Space Sci.60 (1), 236­247.
+
+Schultz, P. H., Lutz-Garihan, A. B., 1982. Grazing impacts on mars: A
+
+                                               64
+  record of lost satellites. Journal of Geophysical Research: Solid Earth
+  87 (S01), A84­A96.
+  URL https://agupubs.onlinelibrary.wiley.com/doi/abs/10.1029/
+  JB087iS01p00A84
+
+Shoemaker, E. M., 1962. Interpretation of lunar craters. In: Kopal, Z. (Ed.),
+  Physics and Astronomy of the Moon. Academic Press, New York, pp. 283
+  ­ 359.
+
+Silburt, A., Ali-Dib, M., Zhu, C., Jackson, A., Valencia, D., Kissin, Y.,
+  Tamayo, D., Menou, K., Jan. 2019. Lunar crater identification via deep
+  learning. Icarus 317, 27­38.
+
+Stepinski, T., Ding, W., Vilalta, R., 2012. Detecting impact craters in
+  planetary images using machine learning. In: Magdalena-Benedito, R.,
+  Mart´inez-Sober, M., Mart´inez-Mart´inez, J., Escandell-Montero, P., Vila-
+  Franc´es, J. (Eds.), Intelligent Data Analysis for Real-Life Applications:
+  Theory and Practice. Information Science Reference, Hershey, PA, pp.
+  146­159.
+
+Stopar, J. D., Robinson, M. S., Barnouin, O. S., McEwen, A. S., Speyerer,
+  E. J., Henriksen, M. R., Sutton, S. S., Dec 2017. Relative depths of simple
+  craters and the nature of the lunar regolith. Icarus298, 34­48.
+
+Szpak, Z. L., Chojnacki, W., van den Hengel, A., Jun 2015. Guaranteed
+  ellipse fitting with a confidence region and an uncertainty measure for
+
+                                               65
+centre, axes, and orientation. Journal of Mathematical Imaging and Vi-
+sion 52 (2), 173­199.
+URL https://doi.org/10.1007/s10851-014-0536-x
+
+Werner, S., Ivanov, B., 2015. Exogenic dynamics, cratering, and surface
+
+ages. In: Schubert, G. (Ed.), Treatise on Geophysics (Second Edition),
+
+second edition Edition. Elsevier, Oxford, pp. 327 ­ 365.
+
+URL  http://www.sciencedirect.com/science/article/pii/
+
+B9780444538024001706
+
+Wetzler, P., Honda, R., Enke, B., Merline, W., Chapman, C., Burl, M., 2005.
+  Learning to detect small impact craters. In: 7th IEEE Workshop on Appli-
+  cation of Computer Vision. Vol. 1. pp. 178­184.
+
+Williams, K. K., Zuber, M. T., Jan 1998. Measurement and Analysis of Lunar
+  Basin Depths from Clementine Altimetry. Icarus131 (1), 107­122.
+
+                      66
+

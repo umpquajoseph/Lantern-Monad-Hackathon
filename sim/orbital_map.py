@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from sim.settings import WorldRanges
+from dataclasses import replace
+
+from sim.settings import Settings, WorldRanges
 
 
 def in_orbital_map(d, u, d_min_m: float, missing_share_large: float) -> np.ndarray:
@@ -53,6 +55,14 @@ def orbital_map(craters, rng: np.random.Generator, ranges: WorldRanges | None = 
         if ranges.orbital_map_min_d_m >= ranges.shadowcam_map_from_cut_m:
             m[:, :2] += shadowcam_offsets(m[:, :2], rng, ranges)
     return m, mask, share
+
+
+def with_map_err(settings: Settings, ranges: WorldRanges | None = None) -> WorldRanges:
+    """The world's ranges with the run's map error (Settings.map_err_px) when one is set."""
+    r = ranges or WorldRanges()
+    if settings.map_err_px < 0:
+        return r
+    return replace(r, orbital_pos_err_px=settings.map_err_px, orbital_diam_err_px=settings.map_err_px)
 
 
 RAYLEIGH_95 = float(np.sqrt(-2 * np.log(0.05)))   # a 2D Gaussian's 95th-percentile radius over its sigma

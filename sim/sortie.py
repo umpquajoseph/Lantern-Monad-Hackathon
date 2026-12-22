@@ -549,11 +549,14 @@ class Sortie:
         tn = time.perf_counter()
         before = self.nav.estimate()
         r = self.nav.sighting_image((float(self.true[0]), float(self.true[1]), self.heading))
-        after = self.nav.estimate()
-        if after != before:     # only with Settings.filter_recovery 'relocate': drive frames weigh the belief
-            self.corr += np.array(after[:2]) - np.array(before[:2])
-            self.ev("drive_frame", before=before, after=after, odo=self.odo)
         self.timing["nav"] += time.perf_counter() - tn
+        after = self.nav.estimate()
+        # Settings.fix_scoring all_craters and filter_recovery relocate: a drive frame can move the belief, by a
+        # mapped crater or (all_craters) by one the map lacks that the Scout has seen before
+        if tuple(after[:2]) != tuple(before[:2]):
+            self.corr += np.array(after[:2]) - np.array(before[:2])
+            self.ev("drive_image", true=[*self.true, self.heading], before=before, after=after, rims=r["rims"],
+                    used=r["used"], matched=r["matched"], seconds=r["seconds"])
         self._log_sightings(r.get("sightings"), in_fix=False)
 
     # ------------------------------------------------------------ moving

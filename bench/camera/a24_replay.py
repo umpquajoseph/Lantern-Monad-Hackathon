@@ -43,6 +43,7 @@ import numpy as np
 from common import OUT, flat_landmarks, survey_poses
 from sim.camera import CameraNav
 from sim.ground import Ground
+from sim.orbital_map import map_sigmas_m
 from sim.settings import CameraModel, Settings, WorldRanges
 
 SIGMA0 = 3.0        # C23 sec. 6B
@@ -136,9 +137,11 @@ def main():
     ap.add_argument("--maps", nargs="+", default=["exact", "lantern"])
     ap.add_argument("--tag", default="")
     ap.add_argument("--recovery", default="none", help="Settings.filter_recovery")
+    ap.add_argument("--scoring", default="landmark", choices=["landmark", "all_craters"],
+                    help="Settings.fix_scoring; all_craters is told the map error of the case: none for exact")
     a = ap.parse_args()
     g = Ground.load(a.ground)
-    s = Settings(filter_recovery=a.recovery)
+    s = Settings(filter_recovery=a.recovery, fix_scoring=a.scoring)
     cm = CameraModel()
     nav = CameraNav(g, s, np.random.default_rng(1), cm)
     cache = {}
@@ -159,6 +162,9 @@ def main():
         print(f"{kind}: landmarks {ia} ({truth[0, 2]:.1f} m) and {ib} ({truth[1, 2]:.1f} m), "
               f"{np.hypot(*(truth[0, :2] - truth[1, :2])):.0f} m apart", flush=True)
         for mp in a.maps:
+            if a.scoring == "all_craters":
+                sp, sr = map_sigmas_m() if mp == "lantern" else (0.01, 0.01)
+                nav.pf.prior_P = np.diag([sp ** 2, sp ** 2, sr ** 2])
             for p in a.drift:
                 t0 = time.perf_counter()
                 rows = []

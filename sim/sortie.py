@@ -547,9 +547,12 @@ class Sortie:
 
     def sighting_frame(self):
         tn = time.perf_counter()
-        before = self.believed()
+        before = self.nav.estimate()
         r = self.nav.sighting_image((float(self.true[0]), float(self.true[1]), self.heading))
-        self.corr += self.believed() - before       # nothing unless Settings.filter_recovery is 'relocate'
+        after = self.nav.estimate()
+        if after != before:     # only with Settings.filter_recovery 'relocate': drive frames weigh the belief
+            self.corr += np.array(after[:2]) - np.array(before[:2])
+            self.ev("drive_frame", before=before, after=after, odo=self.odo)
         self.timing["nav"] += time.perf_counter() - tn
         self._log_sightings(r.get("sightings"), in_fix=False)
 

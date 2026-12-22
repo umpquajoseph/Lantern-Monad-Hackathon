@@ -94,6 +94,10 @@ class Settings:
                                   "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
+    fix_wide_deg: float = S(0.0, "docs/spec.md 'Rules on trial', wide look. 0: one frame toward the landmark at each "
+                                 "image spot of a fix (A24). Above 0, assumed: also one frame turned this far to "
+                                 "each side, scored with fix_scoring 'all_craters'. 50 with the 60 deg field of view "
+                                 "shows 160 deg, neighbouring frames sharing 10")
     fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "
                                     "pass is a stretch of route within this of the stand-off (fix_survey_offset_m, "
                                     "widened as fix_offset_adds_r95 says) outside a landmark's rim")

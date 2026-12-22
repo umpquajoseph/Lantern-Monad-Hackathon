@@ -49,6 +49,8 @@ class CameraNav:
                                      self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
         else:
             raise ValueError(self.cm.fix_scoring)
+        if self.s.fix_wide_deg > 0 and not self.joint:
+            raise ValueError("fix_wide_deg needs fix_scoring all_craters: the side frames do not show the landmark")
         self.map = np.zeros((0, 3))
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
@@ -91,7 +93,7 @@ class CameraNav:
         The update still runs only if the landmark passes in_view's 20 m gate."""
         t0 = time.perf_counter()
         if self.joint:
-            return self._score_all(pose_true, landmark)
+            return self._score_wide(pose_true)
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
         prior = self.pf.mean()
@@ -110,6 +112,22 @@ class CameraNav:
         self.last = dict(fr, prior=prior, view=view, update=upd, used=used)
         return dict(rims=int(rs.n), used=used, matched=matched, sightings=sights,
                     thumb=draw.thumb(fr["enh"], rs.uv), seconds=time.perf_counter() - t0)
+
+    def _score_wide(self, pose_true) -> dict:
+        """A fix image with every crater scored and, with Settings.fix_wide_deg above 0, one more frame turned that
+        far to each side from the same spot. The result is the forward frame's, with the matches, pieces and
+        sightings of all three."""
+        res = self._score_all(pose_true)
+        last = self.last
+        x, y, h = (float(v) for v in pose_true)
+        for d in ((-self.s.fix_wide_deg, self.s.fix_wide_deg) if self.s.fix_wide_deg > 0 else ()):
+            r = self._score_all((x, y, h + np.radians(d)))
+            res["used"] = res["used"] or r["used"]
+            res["matched"] = sorted({*res["matched"], *r["matched"]})
+            for k in ("pieces", "seconds", "filter_s", "sightings"):
+                res[k] = res[k] + r[k]
+        self.last = last
+        return res
 
     def _score_all(self, pose_true, landmark=None) -> dict:
         """One frame scored against every mapped crater near it (sim/camera/joint.py). `used` is true when a rim

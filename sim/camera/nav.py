@@ -25,7 +25,7 @@ from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings, WorldRanges
-from sim.orbital_map import landmark_r95_m
+from sim.orbital_map import landmark_r95_m, with_map_err
 from sim.terrain_display import build_for_ground
 
 class CameraNav:
@@ -45,7 +45,7 @@ class CameraNav:
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
         # to a mapped landmark
-        self.map_r95 = landmark_r95_m()
+        self.map_r95 = landmark_r95_m(with_map_err(settings))
         self.tied = False
         self.last: dict = {}
         # sizes a sighting may report: the craters a world holds (WorldRanges.crater_d_m, A24 sec. V-B), all of

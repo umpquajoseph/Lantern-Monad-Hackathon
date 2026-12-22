@@ -23,7 +23,10 @@ route could have been given up for want of headway (Settings.stall_m),
 then dropped and seen again when the Scout comes back in range, as rover
 hazard maps drop data away from the rover (GESTALT, Goldberg 2002 Table 1,
 grid-dist-timeout). Held so, a Scout that turns back from a gap it saw
-closed is not sent into it again once it is out of range. The record keeps
+closed is not sent into it again once it is out of range. Held hazards age
+with driving, so a Scout they shut in would never drop them: when it finds no
+path even after scanning all round, it drops every hazard and refused step it
+has not seen from where it stands (forget_unseen). The record keeps
 a hazard's core (the slope and crater test itself) apart from its padding. Where the
 record holds a recent view, it decides: the crater map blocks only ground
 the lidar has not seen in that time (docs/spec.md step 2: routes are planned
@@ -185,6 +188,16 @@ class Lidar:
             ri, rj = i - sh_i, j - sh_j
             if (i, j) != b0 and 0 <= ri < g.shape[0] and 0 <= rj < g.shape[1]:
                 self.refused_odo[ri, rj] = odo
+
+    def forget_unseen(self):
+        """Drop every hazard and refused step the scans from this spot did not
+        see (last seen at an earlier odometer reading). Called after an all-round scan, which
+        sees again whatever still stands within range. True if any was dropped."""
+        old = (self.seen >= 2) & (self.seen_odo != np.float32(self.odo))
+        held = np.isfinite(self.refused_odo)
+        self.seen[old] = 0
+        self.refused_odo[held] = -np.inf
+        return bool(old.any() or held.any())
 
     def window(self, win, corr_xy):
         """The record in the believed frame over window (i0, j0, i1, j1), as

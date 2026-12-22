@@ -33,6 +33,7 @@ from sim.lidar import Lidar
 from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import CameraModel, Footprint, Settings, WorldRanges
+from sim.orbital_map import with_map_err
 from sim.terrain import _world_rng, campaign_world
 
 OUT, SURVEY, FIX, HOME, DOCKED, SEARCH, DRILL = (ACTIVITIES.index(a) for a in ACTIVITIES)
@@ -77,6 +78,8 @@ class World:
         # a set true drift replaces the seed's draw; the seed's other draws stay as they were
         if settings.true_drift_frac > 0:
             ranges = replace(ranges or WorldRanges(), drift_frac=(settings.true_drift_frac,) * 2)
+        # a set map error replaces the assumed one; the map's random draws stay as they were
+        ranges = with_map_err(settings, ranges)
         self.w = campaign_world(g.meta["site"], int(g.meta["seed"]), ranges)
         if int(g.meta["seed"]) != seed:
             raise ValueError(f"ground {ground_name} was built for world seed {g.meta['seed']}, not {seed}")
@@ -555,9 +558,11 @@ class Sortie:
         """Straight-segment path (believed xy) from here to target around the
         orbital map and the lidar's hazards, or None. With no path, the Scout
         turns in place and scans all round (the forward lidar sees
-        Settings.lidar_hfov_deg at a time), then plans once more: a held or
-        aged record and the map's craters it has not seen clear can seal it
-        in on open ground."""
+        Settings.lidar_hfov_deg at a time), then plans once more: the map's
+        craters it has not seen clear can seal it in on open ground. With
+        still no path it drops the hazards and refused steps those scans did
+        not see (Lidar.forget_unseen) and plans a last time: held hazards,
+        widened as they age, can close a ring round it that is open."""
         tp = time.perf_counter()
         out = self._plan(target, margin_m)
         if out is None:
@@ -565,7 +570,10 @@ class Sortie:
             for k in range(1, n + 1):
                 self.look(self.heading + k * 2 * math.pi / n)
             out = self._plan(target, margin_m)
-            self.ev("look_around", believed=self.believed(), scans=n, found=out is not None)
+            forgot = out is None and self.lidar.forget_unseen()
+            if forgot:
+                out = self._plan(target, margin_m)
+            self.ev("look_around", believed=self.believed(), scans=n, found=out is not None, forgot=forgot)
         self.timing["plan"] += time.perf_counter() - tp
         return out
 

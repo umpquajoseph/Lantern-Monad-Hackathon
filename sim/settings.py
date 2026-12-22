@@ -58,6 +58,14 @@ class Settings:
                                         "per sortie, so the error grows with distance driven and does not cancel "
                                         "on the way home. The Scout still plans with drift_frac. Swept by "
                                         "sim/batch.py --drift")
+    map_err_px: float = S(0.65, "Robbins et al. 2014 (arXiv:1404.1334) p. 23 and Fig. 8: experts place a crater 6 to 12 "
+                                    "pixels across to about 7-10% of its diameter per axis, 1.1 to 1.5 m for 10 to 20 m "
+                                    "craters at ShadowCam's 1.7 m per pixel; 0.65 px of 2 m is 1.3 m. Sunlit images, so "
+                                    "a shadowed one may be worse. The run's 1-sigma error of a mapped crater's centre, per axis, and of its "
+                                    "diameter, in orbital pixels (WorldRanges.orbital_dem_px_m), in place of "
+                                    "WorldRanges.orbital_pos_err_px and orbital_diam_err_px when set to 0 or more; 0 is "
+                                    "A24's exact map (sec. III-E2). Below 0: WorldRanges' own. The random draws do not "
+                                    "change, so runs at different values share one map with its errors scaled")
     dock_reg_sigma_m: float = S(2.0, ASSUMED + "; draft item 15 open")
     drill_limit_m: float = S(10.0, "draft Table 1, 5 or 10 m; draft item 4 open")
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "
@@ -202,8 +210,12 @@ class WorldRanges:
     orbital_resolve_px: float = S(5.0, "a mapped crater spans 5 pixels, so the cut is 10 m: C23 sec. 4A; "
                                        "position.md row 7")
     missing_share_large: tuple = S((0.0, 0.2), ASSUMED + "; share of resolvable craters also absent")
-    orbital_pos_err_px: float = S(1.0, ASSUMED + "; 1-sigma per axis of a mapped crater's centre, in pixels")
-    orbital_diam_err_px: float = S(1.0, ASSUMED + "; 1-sigma of a mapped crater's diameter, in pixels")
+    orbital_pos_err_px: float = S(1.0, ASSUMED + "; 1-sigma per axis of a mapped crater's centre, in pixels. "
+                                              "Robbins 2014 Fig. 8 (experts, craters 6 to 12 pixels across) supports "
+                                              "about 11% to 7% of the diameter: 1.1 to 1.5 m for 10 to 20 m craters at "
+                                              "ShadowCam's 1.7 m per pixel, against the 2 m used here")
+    orbital_diam_err_px: float = S(1.0, ASSUMED + "; 1-sigma of a mapped crater's diameter, in pixels. "
+                                               "Robbins 2014 Fig. 8: about the same scatter as the centre at these sizes")
     shadowcam_map_from_cut_m: float = S(18.0, "Mazarico 2025: ShadowCam counts complete from ~18 m. A cut this "
                                               "large is a ShadowCam map")
     shadowcam_geoloc_m: float = S(20.0, "Mazarico 2025: image geolocation ~20 m, shared by one image's craters")

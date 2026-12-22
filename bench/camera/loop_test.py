@@ -1,7 +1,7 @@
 """One fix survey with the Scout in the loop: it drives and aims by its own belief, which each image moves.
 
 Landmarks are ones paper5 sorties took half circles at, on their real, crowded ground, mapped as the Scout has
-them (Sortie.crater_map). The belief starts e off the truth in a random direction, the cloud with 1-sigma
+them, its errors scaled to Settings.map_err_px. The belief starts e off the truth in a random direction, the cloud with 1-sigma
 --sigma per axis (a published sortie's at a fix is 2 to 3.3 m). The Scout drives the half circle of
 docs/spec.md step 4 round the landmark by its belief, with true drift --drift, an image every 10 m, through the
 same CameraNav calls as a sortie. No lidar: the true path may cross a crater a sortie would go round.
@@ -83,6 +83,7 @@ def job(a):
     s = settings_with([] if case == "base" else case.split(","))
     rec = load(run)
     cmap, truth = np.asarray(rec["crater_map_start"], float), np.asarray(rec["crater_map_truth"], float)
+    cmap = truth + (cmap - truth) * s.map_err_px / rec["settings"].get("map_err_px", 1.0)     # paper5's was 1 px
     ids = list(dict.fromkeys(int(e["map_id"]) for e in rec["events"] if e["type"] == "fix_start"))
     ids = np.random.default_rng(4).permutation(ids)[:n]
     nav = CameraNav(Ground.load(rec["ground"]), s, np.random.default_rng(1))

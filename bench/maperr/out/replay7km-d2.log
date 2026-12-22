@@ -1,0 +1,5 @@
+  warnings.warn(
+landmarks 8.0 and 14.1 m across, 107 m apart; 23 loops of 302 m
+drift 2%, map error 0 m: 6950 m, final error median 3.7, mean 4.2, max 12.0 m; over 20 m at the end 0%; ever past 20 m after a fix 0 of 30; after-fix error median 2.0 m (588 s)
+drift 2%, map error 1 m: 6950 m, final error median 3.7, mean 4.1, max 8.5 m; over 20 m at the end 0%; ever past 20 m after a fix 0 of 30; after-fix error median 2.3 m (557 s)
+drift 2%, map error 2 m: 6950 m, final error median 4.6, mean 5.0, max 13.8 m; over 20 m at the end 0%; ever past 20 m after a fix 0 of 30; after-fix error median 3.2 m (247 s)

@@ -24,7 +24,7 @@ from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings, WorldRanges
-from sim.orbital_map import landmark_r95_m, landmark_sigma_m
+from sim.orbital_map import landmark_r95_m, landmark_sigma_m, with_map_err
 from sim.terrain_display import build_for_ground
 
 class CameraNav:
@@ -43,7 +43,8 @@ class CameraNav:
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
         # to a mapped landmark
-        self.map_r95 = landmark_r95_m()
+        self.ranges = with_map_err(settings)
+        self.map_r95 = landmark_r95_m(self.ranges)
         self.tied = False
         self.last: dict = {}
         # sizes a sighting may report: the craters a world holds (WorldRanges.crater_d_m, A24 sec. V-B), all of
@@ -85,7 +86,7 @@ class CameraNav:
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
         if self.s.filter_spread == "matched" and landmark is not None and int(landmark) != self.scored:
-            self.pf.b += self.rng.normal(0.0, landmark_sigma_m(), self.pf.b.shape)
+            self.pf.b += self.rng.normal(0.0, landmark_sigma_m(self.ranges), self.pf.b.shape)
             self.scored = int(landmark)
         prior = self.pf.mean()
         view = self.in_view(prior, hdg)
@@ -136,7 +137,7 @@ class CameraNav:
     # ------------------------------------------------------------------ parts
     def _sigma_seek(self) -> float:
         """1-sigma per axis of a mapped landmark's place as seen from the belief: its spread and the map's error."""
-        return float(np.sqrt(np.trace(self.pf.cov()) / 2 + landmark_sigma_m() ** 2))
+        return float(np.sqrt(np.trace(self.pf.cov()) / 2 + landmark_sigma_m(self.ranges) ** 2))
 
     def _find(self, frames, landmark, c0, sigma):
         """aim.find over the rim pieces of frames [(perceived, heading)] from the believed position."""
@@ -146,7 +147,7 @@ class CameraNav:
             rs = fr["rims"]
             w = rover_to_world_xy(rs.rover[:, :2], m, h) if rs.n else np.zeros((0, 2))
             pieces += [w[rs.comp == k] for k in range(rs.n_comp)]
-        w = WorldRanges()
+        w = self.ranges
         return aim.find(pieces, m, np.asarray(c0, float), float(self.map[landmark, 2]) / 2, sigma,
                         w.orbital_diam_err_px * w.orbital_dem_px_m / 2)
 

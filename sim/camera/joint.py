@@ -246,6 +246,47 @@ def _children(X, P, lid, n, H, near, nm, SM, pts, K, si, ss, mid, lam_new, e_fal
 
 
 @nb.njit(cache=True)
+def _missing(X, P, lid, n, H, near, nm, SM, sure, sr, K, ch, sh, see0, see1, cos_half, lmiss, out):
+    """Log-weight of the mapped craters each hypothesis expects to see and the frame does not show. A crater
+    counts when the near point of its rim lies see0 to see1 m ahead and within the view's half angle even at
+    1 sigma of its range from the Scout; it is shown when a point of a likely rim lies within 2 sigma (and at
+    least 2 m) of its circle. sure: those points, relative to the Scout; sr the scatter of a real piece."""
+    M = np.zeros((3, 3))
+    for h in range(H):
+        out[h] = 0.0
+        for c in range(len(near)):
+            slot = -1
+            for s in range(n[h]):
+                if lid[h, s] == near[c]:
+                    slot = s
+                    break
+            if slot >= 0:
+                q, M = _rel(X[h], P[h], slot)
+            else:
+                q = np.array([nm[c, 0] - X[h, 0], nm[c, 1] - X[h, 1], nm[c, 2]])
+                for a in range(3):
+                    for b in range(3):
+                        M[a, b] = SM[a, b] + (P[h, a, b] if a < 2 and b < 2 else 0.0)
+            D = math.hypot(q[0], q[1])
+            e = D - q[2]
+            if e < see0 or e > see1 or q[0] * ch + q[1] * sh < D * cos_half:
+                continue
+            u0, u1 = q[0] / D, q[1] / D
+            sd = math.sqrt(max(u0 * u0 * M[0, 0] + 2 * u0 * u1 * M[0, 1] + u1 * u1 * M[1, 1]
+                               - 2 * (u0 * M[0, 2] + u1 * M[1, 2]) + M[2, 2], 0.0))
+            if e - sd < see0 or e + sd > see1:
+                continue
+            tol = max(2.0 * math.sqrt(sd * sd + sr * sr), 2.0)
+            shown = False
+            for a in range(K):
+                if abs(math.hypot(sure[a, 0] - q[0], sure[a, 1] - q[1]) - q[2]) <= tol:
+                    shown = True
+                    break
+            if not shown:
+                out[h] += lmiss
+
+
+@nb.njit(cache=True)
 def _r95(X, P, w, H, m, u, v):
     """95th-percentile distance from m of the mixture, on fixed standard-normal draws (u, v)."""
     N = len(u)
@@ -347,6 +388,24 @@ class JointFilter:
             n -= 1
         return n
 
+    def _weigh_missing(self, sure, ch, sh):
+        """Weigh the hypotheses by the mapped craters that should show in this frame and do not."""
+        cm = self.cm
+        m, r95 = self._estimate()
+        lo, hi = cm.reloc_see_m
+        near = np.flatnonzero(np.hypot(self.map[:, 0] - m[0], self.map[:, 1] - m[1])
+                              < hi + self.mu0[:, 2] + 1.5 * r95 + 5.0)
+        if not len(near) or self.h < 2:
+            return
+        pts = np.concatenate(sure) if sure else np.zeros((0, 2))
+        out = np.zeros(self.h)
+        _missing(self.X, self.P, self.lid, self.n, self.h, near, self.mu0[near], self.prior_P,
+                 np.ascontiguousarray(pts), cm.joint_piece_rms_m[-1][1], len(pts), ch, sh, lo, hi,
+                 math.cos(math.radians(cm.reloc_see_deg)), math.log(cm.joint_p_miss), out)
+        w = self.w * np.exp(out - out.max())
+        self.w = w / w.sum()
+        self._est = None
+
     def update_all(self, rover_xy, comp, heading) -> dict:
         cm = self.cm
         c, s = math.cos(heading), math.sin(heading)
@@ -354,7 +413,10 @@ class JointFilter:
         n_piece = 0
         matched = {}
         reach = cm.joint_piece_max_m + 12.0
-        for pts, K, r, odds in self.pieces(rover_xy, comp):
+        pcs = self.pieces(rover_xy, comp)
+        if cm.joint_p_miss < 1.0:
+            self._weigh_missing([p[:K] @ rot for p, K, _, _ in pcs], c, s)
+        for pts, K, r, odds in pcs:
             w = pts @ rot
             mid = w[K // 2]
             m, r95 = self._estimate()

@@ -474,6 +474,8 @@ class CameraModel:
                                  "bench/camera/rim_pieces.py: scatter of a real piece's marks about its rim")
     joint_piece_rms_m: tuple = S(((7.0, 0.26), (9.0, 0.26), (11.0, 0.31), (13.5, 0.33)),
                                  "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
+    joint_p_miss: float = S(1.0, "chance that a mapped crater close ahead (reloc_see_m, reloc_see_deg) shows no rim, "
+                                 "scored by the all_craters filter; 1 scores nothing")
     joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
                                           "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
                                           "a long memory would lean on that; bench/camera/track_replay.py --wander")

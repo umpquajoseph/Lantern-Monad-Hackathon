@@ -181,7 +181,6 @@ class Sortie:
         self.fix_id = -1
         self.fix_extra = []                # odometer each fix cost beyond route progress
         self.last_landmark = -1
-        self.seen = None               # centre of the landmark the camera follows in this fix, believed frame
         self.fixed_at = set()           # map ids of the landmarks fixed at this sortie
         self.pass_ = None               # the landmark pass under way (docs/spec.md step 4), or None
         self.no_pass = -1               # the landmark of the last half circle: no pass until out of its band
@@ -1093,7 +1092,6 @@ class Sortie:
             if np.hypot(*(entry - b)) > 3.0 and self.goto(entry, tol=1.0, max_m=self.fix_odo_end - self.odo) != "arrived":
                 self.unreachable.add(int(lm["map_id"]))
                 return
-            self.find_landmark(c)
             n_img, n_used = self.arc(c, r, th0, sign * math.pi)
             images += n_img
             used += n_used
@@ -1114,25 +1112,10 @@ class Sortie:
                     odo_spent=self.odo - odo0)
             self.activity = prev
             self.fix_id = -1
-            self.seen = None
-
-    def find_landmark(self, c, landmark=None):
-        """Settings.fix_follow other than "belief": turn in place and look for the landmark in the pictures
-        (CameraNav.seek). self.seen is then its centre in the believed frame, None if no picture shows it."""
-        self.seen = None
-        if self.s.fix_follow == "belief":
-            return
-        lm = self.last_landmark if landmark is None else landmark
-        b = self.believed()
-        tn = time.perf_counter()
-        self.seen = self.nav.seek((float(self.true[0]), float(self.true[1]), math.atan2(*(c - b)[::-1])), lm)
-        self.timing["nav"] += time.perf_counter() - tn
-        self.ev("landmark_seen", fix=self.fix_id, map_id=int(lm), centre=self.seen, true=[*self.true])
 
     def arc(self, c, r, th_start, sweep):
         """Crab along an arc of the circle, body to the centre, imaging every
-        Settings.fix_survey_spacing_m of arc. With Settings.fix_follow "circle"
-        the centre is the landmark as the camera last saw it. Returns (images, used)."""
+        Settings.fix_survey_spacing_m of arc. Returns (images, used)."""
         L = abs(sweep) * r
         n_steps = max(int(math.ceil(L / self.s.step_m)), 1)
         spacing = self.s.fix_survey_spacing_m
@@ -1144,8 +1127,6 @@ class Sortie:
                 break           # the fix's driving limit (Settings.fix_drive_factor)
             a = L * k / n_steps
             th = th_start + math.copysign(a / r, sweep)
-            if self.s.fix_follow == "circle" and self.seen is not None:
-                c = self.seen
             p = c + r * np.array([math.cos(th), math.sin(th)])
             i, j = self.W.geom.cell_of(*p)
             if self.blocked_at(i, j):
@@ -1238,8 +1219,6 @@ class Sortie:
         p["lo"], p["hi"] = min(p["lo"], th), max(p["hi"], th)
         if self.odo >= p["next"]:
             self.fix_id = p["id"]
-            if p["images"] == 0:
-                self.find_landmark(p["c"], p["map_id"])
             u = self.fix_image(p["c"], landmark=p["map_id"], count=False)
             self.fix_id = -1
             p["images"] += 1
@@ -1260,25 +1239,17 @@ class Sortie:
     def fix_image(self, c, landmark=None, count=True):
         """One fix image toward c, scored against `landmark` (default the last
         landmark). count=False leaves the distance since the last fix to the
-        pass that took it. A landmark the camera has found (find_landmark) is
-        aimed at where it was last seen."""
+        pass that took it."""
         b = self.believed()
-        if self.seen is not None:
-            c = self.seen
         self.heading = math.atan2(*(c - b)[::-1])
         before = self.nav.estimate()
         tn = time.perf_counter()
-        kw = {} if self.seen is None else {"seen": self.seen}
         res = self.nav.fix_image((float(self.true[0]), float(self.true[1]), self.heading),
-                                 self.last_landmark if landmark is None else landmark, **kw)
+                                 self.last_landmark if landmark is None else landmark)
         self.timing["nav"] += time.perf_counter() - tn
         after = self.nav.estimate()
         delta = np.array(after[:2]) - np.array(before[:2])
         self.corr += delta
-        if res.get("seen") is not None:
-            self.seen = res["seen"]
-        elif self.seen is not None:     # not shown by this image: still where it was, moved with the belief
-            self.seen = self.seen + delta
         if res["used"] and count:
             self.since_fix = 0.0
             self.bound_at_fix = after[2]

@@ -90,23 +90,6 @@ class Settings:
                                   "rim within 20 m of the belief)")
     fix_drive_factor: float = S(2.0, ASSUMED + "; a fix ends once it has driven this multiple of its full "
                                          "circle (2 pi r), the way out to the circle included")
-    fix_follow: str = S("belief", "docs/spec.md 'Rules on trial', follow the crater seen. 'belief': the camera is aimed, "
-                                  "and the half circle driven, by the believed position and the mapped landmark (A24 "
-                                  "images from planned poses). 'aim': the Scout first turns in place to find the "
-                                  "landmark in its pictures, then keeps the camera on the crater it sees. 'circle': it "
-                                  "also drives its half circle round that crater")
-    fix_rims: str = S("all", "docs/spec.md 'Rules on trial', follow the crater seen. 'all': every rim point in the "
-                             "picture is scored against the landmark (A24 Alg. 1). 'seen': only the landmark's own, as "
-                             "sim/camera/aim.py finds them; needs fix_follow other than 'belief'")
-    fix_pan_deg: float = S(40.0, ASSUMED + "; how far either side of the expected bearing the Scout looks for the "
-                                    "landmark. With the 60 deg field of view the three frames cover 70 deg either side, "
-                                    "the bearing error of a Scout 14 m from the centre and 38 m off sideways")
-    fix_track_sigma_m: float = S(1.5, ASSUMED + "; 1-sigma per axis of where the followed crater is looked for in the "
-                                          "next picture of a fix")
-    filter_spread: str = S("drift", "docs/spec.md 'Rules on trial', matched spread. 'drift': particles spread by their "
-                                    "drift rates alone. 'matched': they also take the zero-mean noise of A24 Eq. 6 with "
-                                    "every step and, at each new landmark, the map's error in it "
-                                    "(sim/orbital_map.py landmark_sigma_m)")
     fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "
                                     "pass is a stretch of route within this of the stand-off (fix_survey_offset_m, "
                                     "widened as fix_offset_adds_r95 says) outside a landmark's rim")

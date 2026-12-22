@@ -17,14 +17,14 @@ import time
 import numpy as np
 from scipy.spatial import cKDTree
 
-from sim.camera import aim, draw, rims as rims_mod
+from sim.camera import draw, rims as rims_mod
 from sim.camera.geometry import Intrinsics, camera_to_rover, rig, rover_to_world_xy
 from sim.camera.pf import ParticleFilter, arc_distance, front_arcs
 from sim.camera.render import Renderer
 from sim.camera.sightings import sighting
 from sim.camera.stereo import Stereo
 from sim.settings import CameraModel, Settings, WorldRanges
-from sim.orbital_map import landmark_r95_m, landmark_sigma_m, with_map_err
+from sim.orbital_map import landmark_r95_m, with_map_err
 from sim.terrain_display import build_for_ground
 
 class CameraNav:
@@ -36,15 +36,12 @@ class CameraNav:
         self.R = renderer or Renderer(ground, build_for_ground(ground.path), self.s, self.cm)
         self.st = Stereo(self.K, self.s, self.cm)
         self.pf = ParticleFilter(self.cm.n_particles, self.cm.neff_thresh, self.cm.q_eps, self.s.drift_frac, rng,
-                                 self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast,
-                                 step_noise=self.s.filter_spread == "matched")
-        self.scored = None          # map row of the landmark last scored
+                                 self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
         self.map = np.zeros((0, 3))
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
         # to a mapped landmark
-        self.ranges = with_map_err(settings)
-        self.map_r95 = landmark_r95_m(self.ranges)
+        self.map_r95 = landmark_r95_m(with_map_err(settings))
         self.tied = False
         self.last: dict = {}
         # sizes a sighting may report: the craters a world holds (WorldRanges.crater_d_m, A24 sec. V-B), all of
@@ -72,48 +69,28 @@ class CameraNav:
         r = self.pf.r95()
         return float(np.hypot(r, self.map_r95)) if self.tied else float(r)
 
-    def fix_image(self, pose_true, landmark: int | None = None, seen=None) -> dict:
+    def fix_image(self, pose_true, landmark: int | None = None) -> dict:
         """One fix exposure. With landmark (a crater_map row), only that crater's front arc is scored:
         A24 sec. III-E2 labels only the planned landmark craters and ignores others along the way.
-        The update still runs only if the landmark passes in_view's 20 m gate.
-
-        With Settings.fix_follow other than "belief" the landmark is looked for in the picture: near seen, its
-        centre in the believed frame as followed so far, or near its mapped place if it has not been found yet.
-        The result's "seen" is its centre after the update, or None if this image does not show it. With
-        Settings.fix_rims "seen" only its own rim pieces are scored, and an image that does not show it
-        corrects nothing."""
+        The update still runs only if the landmark passes in_view's 20 m gate."""
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
-        if self.s.filter_spread == "matched" and landmark is not None and int(landmark) != self.scored:
-            self.pf.b += self.rng.normal(0.0, landmark_sigma_m(self.ranges), self.pf.b.shape)
-            self.scored = int(landmark)
         prior = self.pf.mean()
         view = self.in_view(prior, hdg)
         if landmark is not None:
             view = view[view == int(landmark)]
-        used, matched, upd, hit = False, [], None, None
-        pts = rs.rover[:, :2]
-        if self.s.fix_follow != "belief" and landmark is not None:
-            hit = (self._find([(fr, hdg)], int(landmark), self.map[int(landmark), :2], self._sigma_seek())
-                   if seen is None else self._find([(fr, hdg)], int(landmark), seen, self.s.fix_track_sigma_m))
-            if hit is not None:             # the landmark is in the picture whatever bearing the belief gives it
-                c = self.map[int(landmark)]
-                near = np.hypot(*(c[:2] - prior)) - c[2] / 2 <= self.cm.gate_m
-                view = np.array([int(landmark)] if near else [], int)
-            if self.s.fix_rims == "seen":
-                pts = pts[np.isin(rs.comp, np.flatnonzero(hit["ties"]))] if hit is not None else pts[:0]
-        if len(pts) and len(view):
+        used, matched, upd = False, [], None
+        if rs.n and len(view):
             arcs = front_arcs(self.map[view], hdg)
-            upd = self.pf.update(pts, hdg, arcs)
+            upd = self.pf.update(rs.rover[:, :2], hdg, arcs)
             used = self.tied = True
-            post = rover_to_world_xy(pts, self.pf.mean(), hdg)
+            post = rover_to_world_xy(rs.rover[:, :2], self.pf.mean(), hdg)
             _, k = arc_distance(post, arcs)
             matched = sorted({int(view[i]) for i in np.unique(k)})
         sights = self._sightings(fr, hdg)
         self.last = dict(fr, prior=prior, view=view, update=upd, used=used)
         return dict(rims=int(rs.n), used=used, matched=matched, sightings=sights,
-                    seen=None if hit is None else hit["c"] + self.pf.mean() - prior,
                     thumb=draw.thumb(fr["enh"], rs.uv), seconds=time.perf_counter() - t0)
 
     def sighting_image(self, pose_true) -> dict:
@@ -124,33 +101,7 @@ class CameraNav:
         return dict(rims=int(fr["rims"].n), sightings=sights, thumb=draw.thumb(fr["enh"], fr["rims"].uv),
                     seconds=time.perf_counter() - t0)
 
-    def seek(self, pose_true, landmark: int):
-        """Settings.fix_follow: turned in place at the start of a fix, one frame toward the mapped landmark and
-        one fix_pan_deg either side. Returns the landmark's centre in the believed frame, or None if no
-        frame shows it. It is expected at its mapped place, to within the belief's spread and the map's
-        own error."""
-        x, y, h = (float(v) for v in pose_true)
-        fr = [(self._perceive((x, y, h + d)), h + d) for d in np.radians([0.0, -self.s.fix_pan_deg, self.s.fix_pan_deg])]
-        hit = self._find(fr, int(landmark), self.map[int(landmark), :2], self._sigma_seek())
-        return None if hit is None else hit["c"]
-
     # ------------------------------------------------------------------ parts
-    def _sigma_seek(self) -> float:
-        """1-sigma per axis of a mapped landmark's place as seen from the belief: its spread and the map's error."""
-        return float(np.sqrt(np.trace(self.pf.cov()) / 2 + landmark_sigma_m(self.ranges) ** 2))
-
-    def _find(self, frames, landmark, c0, sigma):
-        """aim.find over the rim pieces of frames [(perceived, heading)] from the believed position."""
-        m = self.pf.mean()
-        pieces = []
-        for fr, h in frames:
-            rs = fr["rims"]
-            w = rover_to_world_xy(rs.rover[:, :2], m, h) if rs.n else np.zeros((0, 2))
-            pieces += [w[rs.comp == k] for k in range(rs.n_comp)]
-        w = self.ranges
-        return aim.find(pieces, m, np.asarray(c0, float), float(self.map[landmark, 2]) / 2, sigma,
-                        w.orbital_diam_err_px * w.orbital_dem_px_m / 2)
-
     def _perceive(self, pose_true) -> dict:
         t = [time.perf_counter()]
         rg = rig(self.g, pose_true, self.s, self.cm)

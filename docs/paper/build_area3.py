@@ -287,7 +287,7 @@ cap = para("Table 1. Scouts home with the reserve out of 9, published method →
            align=WD_ALIGN_PARAGRAPH.CENTER)
 cap.paragraph_format.space_before = Pt(4)
 
-para("The result does not rest on the accuracy we assume for the orbital map. We place mapped craters with an "
+para("The published method does not fail because of the map error we assume. We place mapped craters with an "
      "error of 1.3 m (one standard deviation, per axis), from the scatter between experts who marked craters "
      "of similar size in pixels [15]. Even with an exact map, the published method brought none of 6 Scouts "
      "home at 2% drift.")

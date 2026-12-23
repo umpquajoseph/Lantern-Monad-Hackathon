@@ -893,7 +893,7 @@ class Sortie:
                     if (self.pass_ is None and self.lead_m + w[1] <= self.s.corroborate_sortie_m
                             and self.since_fix + w[1] <= sp):
                         odo0 = self.odo
-                        s = self.lead_check(w[2], route, s_cum, s)
+                        s = self.lead_check(w[2], w[3], route, s_cum, s)
                         odo_progress += self.odo - odo0     # not a stall
                         self.resets += 1                    # plan the passes again from the distance now driven
                         continue
@@ -1341,15 +1341,18 @@ class Sortie:
     def lead_stops(self, route, s_cum):
         """Where the route comes nearest the circle, standoff() outside the
         rim, of each crater the dock handed this Scout to check: [(arc length,
-        extra driving, lead)] in route order, for those whose circle is clear
-        of known no-go ground and whose extra driving (out, half circle, back,
-        less the route skipped) is within Settings.corroborate_each_m."""
+        extra driving, lead, side)] in route order, for those whose extra
+        driving (out, half circle, back, less the route skipped) is within
+        Settings.corroborate_each_m. side: 1 counter-clockwise, -1 clockwise,
+        the half circle with more of it off known no-go ground, or, alike,
+        the one nearer the route ahead; a crater with less than
+        Settings.corroborate_open_frac of both off it is left."""
         todo = [ld for ld in self.leads if ld["id"] not in self.leads_done]
         if not todo or s_cum[-1] < 2.0:
             return []
         sv = np.linspace(0.0, s_cum[-1], max(int(math.ceil(s_cum[-1])), 1) + 1)
         pts = np.array([point_at(route, s_cum, v) for v in sv])
-        th = np.linspace(0.0, 2 * math.pi, 48, endpoint=False)
+        half = np.linspace(0.0, math.pi, 25)
         out = []
         for ld in todo:
             c = np.array([ld["x"], ld["y"]])
@@ -1359,7 +1362,17 @@ class Sortie:
             q = int(np.argmin(gap))
             if 2 * gap[q] + math.pi * r - 2 * r > self.s.corroborate_each_m:
                 continue
-            if any(self.know.blocked[self.W.geom.cell_of(*(c + r * np.array([math.cos(a), math.sin(a)])))] for a in th):
+            th0 = math.atan2(*(pts[q] - c)[::-1])
+            ahead = point_at(route, s_cum, sv[q] + 2 * r + self.s.carrot_m)
+            best = None
+            for sg in (1, -1):
+                a = th0 + sg * half
+                arc = c + r * np.column_stack([np.cos(a), np.sin(a)])
+                open_ = np.mean([not self.know.blocked[self.W.geom.cell_of(*w)] for w in arc])
+                key = (-round(float(open_), 1), float(np.hypot(*(arc[12] - ahead))), sg)
+                if open_ >= self.s.corroborate_open_frac and (best is None or key < best):
+                    best = key
+            if best is None:
                 continue
             end = c - r * (pts[q] - c) / max(D[q], 1e-9)
             s_back, back = project(route, s_cum, end, max(int(np.searchsorted(s_cum, sv[q], side="right")) - 1, 0),
@@ -1367,10 +1380,10 @@ class Sortie:
             s_back = max(s_back, float(sv[q]))
             extra = float(gap[q]) + math.pi * r + back - (s_back - float(sv[q]))
             if extra <= self.s.corroborate_each_m:
-                out.append((float(sv[q]), extra, ld))
+                out.append((float(sv[q]), extra, ld, best[2]))
         return sorted(out, key=lambda w: w[0])
 
-    def lead_check(self, ld, route, s_cum, s):
+    def lead_check(self, ld, sign, route, s_cum, s):
         """A half circle standoff() outside a reported crater's rim, the body
         turned to its centre, so the frames of the drive show it; then back to
         the route at the point nearest, no earlier than where it left. The
@@ -1383,9 +1396,6 @@ class Sortie:
         self.leads_done.append(ld["id"])
         b = self.believed()
         th0 = math.atan2(*(b - c)[::-1])
-        ahead = point_at(route, s_cum, s + 2 * r + self.s.carrot_m)
-        side = lambda sg: c + r * np.array([math.cos(th0 + sg * math.pi / 2), math.sin(th0 + sg * math.pi / 2)])
-        sign = 1 if np.hypot(*(side(1) - ahead)) <= np.hypot(*(side(-1) - ahead)) else -1
         entry = c + r * np.array([math.cos(th0), math.sin(th0)])
         limit = self.odo + self.s.fix_drive_factor * 2 * math.pi * r        # as a fix's
         driven = 0.0

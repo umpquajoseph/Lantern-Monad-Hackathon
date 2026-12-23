@@ -152,9 +152,16 @@ def total(method, dens, spacing, drift, key="home"):
     return sum(R[method][f"c{c}-f{f}-d{d}"][key] for c in dens for f in spacing for d in drift)
 
 
+def of(key):
+    """Scouts or sorties home out of those flown, from the repeats and campaigns in results.json."""
+    return "{home} of {n}".format(**R["repeats"][key])
+
+
 # The passages that read the results; rewrite them when the numbers change their meaning.
-RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = MISS_TEXT = CLOSING_TEXT = "==[Written when the batches are complete.]==^7"
+RESULT_TEXT = LIMITS_TEXT = CAMPAIGN_TEXT = MAP_TEXT = SIDE_TEXT = COST_TEXT = MISS_TEXT = CLOSING_TEXT = "==[Written when the batches are complete.]==^7"
 if DONE:
+    X = R["repeats"]
+    WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
     P, J, W, GAIN = R["published"], R["joint"], R["side"], R["side_vs_joint"]
     ALL_F, NEAR = (80, 108, 348), (80, 108)
     lost = 54 - total("joint", (106, 336, 1540), ALL_F, (2, 3))
@@ -173,26 +180,42 @@ if DONE:
         f"came home, but only {J['all']['past20_home']} of the {J['all']['past20']} that passed 20 m.")
     # 86% and 26%: images_showing_landmark_pct at 2% drift, docs/paper/figures/paper6-base-vs-paper6-all_numbers.csv
     LIMITS_TEXT = (
-        "The target PSR must have at least 336 mapped craters per km{sup:2} (10 m and larger), and odometry drift must be 3% "
-        "or less. When both held and fixes were planned every 108 m or less, "
-        f"{total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts using map-wide matching returned. Under the same "
-        f"conditions the published method returned {total('published', (336, 1540), NEAR, (1, 2, 3))}, all at 1% drift. "
-        "We chose these values after seeing the results, so they ==need fresh sorties to confirm them==^29.")
+        "The target PSR must have at least 336 mapped craters per km{sup:2} (10 m and larger), and odometry drift must be 2% "
+        "or less. We tested these limits on the three crater fields of Table 1 and on three new ones, with the Scout "
+        "setting off for a fix after 80 or 108 m, and repeated most sorties with new camera noise. Map-wide matching "
+        f"returned {of('joint-d1')} Scouts at 1% drift and {of('joint-d2')} at 2%. The published method returned "
+        f"{of('published-d1')} and {of('published-d2')}. At 3% drift map-wide matching returned {of('joint-d3')}, too few "
+        "to rely on. Rovers drift by about 2% today [2], so the limit leaves no margin.")
+    CAMPAIGN_TEXT = (
+        "These sorties use one route and ==one drift direction==^29 for each crater field. Campaigns of three Scouts and up "
+        "to five sorties each vary both. In these, at 336 craters per km{sup:2} and 2% drift, "
+        f"{of('campaign-off')} sorties returned without the shared map, and {X['campaign-off']['lost']} of "
+        f"{X['campaign-off']['scouts']} Scouts were lost. They are the better guide to how often a Scout will return: seven or "
+        "eight times in ten.")
     MISS_TEXT = (
         "The two requirements depend on each other. At a site with only 106 craters per km{sup:2}, all 9 Scouts returned at "
-        f"1% drift but only {total('joint', (106,), ALL_F, (2, 3))} of 18 at 2% and 3%, so a sparse site would need drift "
+        f"1% drift but only {of('sparse')} at 2% and 3%, so a sparse site would need drift "
         f"close to 1%. At 4% drift the Scouts needed side images. With them, {total('side', (336, 1540), ALL_F, (4,))} of 18 "
         "returned at the denser sites and "
         f"{'none' if total('side', (106,), ALL_F, (4,)) == 0 else total('side', (106,), ALL_F, (4,))} of 9 at the sparse one. "
-        "Fixes spaced 348 m apart were less reliable: at the denser sites, at 2% and 3% drift, "
-        f"{total('joint', (336, 1540), (348,), (2, 3))} of 12 Scouts returned, against "
-        f"{total('joint', (336, 1540), NEAR, (2, 3))} of 24 with closer fixes.")
+        f"Fixes started after 348 m brought back {total('joint', (336, 1540), (348,), (2, 3))} of 12 Scouts at the denser "
+        "sites at 2% and 3% drift, too few sorties to judge.")
+    MAP_TEXT = (
+        "Lantern shows that this works, but slowly. We had a different Scout drive a half circle round each reported crater "
+        "near its route. In campaigns of three Scouts and up to five sorties each, at 336 craters per km{sup:2}, "
+        f"{WORDS[X['added']['n']]} craters joined the map, {WORDS[X['added']['n'] - X['added']['close']]} of them wrong, "
+        "while the routes in each crater field passed more than 200 that it lacked. The map did not yet help Scouts return: "
+        f"{of('campaign-on')} sorties did, against {of('campaign-off')} without it, a gap that chance could explain. A "
+        "fuller map would help. On the sparsest ground, adding 17 to 24 missing craters in advance brought "
+        f"{of('sparse-given')} Scouts home, against {X['sparse']['home']} without them. ==At the rate we saw, adding that many would take "
+        "about a hundred sorties==^28, or two months for three Scouts, so the first sorties must navigate by the orbital map.")
     CLOSING_TEXT = (
-        "A Scout using the published method loses its position when it steers by its own estimate. At 2% odometry drift, none of "
-        f"{P['d2']['n']} simulated Scouts returned. Matching every image against the whole crater map brought "
-        f"{J['d2']['home']} of {J['d2']['n']} back with the same camera, so we adopt it as PROSPECT's navigation method. In "
-        "simulation it works within three limits: at least 336 mapped craters per km{sup:2}, odometry drift of 3% or less, and a fix planned "
-        f"every 108 m or less. Within them {total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts returned. Side cameras "
+        "A Scout using the published method loses its position when it steers by its own estimate. At 2% odometry drift, "
+        f"{of('published-d2')} simulated Scouts returned. Matching every image against the whole crater map brought "
+        f"{of('joint-d2')} back with the same camera, so we adopt it as PROSPECT's navigation method. In "
+        "simulation it works within three limits: at least 336 mapped craters per km{sup:2}, odometry drift of 2% or less, "
+        f"and a fix started after 108 m or less. Over campaigns of several sorties, {of('campaign-off')} returned within "
+        "these limits. Side cameras "
         f"are the option if drift may reach 4%, where they raised the number returning from {J['d4']['home']} to "
         f"{W['d4']['home']} of {W['d4']['n']}. Deposits logged by returning Scouts were placed within "
         f"{J['finds_home']['p95']:.0f} m in 95% of cases, which gives a second Scout a small area to search before drilling.")
@@ -229,7 +252,7 @@ def homes(method, group, of=False):
 
 # ------------------------------------------------------------------ note box
 p = doc.add_paragraph()
-runs(p, "Reference draft for area 3, written with AI assistance on 16 Nov 2026 and revised on 22 Dec 2026 "
+runs(p, "Reference draft for area 3, written with AI assistance on 16 Nov 2026 and revised on 23 Dec 2026 "
         "around Lantern's results. Under the team brief, no AI-written sentence enters the proposal: "
         "rewrite it in your own words and log this use in the team AI log. Highlighted text depends on an "
         "open item; the small number is that item in the future-work list on the final pages, which are "
@@ -246,9 +269,9 @@ para("Orbital neutron data locate polar hydrogen at a resolution of 10 to 20 km,
      "position in darkness by matching lamp-lit crater rims to an orbital map [2, 8]. Its authors tested it "
      "along fixed paths and left two questions open: whether it stays stable over long distances with its own "
      "estimate in the loop, and how it recovers from errors above 10 m [8].")
-para("We built a simulator, Lantern, to answer the first question for a complete sortie. At 2% odometry drift the "
-     f"published method brought {'none of 27' if DONE else homes('published', 'd2', True)} Scouts home. PROSPECT changes how the Scout uses "
-     f"the same images, and brought {homes('joint', 'd2', True)} home. "
+para("We built a simulator, Lantern, to answer the first question for a complete sortie. At 2% odometry drift, on "
+     f"ground with enough mapped craters, the published method brought {of('published-d2')} Scouts home. PROSPECT changes how the Scout uses "
+     f"the same images, and brought {of('joint-d2')} home, or {of('campaign-off')} over campaigns of several sorties. "
      f"With a camera facing to each side as well, {num('{home} of {n}', 'side', 'd4')} returned at 4% drift, where the "
      f"forward camera alone returned {homes('joint', 'd4')}. Around this method we build a workflow for a "
      "campaign from a single dock: (1) position fixes matched against the whole crater map, (2) a crater map "
@@ -263,8 +286,8 @@ para("VIPER's wheels were designed to turn at 10 cm/s, but because each drive se
      "sortie, consisting of a 1.5 km descent, a 4 km survey with drilling at two sites, and the return, covers "
      "about 7 km in 22 h. This is an average of ==8.8 cm/s==^1, roughly eleven times VIPER's rate, and requires "
      "the Scouts to plan and execute their own drives. We baseline a top speed of ==15 cm/s==^2.")
-para("A Scout leaves the dock and drives a planned route, avoiding hazards detected by its lidar. At fixed "
-     "distances it takes a position fix on a landmark crater. Along the way it logs every crater rim missing "
+para("A Scout leaves the dock and drives a planned route, avoiding hazards detected by its lidar. Once it has "
+     "driven a set distance since its last position fix, it sets off for a landmark crater to take another. Along the way it logs every crater rim missing "
      "from the map and reads its neutron spectrometer every 5 m. It turns back after 5.5 km, or earlier if its "
      "energy falls to the amount needed to reach the dock with a 25% reserve. At the dock, crater sightings "
      "from all Scouts are merged into the shared map, and each candidate deposit is assigned to a different "
@@ -289,7 +312,7 @@ para("We set the distance between fixes from ShadowNav's published accuracy. The
      f"{num('{:.0%}', 'joint', 'f108', 'circle_share')} at 108 m and "
      f"{num('{:.0%}', 'joint', 'f348', 'circle_share')} at 348 m, and "
      f"{homes('joint', 'f80')}, {homes('joint', 'f108')} and {homes('joint', 'f348')} of 36 Scouts returned. The first two "
-     "differ little in practice: the Scout must wait for the next landmark on its route, so a sortie started 28 and 26 half circles on average.")
+     "differ little in practice, because the Scout only sets off for its next landmark after this distance: a sortie started 28 and 26 half circles on average.")
 para("A forward lidar maps ==rocks==^19, crater interiors and steep slopes ahead of the Scout. It guides driving and is "
      "not used to find position. The mass, power, "
      "volume and data rates of the navigation sensors are given in the ==system budget==^17. Although the "
@@ -387,8 +410,8 @@ para("Each Scout logs the estimated position and size of every rim it cannot mat
      "detections are compared across sorties and between Scouts, and a crater enters the shared map once "
      "==two independent sightings agree==^12. A crater added in this way inherits the position error of the "
      "Scouts that observed it, and its size must be estimated from a partial rim. This follows the workshop "
-     "recommendation that resource maps be refined throughout the campaign [1]. ==We expect it to reduce false "
-     "matches from one sortie to the next; Lantern has not yet tested this with map-wide matching.==^28")
+     "recommendation that resource maps be refined throughout the campaign [1]. ")
+para(MAP_TEXT)
 
 heading("4.4 A Resource Map That Records Position Confidence", 12)
 para("Before a deposit is drilled, a second Scout must find it again, so the resource map has to record how well each "
@@ -410,6 +433,7 @@ para("Only readings from Scouts that return to the dock enter the map. In our si
 heading("4.5 Navigation Limits for Site Selection and Mobility", 12)
 para("This section turns the results of Section 4.2 into two requirements, one for choosing the target PSR and one for "
      "the Scout's odometry. " + LIMITS_TEXT)
+para(CAMPAIGN_TEXT)
 para(MISS_TEXT)
 para("To apply the first requirement, ==craters will be counted in orbital images of each candidate PSR==^16. Similar maps "
      "of where a rover can locate itself have been used to plan rover paths ==[7]==^13, and here they would be used to "
@@ -430,8 +454,10 @@ para("The ground is built as current lunar rover simulators build it [10], from 
 para("We compared Lantern with published data in two ways. On the ground covered by a 1 m elevation model of a south-pole site [9], 15% to 21% of the terrain is steeper than 15°, and Lantern's version of the same ground gives 18% before craters are added. We also ran our copy of the published method on "
      "a 621 m traverse with an exact map and 2% drift. Its mean error was 3.7 m, and its authors report 2.1 to 4.2 m on "
      "three similar traverses [8, Table 2].")
-para("The results have several limits. All sorties are in one PSR, with three different crater fields and one sortie for "
-     "each combination of conditions, so a difference of one or two Scouts in a cell of Table 1 means little^29. The odds "
+para("The results have several limits. All sorties are in one PSR. The limits in Section 4.5 were tested on six crater "
+     "fields, but the rest of Table 1 on three, with one sortie for each combination of "
+     f"conditions. At 3% drift the same 12 sorties returned {R['repeats']['joint-d3-first']['home']} Scouts with one set of "
+     f"camera noise and {R['repeats']['joint-d3-second']['home']} with another, so one cell of Table 1 means little^29. The odds "
      "that a detected rim is real were fitted on rendered craters in one of the three fields, and have not been checked "
      f"on lunar images^30, although each field returned the same number of Scouts with map-wide matching "
      f"({num('{home} of {n}', 'joint', 's1')}). Drift points in one direction for a whole sortie, as in ShadowNav's "
@@ -463,8 +489,8 @@ para("ShadowNav has been tested in simulation [2] and on real night-time stereo 
 heading("4.8 Summary and Next Steps", 12)
 para(CLOSING_TEXT)
 para("Three actions follow for the team. The first is to ==count mapped craters==^16 at each candidate PSR and set a drift "
-     "limit of 3% for the odometry. The second is to test map-wide matching on ==night-time images of real "
-     "craters==^30 and time it on a ==flight-class computer==^17. The third is to repeat the sorties in ==other PSRs, "
+     "limit of 2% for the odometry. The second is to test map-wide matching on ==night-time images of real "
+     "craters==^30 and time it on a ==flight-class computer==^17. The third is to find why fewer Scouts return in campaigns, to repeat the sorties in ==other PSRs, "
      "with drift that changes direction==^29, and to choose between fixed and turning side cameras once the ==exposure time of each image==^11 "
      "is known.")
 
@@ -527,7 +553,7 @@ GROUPS = [
         ("3", "Reconcile the 270 W average load the battery allows with the 205 W a 3 h, 1.5 kW recharge allows.",
          "4.1", "Area 5"),
         ("4", "Set the drill-site position limit from deposit size and spectrometer footprint. It selects the "
-              "5 m or 10 m limit behind the distance between fixes. Table 1 favours 108 m or less.", "4.1", "Area 1"),
+              "5 m or 10 m limit behind the distance between fixes. Section 4.5 supports 108 m or less.", "4.1", "Area 1"),
         ("5", "Add the star tracker and inertial unit to the team baseline.", "4.1", "Kellen, area 6"),
         ("6", "The workshop report [1] advises against the word “prospecting” (Finding 1) and says complex "
               "rovers should serve only as final verification (Finding 6). Decide whether the proposal answers "
@@ -585,10 +611,12 @@ GROUPS = [
         ("26", "Read and complete [9] to [12], [15] and [18] before citing them.", "4.1, 4.2, 4.6"),
         ("27", "Search for earlier work that matches crater rims against a whole map while correcting the map, and "
                "read a primary source for SLAM and for keeping several matchings open, before claiming novelty.", "4.2"),
-        ("28", "Test map refinement with map-wide matching over several sorties and Scouts: false matches and "
-               "position error against sortie number.", "4.3"),
-        ("29", "Repeat each condition with other drift directions and random draws, on the other two PSRs, and with "
-               "drift that wanders. Give a confidence range for each share.", "4.6"),
+        ("28", "Done for up to five sorties per Scout. Still to do: agree the rule by which a second Scout checks a "
+               "reported crater, whose limits Lantern assumes, and fly a campaign of a hundred sorties or more.", "4.3"),
+        ("29", "Done for the limits in Section 4.5: three new crater fields, and a second draw of camera noise. Still "
+               "to do: other drift directions (Lantern fixes the direction and drift noise for each field, so the "
+               "repeats share them), the other two PSRs, drift that wanders, and why campaign sorties return less "
+               "often. Give a confidence range for each share.", "4.5, 4.6, 4.8"),
         ("30", "Check the odds that a detected rim is real against night-time images of real craters.", "4.6, 4.7"),
         ("31", "Decide what drift the filter should assume. It assumes 2% [2]; the runs drift at 1% to 4%. Widen its "
                "95% bound until it holds the true position 95% of the time.", "4.6"),

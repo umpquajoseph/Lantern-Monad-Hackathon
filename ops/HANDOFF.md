@@ -1,5 +1,7 @@
 # Where things stand
 
+**The newest entry is "23 Dec, morning", below the 22 Dec entry. Read it first; where the two differ, it wins.**
+
 **22 Dec, morning. Read this entry first; it supersedes the entries below where they differ.**
 
 The paper's result exists. Three batches of the same 108 one-Scout

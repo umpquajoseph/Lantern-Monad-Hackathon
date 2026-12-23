@@ -70,6 +70,10 @@ class Settings:
     drill_limit_m: float = S(10.0, "draft Table 1, 5 or 10 m; draft item 4 open")
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "
                                    "table's spacings")
+    fix_due_at: str = S("image", "docs/spec.md step 4: the spacing is the most a Scout drives between fixes. 'image': the "
+                                 "Scout leaves its route in time for the first image at the landmark to come by the "
+                                 "spacing (plan.leave_point). 'start': it leaves once the spacing is driven, and the "
+                                 "drive out to the landmark comes on top")
     fix_crater_d_m: tuple = S((7.5, 20.0), "A24 sec. V-B: craters 7.5-20 m across are detected reliably")
     fix_scoring: str = S("landmark", "'landmark': A24 sec. III-E2 as published, a fix image is scored against its one "
                                      "planned landmark and drive frames correct nothing. 'all_craters': every frame is "

@@ -191,7 +191,14 @@ class Check:
         # was cut short. The last fix is where the distance since a fix last fell (an
         # image on a pass too short to count corrects the belief but is no fix). The
         # driving between used corrections is reported.
+        # With Settings.fix_due_at 'image' a half circle is timed at its first image.
         due = spacing * 1.25
+        if self.s.get("fix_due_at", "start") == "image":
+            first = {}
+            for e in self.of("fix_image"):
+                first.setdefault(e["fix"], e["t"])
+            odo = lambda t: float(np.interp(t, P[:, C["t"]], P[:, C["odo"]]))
+            starts = [dict(e, since_fix=e["since_fix"] + odo(first[e["fix"]]) - odo(e["t"])) for e in starts if e["fix"] in first]
         bad_end = {f for f, e in ends.items() if e["result"] in ("missed", "aborted")}
         end_t = {f: e["t"] for f, e in ends.items()}
 

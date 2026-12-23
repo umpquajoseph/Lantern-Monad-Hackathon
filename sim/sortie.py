@@ -30,7 +30,7 @@ from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
 from sim.ice import Ice
 from sim.lidar import Lidar
-from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
+from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, leave_point, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import CameraModel, Footprint, Settings, WorldRanges
 from sim.orbital_map import with_map_err
@@ -281,10 +281,55 @@ class Sortie:
             return np.inf, 0, np.inf
         lms = due_detours(route, self.crater_map, self.since_fix, self.spacing(), self.s.fix_crater_d_m,
                           self.standoff(), self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg,
-                          detour=self.detour(), exclude=self.blocked_circles())
+                          detour=self.detour(), exclude=self.blocked_circles(), in_time=self.in_time)
         arcs = sum(lm["cost"] for lm in lms)
         L = float(polyline_s(route)[-1]) * self.detour()
         return L + arcs * self.fix_cost_factor(), len(lms), L
+
+    @property
+    def in_time(self):
+        """Settings.fix_due_at 'image': fixes are timed by their first image."""
+        return self.s.fix_due_at == "image"
+
+    def leave_for(self, route, s_cum, s, enters):
+        """docs/spec.md step 4, Settings.fix_due_at 'image': whether the Scout at
+        arc length s of the route keeps to it, and how far. The next pass on
+        the route whose band it enters by the spacing (enters: pass_marks
+        entries) is its next fix, and so is one it is on, within
+        Settings.fix_due_grace of the spacing. Otherwise it leaves at
+        plan.leave_point. After a circle that saw no rim the spacing runs from
+        that circle's end (detour_odo). Returns (leave now, metres of route to
+        the leaving point or None, landmark behind)."""
+        sp = self.spacing()
+        det = self.detour()
+        since = self.since_fix
+        if self.odo < self.detour_odo:
+            since = min(since, self.odo - (self.detour_odo - self.s.fix_spacing_m))
+        to_pass = None
+        for s_in, s_count, k in enters:
+            if s_count > s and k != self.no_pass:
+                if s_in <= s and since <= (1 + self.s.fix_due_grace) * sp:
+                    return False, None, False
+                to_pass = since + det * max(s_in - s, 0.0)
+                if to_pass <= sp:
+                    return False, None, False
+                break
+        ok = self.half_circle_rows()
+        lv = leave_point(np.asarray(route, np.float64), s_cum, s, since, sp, self.crater_map, ok, self.standoff(), det,
+                         p=self.believed(), behind_ok=self.progress - self.back_progress >= sp) if ok else None
+        if lv is None or (to_pass is not None and to_pass <= lv[2]):
+            return since >= sp, None, False     # none in reach, or the pass comes sooner
+        return lv[0] - s < 1.0, lv[0] - s, lv[1]
+
+    def half_circle_rows(self):
+        """Map ids a half circle may be driven round now: landmark-sized, not the
+        last half circle's, its circle clear of no-go ground (blocked_circles)
+        and not one the Scout failed to reach this sortie."""
+        lo, hi = self.s.fix_crater_d_m
+        cm = np.asarray(self.crater_map, np.float64)
+        no_circle = self.blocked_circles()
+        return [int(k) for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+                if int(k) != self.last_detour and int(k) not in self.unreachable and int(k) not in no_circle]
 
     def standoff(self):
         """Planned distance outside a landmark's rim, for half circles, passes
@@ -760,6 +805,7 @@ class Sortie:
         base_s = 0.0                    # base arc length the rest of the route last started from
         base_off = 0.0                  # base arc length where the route now followed starts
         route, planned = self.thread(base) if thread else (base, [])
+        enters_of, enters = None, []    # the route `enters` was measured on; its passes (plan.pass_marks)
         lms = []                        # planned passes are part of the route; pass_step takes them
         resets = self.resets
         self.ev("route", kind=kind, xy=route)
@@ -829,14 +875,22 @@ class Sortie:
             self.plan_lm = nxt["map_id"] if nxt is not None and s >= nxt["s"] else -1
             wait = (self.pass_ is not None and self.since_fix <= grace) or (
                 nxt is not None and self.since_fix + max(nxt["s"] - s, 0.0) <= grace)
+            due, behind, to_leave = self.since_fix >= sp and not wait and self.odo >= self.detour_odo, False, None
+            if self.in_time:
+                if route is not enters_of:
+                    enters_of = route
+                    enters = sorted(pass_marks(route, self.crater_map, self.s.fix_crater_d_m, self.standoff(),
+                                               self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg, entries=True),
+                                    key=lambda e: e[1])
+                due, to_leave, behind = self.leave_for(route, s_cum, s, enters)
             # once fixes have left the Scout no further along its route stall_fixes
             # times, the route is given up below (stalled) rather than fixed at again
-            if self.since_fix >= sp and not wait and self.odo >= self.detour_odo and fixes_idle < self.s.stall_fixes:
-                lm = self.due_landmark(route, s_cum, s)
+            if due and fixes_idle < self.s.stall_fixes:
+                lm = self.due_landmark(route, s_cum, s, behind)
                 if lm is None:
                     self.none_in_reach = True
                 else:
-                    lm["late"] = self.none_in_reach
+                    lm["late"] = self.none_in_reach or (self.in_time and self.since_fix + lm["waste_m"] > sp + 2.0)
                     odo0 = self.odo
                     s = self.due_fix(lm, route, s_cum, s)
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
@@ -945,6 +999,8 @@ class Sortie:
             # every drive stops where the fix falls due, so the due check above
             # comes then (docs/spec.md step 4); past due it comes every couple of metres
             chunk = min(10.0, max(self.spacing() - self.since_fix, 2.0))
+            if to_leave is not None:
+                chunk = min(chunk, max(to_leave, 2.0))      # and where it leaves the route for one
             if self.goto(target, tol=tol, max_m=chunk) == "nopath" or stalled:
                 if capped and not stalled:
                     lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
@@ -986,13 +1042,13 @@ class Sortie:
                                       blocked=self.blocked_near(self.believed(), self.s.home_lidar_m),
                                       geom=self.W.geom, covered=self.driven(),
                                       used=self.fixed_at, reuse_slack_m=self.s.fix_reuse_slack_m,
-                                      arc_deg=self.s.fix_pass_plan_arc_deg, free_marks=marks)
+                                      arc_deg=self.s.fix_pass_plan_arc_deg, free_marks=marks, in_time=self.in_time)
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)
         return route, lms
 
     # ------------------------------------------------------------ fixes
-    def due_landmark(self, route, s_cum, s):
+    def due_landmark(self, route, s_cum, s, behind=False):
         """docs/spec.md step 4: the landmark a Scout at arc length s of the
         route takes when a fix falls due with no pass. Of the mapped craters
         in the landmark size range whose way back from here (centre distance
@@ -1007,17 +1063,14 @@ class Sortie:
         none: the Scout drives on, and the half circle it then drives is
         flagged late. The landmark carries s_p, where the route passes it (the
         Scout rejoins the route there or beyond), or behind=True (it returns
-        where it left)."""
+        where it left). behind: take only one behind (leave_for)."""
         cm = np.asarray(self.crater_map, np.float64)
-        lo, hi = self.s.fix_crater_d_m
-        no_circle = self.blocked_circles()
-        ok = [int(k) for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
-              if int(k) != self.last_detour and int(k) not in self.unreachable and int(k) not in no_circle]
+        ok = self.half_circle_rows()
         if not ok:
             return None
         off = self.standoff()
         b = self.believed()
-        cands = due_candidates(np.asarray(route, np.float64), s_cum, s, b, cm, ok, off, self.spacing())
+        cands = [] if behind else due_candidates(np.asarray(route, np.float64), s_cum, s, b, cm, ok, off, self.spacing())
         behind = not cands
         if behind:
             # none ahead: one behind, at most once per spacing of progress, so the
@@ -1033,7 +1086,10 @@ class Sortie:
         best = min(cands, key=lambda c: c["gap"])
         fresh = [c for c in cands if c["k"] not in self.fixed_at]
         un = min(fresh, key=lambda c: c["gap"]) if fresh else None
-        if un is not None and un["gap"] <= best["gap"] + self.s.fix_reuse_slack_m:
+        slack = self.s.fix_reuse_slack_m
+        if self.in_time:                # one not fixed at yet, if its first image comes in time too
+            slack = min(slack, max(self.spacing() - self.since_fix - best["gap"], 0.0))
+        if un is not None and un["gap"] <= best["gap"] + slack:
             best = un
         k = best["k"]
         x, y, d = (float(v) for v in cm[k, :3])

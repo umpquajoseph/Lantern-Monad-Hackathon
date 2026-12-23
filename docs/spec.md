@@ -49,11 +49,14 @@ it is, so its position error changes what its camera and lidar see.
    Lantern renders each lamp-lit view, detects the crater rims in it,
    and updates ShadowNav's particle filter against the landmark. The
    filter corrects only on these images. Routes, survey lanes included,
-   are planned to pass landmarks where that costs little. If the
-   distance since the last fix reaches the spacing with no landmark
-   passed, the Scout leaves its route for the cheapest landmark ahead on
-   it, one the route still closes on from where the Scout is. It drives a
-   half circle 10 m outside the rim, then rejoins the route at the point
+   are planned to pass landmarks where that costs little. If no such
+   pass comes within the spacing, the Scout leaves its route for the
+   cheapest landmark ahead on it, one the route still closes on from
+   where the Scout is. It leaves in time: at the last point from which
+   the drive out to the landmark still brings the first image by the
+   spacing. If no landmark can be reached by then, it leaves where the
+   first image comes soonest, and that fix is late. It drives a half
+   circle 10 m outside the rim, then rejoins the route at the point
    nearest where the half circle ends, no earlier than where the route
    passes the landmark, so the fix leaves it further along its route.
    With no landmark ahead in reach, it takes the cheapest landmark behind

@@ -166,10 +166,12 @@ Approved in chat on 22 Dec 2026 as a test, off by default:
     whose centre it knows to within 6 m at 95%, matched in two rim pieces
     or more (both `assumed`).
   - *Check:* the dock hands the report to a different Scout. Where that
-    Scout's route comes nearest, it drives a half circle 10 m outside the
+    Scout's route comes near, it drives a half circle 10 m outside the
     reported rim, facing the crater, on the side its map shows clearer. At
-    least 70% of that half circle must be off no-go ground (`assumed`). Its position filter is not told of
-    the report, so its own sighting stays independent.
+    least 70% of that half circle must be off no-go ground (`assumed`).
+    The Scout checks only while its own 95% position bound is within the
+    6 m of a report. Its position filter is not told of the report, so its
+    own sighting stays independent.
   - *Agreement:* the crater joins the map when the two sightings agree
     within their combined 95% bounds and their weighted mean is known to
     3 m at 95%. A crater the second Scout drove round and did not see is

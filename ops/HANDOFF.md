@@ -384,6 +384,39 @@ that never count.
 Joseph has not yet approved two of rimfix's readings of A24: marking only a
 crater's near rim, and linear sensor images.
 
+
+## 23 Dec, morning. Read this entry first
+
+**Where it stands.** `main` and `lantern-rebuild` held the same code on 22 Dec (7f74c68, merged at Joseph's word). `lantern-rebuild` has since taken the overnight code and the proposed draft; `main` has not. Nothing is running.
+
+**Drafts.** `docs/paper/area3-navigation-draft-v4.docx` is the draft Joseph has read. `-v5.docx` is a proposal he has not read or approved. Both come from `docs/paper/build_area3.py`; v4's text is at 7f74c68.
+
+**Results since the 22 Dec entry** (every crater scored, 336 and 1,540 craters per km2, fixes every 80 and 108 m, six crater fields, batches `confirm-all`, `confirm-base` and the second-draw runs listed in `C:\ops\mailboxes\leader\archive`, 22 and 23 Dec):
+
+| Drift | Published | Every crater scored |
+|---|---|---|
+| 1% | 19 of 24 (one draw) | 48 of 48 |
+| 2% | 1 of 48 | 45 of 48 |
+| 3% | 0 of 24 (one draw) | 28 of 48 |
+
+- The draft's 3% limit does not hold; 2% does. The first three fields gave 11 of 12 at 3% once and 5 of 12 on a second camera-noise draw.
+- A "second draw" changes camera noise only. Drift direction comes from the field number (`sortie_drift`, `sim/sortie.py`), so the 48 are six routes and six directions flown eight times.
+- Campaigns of three Scouts and up to five sorties each, 336 per km2, 2% drift: 46 of 58 sorties home with no shared map; 12 of 18 Scouts lost within five sorties. Cause of the gap to first sorties not found.
+- Fix timing: the sim sets off for a landmark once the spacing is driven, so the first image comes about 100 to 150 m after the last fix at 108 m. A correction (`fix_due_at=due`) is merged, off by default; it made no clear difference (17 of 36 against 21 of 36 at 3%). Every count in the draft uses the old rule.
+- Shared map: as written, almost no craters join. With a second Scout sent to check a reported crater (`corroborate`, needs `sighting_source=filter`, both off by default, in the spec under "Rules on trial"): five joined, four within 0.5 m, one wrong; 28 of 44 home against 46 of 58 without, not distinguishable from chance. Given the missing craters in advance, 18 of 36 home against 6 of 36 on sparse ground.
+- Hardware drift (sources on `lantern-rebuild`, `docs/sources/`): wheels alone 10% or more; with cameras about 2%; a JPL lunar test rover at night by its own lights 1.2 to 3.4%.
+
+**Open, for Joseph only:**
+1. Adopt v5, in whole or part.
+2. Fix spacing: correct the sentence (as v5 does) or make the correction the default and rerun every count.
+3. Whether the side camera stays as a second improvement; it was never run on fields 4 to 6.
+4. Whether "cameras and lamp on while driving" goes in the closing actions.
+5. Whether to run the 24 cells at 2% with new drift directions, which needs a small setting first.
+
+**Rules he set on 22 Dec.** Workers write draft text, not the leader. No runs without his word. Every brief carries his words verbatim (`C:\ops\CLAUDE.md`).
+
+**Can be deleted from `data/runs`:** `corr-*`, `corr3-c*`, `corr-plant`, `due-t*`, `due-dbg`, `ceil6-*`, `ceil6none-*`, `repeat-paper6`.
+
 ## Next
 
 1. Merge rimfix's filter work once checked: a single sortie run, its

@@ -148,7 +148,7 @@ def figure(got, cells, path):
                 b.bar(at, h, 0.26, color=COL[m], label=NAME[m] if j == 0 else None)
                 b.annotate(f"{sum(v)}", (at, h), textcoords="offset points", xytext=(0, 2), ha="center", color=INK, fontsize=9.5)
     b.set_xticks(range(4), [f"{d}%" for d in DRIFT])
-    b.set(ylim=(0, per_drift * 1.12), xlabel="wheel drift", ylabel=f"Scouts home, out of {per_drift}")
+    b.set(ylim=(0, per_drift * 1.12), xlabel="odometry drift", ylabel=f"Scouts home, out of {per_drift}")
     b.set_yticks([0, per_drift // 3, 2 * per_drift // 3, per_drift])
     b.set_title(f"(b) Home with the reserve, out of {per_drift}", loc="left", color=INK)
     b.grid(axis="y", color=GRIDC, lw=0.6)

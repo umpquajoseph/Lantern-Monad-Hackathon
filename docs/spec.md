@@ -174,8 +174,8 @@ Approved in chat on 22 Dec 2026 as a test, off by default:
     own sighting stays independent.
   - *Agreement:* the crater joins the map when the two sightings agree
     within their combined 95% bounds and their weighted mean is known to
-    3 m at 95%. A crater the second Scout drove round and did not see is
-    dropped.
+    3 m at 95%. A crater the second Scout drove round (at least 70% of
+    the half circle) and did not see is dropped.
   - *Cost:* at most 120 m of extra driving a check and 350 m a sortie
     (both `assumed`), only on the way out and in the survey, and only when
     the check ends before a fix falls due. The Scout still turns home at

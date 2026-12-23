@@ -135,7 +135,7 @@ class Settings:
                                          "its 60 deg view in most images from 10 m outside the rim")
     corroborate_looks: int = S(2, ASSUMED + "; and matched in at least this many rim pieces")
     corroborate_open_frac: float = S(0.7, ASSUMED + "; the share of the half circle that must be off ground the map "
-                                          "holds no-go; the Scout drives round the rest")
+                                          "holds no-go, and that must be driven for the check to count")
     corroborate_each_m: float = S(120.0, ASSUMED + "; the most extra driving one check may take: a half circle round a "
                                          "20 m crater (63 m) and 57 m to reach it and rejoin the route")
     corroborate_sortie_m: float = S(350.0, ASSUMED + "; the most extra driving a sortie gives to checks, 5% of its "

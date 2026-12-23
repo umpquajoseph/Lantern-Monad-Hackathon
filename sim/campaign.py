@@ -204,7 +204,7 @@ class Campaign:
         # a Scout that never came home brings the dock no sightings
         brought = so.sightings if summary["outcome"] == "home" else []
         if self.s.corroborate and self.refine:
-            added = self.corroborate(t, scout, sid, brought, so.leads_done if summary["outcome"] == "home" else [])
+            added = self.corroborate(t, scout, sid, brought, so.leads_seen if summary["outcome"] == "home" else [])
         else:
             added = self.merge(t, sid, brought)
         for bu in summary["blocks"]:
@@ -276,7 +276,7 @@ class Campaign:
                 so.leads = [dict(p) for p in self.pool if name not in p["scouts"] and p["taken"] is None]
             summ = so.run(self.taker(sid), tasks)
             for p in self.pool:
-                if p["id"] in so.leads_done:
+                if p.get("id") in so.leads_done:
                     p["taken"] = sid
             out.append(summ)
             print(f"  {sid}: {summ['outcome']}, {summ['odo_m'] / 1000:.2f} km, {summ['fixes']} fixes, "

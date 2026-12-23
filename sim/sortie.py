@@ -164,7 +164,8 @@ class Sortie:
         self.new_finds = []
         self.sightings = []
         self.leads = []                    # Settings.corroborate: reported craters the dock hands this Scout to check
-        self.leads_done = []               # ids of those it drove round
+        self.leads_done = []               # ids of those it set off to check
+        self.leads_seen = []               # and of those it drove round (lead_check)
         self.lead_m = 0.0                  # driven for them
         self.searching = None
         self.route_s = 0.0
@@ -1420,6 +1421,7 @@ class Sortie:
         driven = 0.0
         try:
             if np.hypot(*(entry - b)) <= 3.0 or self.goto(entry, tol=1.0, max_m=limit - self.odo) == "arrived":
+                arc0 = self.odo
                 n = max(int(math.ceil(math.pi * r / self.s.step_m)), 1)
                 for k in range(n + 1):
                     if self.odo >= limit:
@@ -1434,7 +1436,9 @@ class Sortie:
                     while float(np.hypot(*(p - self.believed()))) > 1e-3:
                         if self.step(p, face=c) == 0.0:
                             break           # the lidar saw a hazard on the step
-                driven = self.odo - odo0
+                driven = self.odo - arc0
+                if driven >= self.s.corroborate_open_frac * math.pi * r:
+                    self.leads_seen.append(ld["id"])
             k_lo = max(int(np.searchsorted(s_cum, s, side="right")) - 1, 0)
             s = max(s, project(route, s_cum, self.believed(), k_lo, int(np.searchsorted(s_cum, s + 4 * r)) + 1)[0])
             self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * r)
@@ -1657,7 +1661,7 @@ class Sortie:
                    "drift_dir_deg": self.W.drift_dirs[self.id], "drift_sum_m": self.drift_sum.tolist(),
                    "blocks": self.blocks_used, "finds": [f["find"] for f in self.new_finds],
                    "sightings": len(self.sightings), "max_gap_m": self.max_gap,
-                   "leads": len(self.leads), "leads_checked": len(self.leads_done), "lead_m": self.lead_m}
+                   "leads": len(self.leads), "leads_checked": len(self.leads_seen), "lead_m": self.lead_m}
         W.rec.sorties.append(summary)
         return summary
 

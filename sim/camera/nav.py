@@ -194,11 +194,14 @@ class CameraNav:
     def drive_sightings(self) -> list:
         """Settings.sighting_source filter: the unmapped craters the joint filter placed over the drive whose
         centre is known to within Settings.sighting_tol_m at 95% (2.45 sigma, a 2D Gaussian), the test
-        sightings.py puts on a single frame's fit, and whose size the camera detects."""
+        sightings.py puts on a single frame's fit, and whose size the camera detects. With Settings.corroborate the
+        limit is corroborate_report_m, for craters matched in corroborate_looks rim pieces or more."""
         if self.s.sighting_source != "filter":
             return []
         lo, hi = self._sight_d
-        return [u for u in self.pf.unmapped() if 2.45 * u["sigma_xy"] <= self.s.sighting_tol_m and lo <= u["d"] <= hi]
+        tol, looks = ((self.s.corroborate_report_m, self.s.corroborate_looks) if self.s.corroborate
+                      else (self.s.sighting_tol_m, 0))
+        return [u for u in self.pf.unmapped() if 2.45 * u["sigma_xy"] <= tol and u["looks"] >= looks and lo <= u["d"] <= hi]
 
     def _sightings(self, fr: dict, heading: float) -> list:
         rs = fr["rims"]

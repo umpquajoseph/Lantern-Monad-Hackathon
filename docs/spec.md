@@ -153,6 +153,29 @@ not what the workflow does with it:
   within which two sightings agree, `assumed`). The merge rule of step 8 is
   unchanged.
 
+Approved in chat on 22 Dec 2026 as a test, off by default:
+
+- **A second Scout checks a reported crater** (`corroborate`, needs crater
+  sightings from the filter). Step 8 already asks for two independent
+  sightings; here the second one is sought, as step 9 seeks a second
+  reading of an ice find.
+  - *Report:* a Scout that comes home reports each crater the map lacks
+    whose centre it knows to within 6 m at 95%, matched in two rim pieces
+    or more (both `assumed`).
+  - *Check:* the dock hands the report to a different Scout. Where that
+    Scout's route comes nearest, it drives a half circle 10 m outside the
+    reported rim, facing the crater. Its position filter is not told of
+    the report, so its own sighting stays independent.
+  - *Agreement:* the crater joins the map when the two sightings agree
+    within their combined 95% bounds and their weighted mean is known to
+    3 m at 95%. A crater the second Scout drove round and did not see is
+    dropped.
+  - *Cost:* at most 120 m of extra driving a check and 350 m a sortie
+    (both `assumed`), only on the way out and in the survey, and only when
+    the check ends before a fix falls due. The Scout still turns home at
+    the sortie's length, so checks take from the survey and do not
+    lengthen the sortie.
+
 ## What Lantern produces
 
 - **Figure 1a.** Probability of returning with the reserve, and

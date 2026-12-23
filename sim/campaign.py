@@ -14,7 +14,10 @@ dock when it comes home. At the dock:
   are one crater) and pooled with earlier sorties'. A crater joins the shared
   map once Settings.sightings_to_add different sorties have seen it; its
   centre and size are the mean of theirs. Only a Scout that comes home
-  brings its sightings. Off with --no-refine.
+  brings its sightings. Off with --no-refine. With Settings.corroborate
+  (docs/spec.md 'Rules on trial') a launching Scout is handed the craters
+  other Scouts reported, and its sightings confirm or reject those it drove
+  round (Campaign.corroborate).
 - Finds (step 9): each new candidate find is assigned to a different Scout
   (the one with the fewest tasks waiting, then by name). A search left open
   by the battery rule goes back to the same Scout; a drill deferred for the
@@ -32,6 +35,7 @@ import time
 
 import numpy as np
 
+from sim.orbital_map import map_sigmas_m, with_map_err
 from sim.settings import Settings
 from sim.sortie import Sortie, World
 
@@ -48,6 +52,7 @@ class Campaign:
                        for k in range(n_scouts)}
         self.blocks = {b["id"]: {"block": b, "lane": 0, "done": False, "taken": None} for b in self.W.blocks}
         self.pool = []              # pending crater sightings: {x, y, d, sorties, members}
+        self.lead_no = 0            # craters reported so far (Settings.corroborate)
         self.finds = {}             # find id -> find dict with status
         self.dock_free = 0.0
         self.W.rec.meta.update(n_scouts=n_scouts, sorties_per_scout=sorties_per_scout, refine=refine)
@@ -123,6 +128,66 @@ class Campaign:
             self.W.home = self.W.know.home_field(self.W.dock_map)
         return added
 
+    def corroborate(self, t, scout, sid, sightings, done):
+        """Step 8 with Settings.corroborate. A crater a Scout reports that the
+        map lacks is a lead. It joins the map when a different Scout's
+        sighting agrees: centres within their combined 95% bounds (2.45 sigma)
+        or sighting_tol_m, sizes within sighting_size_tol_frac, and the mean
+        of the two, weighted by their variances, known to sighting_tol_m at
+        95%. A lead whose second Scout drove round it (`done`) and did not see
+        it is dropped. A report within the combined bound of a crater the map
+        holds is taken for that crater."""
+        tol, ftol = self.s.sighting_tol_m, self.s.sighting_size_tol_frac
+        map_sigma = map_sigmas_m(with_map_err(self.s))[0]
+        near = lambda dx, dy, s1, s2: math.hypot(dx, dy) <= max(tol, 2.45 * math.hypot(s1, s2))
+        added, keep, agreed = 0, [], set()
+        cmap = self.W.crater_map
+        for sg in sorted(sightings, key=lambda q: q["sigma_xy"]):
+            sx = max(sg["sigma_xy"], 1e-3)
+            if len(cmap) and np.any(np.hypot(cmap[:, 0] - sg["x"], cmap[:, 1] - sg["y"])
+                                    <= max(tol, 2.45 * math.hypot(sx, map_sigma))):
+                continue
+            for p in self.pool:
+                if not (near(p["x"] - sg["x"], p["y"] - sg["y"], p["sigma"], sx)
+                        and abs(p["d"] - sg["d"]) <= ftol * max(p["d"], sg["d"])):
+                    continue
+                if scout not in p["scouts"]:
+                    w0, w1 = p["sigma"] ** -2, sx ** -2
+                    for q in ("x", "y", "d"):
+                        p[q] = float((w0 * p[q] + w1 * sg[q]) / (w0 + w1))
+                    p["sigma"] = float((w0 + w1) ** -0.5)
+                    p["scouts"].append(scout)
+                    p["sorties"].append(sid)
+                    agreed.add(p["id"])
+                elif len(p["scouts"]) == 1 and sx < p["sigma"]:
+                    p.update(x=sg["x"], y=sg["y"], d=sg["d"], sigma=sx)     # its own better look
+                break
+            else:
+                self.lead_no += 1
+                self.pool.append({"id": self.lead_no, "x": sg["x"], "y": sg["y"], "d": sg["d"], "sigma": sx,
+                                  "scouts": [scout], "sorties": [sid], "taken": None})
+                self.ev("lead", t, sid, lead=self.lead_no, believed=[sg["x"], sg["y"], sg["d"]], sigma_xy=sx)
+        tc = self.W.ground.craters
+        for p in self.pool:
+            if p["taken"] == sid:
+                p["taken"] = None
+            if len(p["scouts"]) >= self.s.sightings_to_add and 2.45 * p["sigma"] <= tol:
+                tid = int(np.argmin(np.hypot(tc[:, 0] - p["x"], tc[:, 1] - p["y"]) + 0.5 * np.abs(tc[:, 2] - p["d"])))
+                self.W.crater_map = np.vstack([self.W.crater_map, [p["x"], p["y"], p["d"]]])
+                self.W.crater_map_truth = np.vstack([self.W.crater_map_truth, tc[tid]])
+                self.ev("crater_added", t, sid, x=p["x"], y=p["y"], d=p["d"], sorties=p["sorties"], true_id=tid,
+                        true=tc[tid], lead=p["id"])
+                added += 1
+            elif p["id"] in done and p["id"] not in agreed:
+                self.ev("lead_rejected", t, sid, lead=p["id"])
+            else:
+                keep.append(p)
+        self.pool = keep
+        if added:
+            self.W.know.set_map(self.W.crater_map)
+            self.W.home = self.W.know.home_field(self.W.dock_map)
+        return added
+
     def assign(self, t, sid, f, kind, to=None):
         if to is None:
             others = [k for k in self.scouts if k != f["scout"]]
@@ -137,7 +202,11 @@ class Campaign:
     def dock(self, t, scout, so, summary):
         sid = so.id
         # a Scout that never came home brings the dock no sightings
-        added = self.merge(t, sid, so.sightings if summary["outcome"] == "home" else [])
+        brought = so.sightings if summary["outcome"] == "home" else []
+        if self.s.corroborate and self.refine:
+            added = self.corroborate(t, scout, sid, brought, so.leads_done if summary["outcome"] == "home" else [])
+        else:
+            added = self.merge(t, sid, brought)
         for bu in summary["blocks"]:
             b = self.blocks[bu["id"]]
             b["taken"] = None
@@ -202,7 +271,13 @@ class Campaign:
             rng = np.random.default_rng(np.random.SeedSequence([self.W.seed, self.rng_seed, int(name[1:]), sc["n"]]))
             so = Sortie(self.W, name, sid, t, sc["energy"], rng)
             tasks, sc["tasks"] = sc["tasks"], []
+            if self.s.corroborate and self.refine:
+                # craters another Scout reported, none that a Scout now out is checking
+                so.leads = [dict(p) for p in self.pool if name not in p["scouts"] and p["taken"] is None]
             summ = so.run(self.taker(sid), tasks)
+            for p in self.pool:
+                if p["id"] in so.leads_done:
+                    p["taken"] = sid
             out.append(summ)
             print(f"  {sid}: {summ['outcome']}, {summ['odo_m'] / 1000:.2f} km, {summ['fixes']} fixes, "
                   f"{len(summ['finds'])} finds, {summ['sightings']} sightings, tasks {len(tasks)}, "

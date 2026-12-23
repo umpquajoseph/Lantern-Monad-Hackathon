@@ -126,6 +126,19 @@ class Settings:
                                       "drive, reported at the dock")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")
     sighting_tol_m: float = S(3.0, ASSUMED + "; two sightings agree within this distance; draft item 12 open")
+    corroborate: bool = S(False, "docs/spec.md 'Rules on trial', a second Scout checks a reported crater (needs "
+                                 "sighting_source 'filter'): the dock hands each reported crater the map lacks to a "
+                                 "different Scout, which drives a half circle round it, and it joins the map when the "
+                                 "two Scouts' sightings agree")
+    corroborate_report_m: float = S(6.0, ASSUMED + "; with corroborate, a crater is reported when its centre is known "
+                                         "to within this at 95%: a camera aimed that far off still has the crater in "
+                                         "its 60 deg view in most images from 10 m outside the rim")
+    corroborate_looks: int = S(2, ASSUMED + "; and matched in at least this many rim pieces")
+    corroborate_each_m: float = S(120.0, ASSUMED + "; the most extra driving one check may take: a half circle round a "
+                                         "20 m crater (63 m) and 57 m to reach it and rejoin the route")
+    corroborate_sortie_m: float = S(350.0, ASSUMED + "; the most extra driving a sortie gives to checks, 5% of its "
+                                           "7 km; it comes out of the survey, since the Scout still turns home at the "
+                                           "sortie's length")
     sighting_size_tol_frac: float = S(0.3, ASSUMED + "; and within this share of diameter; draft item 12 open")
 
     reading_spacing_m: float = S(5.0, "draft 4.3: a reading every 5 m")

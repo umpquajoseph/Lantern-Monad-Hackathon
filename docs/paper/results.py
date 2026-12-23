@@ -8,6 +8,7 @@ in EVERY batch are counted, so part-finished batches are compared like for like;
 whether every cell is in.
 """
 import json
+import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -109,6 +110,44 @@ def summary(got, cells):
     return out
 
 
+def home_counts(pattern, keep=lambda so: True):
+    """Sorties home with the reserve and sorties flown, over every run whose name matches, and Scouts lost."""
+    n = home = lost = 0
+    runs = [p for p in RUNS_DIR.iterdir() if re.fullmatch(pattern, p.name) and (p / "record.json").exists()]
+    for p in runs:
+        r = json.loads((p / "record.json").read_text())
+        s = r["settings"]
+        ends = {e["sortie"]: e for e in r["events"] if e["type"] == "home"}
+        for so in filter(keep, r["sorties"]):
+            e = ends.get(so["sortie_id"])
+            ok = bool(e and e["outcome"] == "home" and e["energy_wh"] >= s["battery_kwh"] * 1000 * s["reserve_frac"])
+            n, home, lost = n + 1, home + ok, lost + (so["outcome"] != "home")
+    return dict(n=n, home=home, lost=lost, scouts=sum(json.loads((p / "record.json").read_text())["n_scouts"] for p in runs))
+
+
+def repeats():
+    """The sorties flown to test the limits of section 4.5, and the shared-map campaigns of section 4.3.
+
+    Within the limits: crater fields 1 to 3 (paper6-*) and 4 to 6 (confirm-*), 336 and 1,540 craters per km2, fixes
+    from 80 and 108 m, and the same cells with a second draw of camera noise (draw2-*). A field's drift direction and
+    drift noise come from its seed alone (sim/sortie.py sortie_drift), so both draws share them.
+    """
+    near = r"-w\d-c(336|1540)-d{}-n1-f(80|108)-on-r\d"
+    out = {f"joint-d{d}": home_counts("(paper6-all|confirm-all|draw2-start)" + near.format(d)) for d in (1, 2, 3)}
+    out |= {f"published-d{d}": home_counts("(paper6-base|confirm-base|draw2-base)" + near.format(d)) for d in (1, 2, 3)}
+    out["joint-d3-first"] = home_counts("paper6-all" + near.format(3))
+    out["joint-d3-second"] = home_counts("draw2-start" + near.format(3).replace(r"w\d", "w[123]"))
+    out["sparse"] = home_counts(r"paper6-all-w\d-c106-d[23]-n1-f\d+-on-r0|ceil7none-w\d-c106-d[23]-f\d+-r1")
+    out["sparse-given"] = home_counts(r"ceil7-w\d-c106-d[23]-f\d+-r\d")
+    for k in ("on", "off"):
+        out[f"campaign-{k}"] = home_counts(rf"corr4-{k}-w\d-c336-d2-n3-f108-{k}-r\d")
+    added = [e for p in RUNS_DIR.glob("corr4-on-w*") for e in json.loads((p / "record.json").read_text())["events"]
+             if e["type"] == "crater_added"]
+    miss = [float(np.hypot(e["x"] - e["true"][0], e["y"] - e["true"][1])) for e in added]
+    out["added"] = dict(n=len(added), close=sum(m < 0.52 for m in miss), worst=max(miss))
+    return out
+
+
 # One hue a method; the two PROSPECT methods take the cool pair (palette validator: all checks pass on white).
 COL = {"published": "#eb6834", "joint": "#2a78d6", "side": "#4a3aa7"}
 NAME = {"published": "Published method [2, 8]", "joint": "Map-wide matching",
@@ -163,6 +202,8 @@ def figure(got, cells, path):
 def main():
     got, cells = load()
     out = summary(got, cells)
+    out["repeats"] = repeats()
+    print("repeats", out["repeats"])
     (HERE / "results.json").write_text(json.dumps(out, indent=1))
     figure(got, cells, HERE / "figures" / "section4_fig1.png")
     print(f"{len(cells)} of 108 cells in every batch")

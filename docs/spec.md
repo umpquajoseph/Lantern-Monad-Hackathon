@@ -139,6 +139,17 @@ Approved in chat on 21 Dec 2026 as an innovation to test, off by default:
   landmark still sees it, and more craters tie each fix to the map. The
   angle is `assumed`. The turn costs no energy or time in the simulation.
 
+Not yet approved, off by default. It changes how step 5 estimates a crater,
+not what the workflow does with it:
+
+- **Crater sightings from the filter** (`sighting_source=filter`, needs
+  every crater in view). By default each frame's rims are fitted on their
+  own. Here the Scout reports the unmapped craters its filter placed over
+  the whole drive, once per crater, at the end of the sortie. A crater is
+  reported when its centre is known to within 3 m at 95% (the distance
+  within which two sightings agree, `assumed`). The merge rule of step 8 is
+  unchanged.
+
 ## What Lantern produces
 
 - **Figure 1a.** Probability of returning with the reserve, and

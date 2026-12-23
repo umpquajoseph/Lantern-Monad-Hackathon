@@ -70,6 +70,10 @@ class Settings:
     drill_limit_m: float = S(10.0, "draft Table 1, 5 or 10 m; draft item 4 open")
     fix_spacing_m: float = S(79.3, "draft Table 1, false-match traverse at the 10 m limit; swept over the "
                                    "table's spacings")
+    fix_due_at: str = S("start", "docs/spec.md step 4 and 'Rules on trial', fixes in time. 'image': the "
+                                 "Scout leaves its route in time for the first image at the landmark to come by the "
+                                 "spacing (plan.leave_point). 'start': it leaves once the spacing is driven, and the "
+                                 "drive out to the landmark comes on top")
     fix_crater_d_m: tuple = S((7.5, 20.0), "A24 sec. V-B: craters 7.5-20 m across are detected reliably")
     fix_scoring: str = S("landmark", "'landmark': A24 sec. III-E2 as published, a fix image is scored against its one "
                                      "planned landmark and drive frames correct nothing. 'all_craters': every frame is "
@@ -116,8 +120,27 @@ class Settings:
                                      "spacing past due; otherwise the Scout fixes at the landmark ahead (Sortie.due_landmark)")
     sighting_spacing_m: float = S(10.0, ASSUMED + "; the paper gives no rate for drive frames; the fix "
                                         "image spacing of draft 4.1 is used")
+    sighting_source: str = S("frame", "docs/spec.md step 5. 'frame': each camera frame's rims are fitted on their own "
+                                      "(sim/camera/sightings.py). 'filter' (docs/spec.md 'Rules on trial', needs "
+                                      "fix_scoring 'all_craters'): the craters the joint filter placed over the whole "
+                                      "drive, reported at the dock")
     sightings_to_add: int = S(2, "draft 4.2: two independent sightings agree")
     sighting_tol_m: float = S(3.0, ASSUMED + "; two sightings agree within this distance; draft item 12 open")
+    corroborate: bool = S(False, "docs/spec.md 'Rules on trial', a second Scout checks a reported crater (needs "
+                                 "sighting_source 'filter'): the dock hands each reported crater the map lacks to a "
+                                 "different Scout, which drives a half circle round it, and it joins the map when the "
+                                 "two Scouts' sightings agree")
+    corroborate_report_m: float = S(6.0, ASSUMED + "; with corroborate, a crater is reported when its centre is known "
+                                         "to within this at 95%: a camera aimed that far off still has the crater in "
+                                         "its 60 deg view in most images from 10 m outside the rim")
+    corroborate_looks: int = S(2, ASSUMED + "; and matched in at least this many rim pieces")
+    corroborate_open_frac: float = S(0.7, ASSUMED + "; the share of the half circle that must be off ground the map "
+                                          "holds no-go, and that must be driven for the check to count")
+    corroborate_each_m: float = S(120.0, ASSUMED + "; the most extra driving one check may take: a half circle round a "
+                                         "20 m crater (63 m) and 57 m to reach it and rejoin the route")
+    corroborate_sortie_m: float = S(350.0, ASSUMED + "; the most extra driving a sortie gives to checks, 5% of its "
+                                           "7 km; it comes out of the survey, since the Scout still turns home at the "
+                                           "sortie's length")
     sighting_size_tol_frac: float = S(0.3, ASSUMED + "; and within this share of diameter; draft item 12 open")
 
     reading_spacing_m: float = S(5.0, "draft 4.3: a reading every 5 m")
@@ -457,7 +480,9 @@ class CameraModel:
                                  "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
     joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
                                           "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
-                                          "a long memory would lean on that; bench/camera/track_replay.py --wander")
+                                          "a long memory leans on that: remembered for the whole run it helps at a fixed "
+                                          "direction and loses the Scout when the direction wanders "
+                                          "(bench/camera/out/track_replay_slip_memory.log)")
     sight_match_m: float = S(2.0, ASSUMED + "; a rim within this (or the belief's r95, if larger) of a mapped "
                                             "rim is that crater, not a sighting")
     sight_min_px: int = S(20, ASSUMED + "; rim points a sighting needs")

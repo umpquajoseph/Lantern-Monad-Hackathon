@@ -30,7 +30,7 @@ from sim.grid_plan import astar, nearest_free, shorten
 from sim.ground import Ground
 from sim.ice import Ice
 from sim.lidar import Lidar
-from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
+from sim.plan import GridGeom, Knowledge, due_candidates, due_detours, leave_point, pass_marks, point_at, polyline_s, project, route_headings, thread_landmarks
 from sim.record import ACTIVITIES, Recorder
 from sim.settings import CameraModel, Footprint, Settings, WorldRanges
 from sim.orbital_map import with_map_err
@@ -163,6 +163,10 @@ class Sortie:
         self.nav.start(tuple(world.dock_map), world.w.draws["dock_reg_sigma_m"], self.crater_map)
         self.new_finds = []
         self.sightings = []
+        self.leads = []                    # Settings.corroborate: reported craters the dock hands this Scout to check
+        self.leads_done = []               # ids of those it set off to check
+        self.leads_seen = []               # and of those it drove round (lead_check)
+        self.lead_m = 0.0                  # driven for them
         self.searching = None
         self.route_s = 0.0
         self.task_results = []
@@ -281,10 +285,55 @@ class Sortie:
             return np.inf, 0, np.inf
         lms = due_detours(route, self.crater_map, self.since_fix, self.spacing(), self.s.fix_crater_d_m,
                           self.standoff(), self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg,
-                          detour=self.detour(), exclude=self.blocked_circles())
+                          detour=self.detour(), exclude=self.blocked_circles(), in_time=self.in_time)
         arcs = sum(lm["cost"] for lm in lms)
         L = float(polyline_s(route)[-1]) * self.detour()
         return L + arcs * self.fix_cost_factor(), len(lms), L
+
+    @property
+    def in_time(self):
+        """Settings.fix_due_at 'image': fixes are timed by their first image."""
+        return self.s.fix_due_at == "image"
+
+    def leave_for(self, route, s_cum, s, enters):
+        """docs/spec.md step 4, Settings.fix_due_at 'image': whether the Scout at
+        arc length s of the route keeps to it, and how far. The next pass on
+        the route whose band it enters by the spacing (enters: pass_marks
+        entries) is its next fix, and so is one it is on, within
+        Settings.fix_due_grace of the spacing. Otherwise it leaves at
+        plan.leave_point. After a circle that saw no rim the spacing runs from
+        that circle's end (detour_odo). Returns (leave now, metres of route to
+        the leaving point or None, landmark behind)."""
+        sp = self.spacing()
+        det = self.detour()
+        since = self.since_fix
+        if self.odo < self.detour_odo:
+            since = min(since, self.odo - (self.detour_odo - self.s.fix_spacing_m))
+        to_pass = None
+        for s_in, s_count, k in enters:
+            if s_count > s and k != self.no_pass:
+                if s_in <= s and since <= (1 + self.s.fix_due_grace) * sp:
+                    return False, None, False
+                to_pass = since + det * max(s_in - s, 0.0)
+                if to_pass <= sp:
+                    return False, None, False
+                break
+        ok = self.half_circle_rows()
+        lv = leave_point(np.asarray(route, np.float64), s_cum, s, since, sp, self.crater_map, ok, self.standoff(), det,
+                         p=self.believed(), behind_ok=self.progress - self.back_progress >= sp) if ok else None
+        if lv is None or (to_pass is not None and to_pass <= lv[2]):
+            return since >= sp, None, False     # none in reach, or the pass comes sooner
+        return lv[0] - s < 1.0, lv[0] - s, lv[1]
+
+    def half_circle_rows(self):
+        """Map ids a half circle may be driven round now: landmark-sized, not the
+        last half circle's, its circle clear of no-go ground (blocked_circles)
+        and not one the Scout failed to reach this sortie."""
+        lo, hi = self.s.fix_crater_d_m
+        cm = np.asarray(self.crater_map, np.float64)
+        no_circle = self.blocked_circles()
+        return [int(k) for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
+                if int(k) != self.last_detour and int(k) not in self.unreachable and int(k) not in no_circle]
 
     def standoff(self):
         """Planned distance outside a landmark's rim, for half circles, passes
@@ -545,6 +594,18 @@ class Sortie:
             self.ev("sighting", believed=[sg["x"], sg["y"], sg["d"]], sigma_xy=sg.get("sigma_xy"),
                     sigma_d=sg.get("sigma_d"), true_id=k, in_fix=in_fix, true_pose=[*self.true, self.heading])
 
+    def log_drive_sightings(self):
+        """Settings.sighting_source filter: the craters the filter placed over the whole drive, logged at its end.
+        They are placed in the map's frame, so no share of the Scout's error at the end is taken off to find the
+        true crater nearest (harness only)."""
+        tc = self.g.craters
+        for sg in getattr(self.nav, "drive_sightings", list)():
+            k = int(np.argmin(np.hypot(tc[:, 0] - sg["x"], tc[:, 1] - sg["y"]) + 0.5 * np.abs(tc[:, 2] - sg["d"])))
+            self.sightings.append({"x": sg["x"], "y": sg["y"], "d": sg["d"], "true_id": k, "t": self.t,
+                                   "sigma_xy": sg["sigma_xy"]})
+            self.ev("sighting", believed=[sg["x"], sg["y"], sg["d"]], sigma_xy=sg["sigma_xy"], sigma_d=sg["sigma_d"],
+                    true_id=k, in_fix=False, looks=sg["looks"], true_pose=[*self.true, self.heading])
+
     def sighting_frame(self):
         tn = time.perf_counter()
         before = self.nav.estimate()
@@ -749,6 +810,8 @@ class Sortie:
         base_s = 0.0                    # base arc length the rest of the route last started from
         base_off = 0.0                  # base arc length where the route now followed starts
         route, planned = self.thread(base) if thread else (base, [])
+        enters_of, enters = None, []    # the route `enters` was measured on; its passes (plan.pass_marks)
+        stops_of, stops = None, []      # and its crater checks (lead_windows)
         lms = []                        # planned passes are part of the route; pass_step takes them
         resets = self.resets
         self.ev("route", kind=kind, xy=route)
@@ -818,14 +881,36 @@ class Sortie:
             self.plan_lm = nxt["map_id"] if nxt is not None and s >= nxt["s"] else -1
             wait = (self.pass_ is not None and self.since_fix <= grace) or (
                 nxt is not None and self.since_fix + max(nxt["s"] - s, 0.0) <= grace)
+            # Settings.corroborate: a check of a reported crater, on the way out or in the
+            # survey, from the stretch of route near it, if it ends before a fix falls due
+            to_stop = None
+            if self.leads and thread and not self.returning:
+                if route is not stops_of:
+                    stops_of, stops = route, self.lead_windows(route, s_cum)
+                go = self.lead_now(stops, route, s_cum, s) if stops else None
+                if go is not None:
+                    odo0 = self.odo
+                    s = self.lead_check(go[0]["lead"], go[1], route, s_cum, s)
+                    odo_progress += self.odo - odo0     # not a stall
+                    self.resets += 1                    # plan the passes again from the distance now driven
+                    continue
+                to_stop = min((w[q] - s for w in stops for q in ("a", "best") if w[q] > s + 1.0), default=None)
+            due, behind, to_leave = self.since_fix >= sp and not wait and self.odo >= self.detour_odo, False, None
+            if self.in_time:
+                if route is not enters_of:
+                    enters_of = route
+                    enters = sorted(pass_marks(route, self.crater_map, self.s.fix_crater_d_m, self.standoff(),
+                                               self.s.fix_pass_band_m, self.s.fix_pass_min_arc_deg, entries=True),
+                                    key=lambda e: e[1])
+                due, to_leave, behind = self.leave_for(route, s_cum, s, enters)
             # once fixes have left the Scout no further along its route stall_fixes
             # times, the route is given up below (stalled) rather than fixed at again
-            if self.since_fix >= sp and not wait and self.odo >= self.detour_odo and fixes_idle < self.s.stall_fixes:
-                lm = self.due_landmark(route, s_cum, s)
+            if due and fixes_idle < self.s.stall_fixes:
+                lm = self.due_landmark(route, s_cum, s, behind)
                 if lm is None:
                     self.none_in_reach = True
                 else:
-                    lm["late"] = self.none_in_reach
+                    lm["late"] = self.none_in_reach or (self.in_time and self.since_fix + lm["waste_m"] > sp + 2.0)
                     odo0 = self.odo
                     s = self.due_fix(lm, route, s_cum, s)
                     odo_progress += self.odo - odo0     # the fix and the way back are not a stall
@@ -934,6 +1019,10 @@ class Sortie:
             # every drive stops where the fix falls due, so the due check above
             # comes then (docs/spec.md step 4); past due it comes every couple of metres
             chunk = min(10.0, max(self.spacing() - self.since_fix, 2.0))
+            if to_leave is not None:
+                chunk = min(chunk, max(to_leave, 2.0))      # and where it leaves the route for one
+            if to_stop is not None:
+                chunk = min(chunk, max(to_stop, 2.0))       # or for a crater check
             if self.goto(target, tol=tol, max_m=chunk) == "nopath" or stalled:
                 if capped and not stalled:
                     lms[0]["s"] = min(lms[0]["s"], s)    # the landmark's route point is out of reach: fix from here
@@ -975,13 +1064,13 @@ class Sortie:
                                       blocked=self.blocked_near(self.believed(), self.s.home_lidar_m),
                                       geom=self.W.geom, covered=self.driven(),
                                       used=self.fixed_at, reuse_slack_m=self.s.fix_reuse_slack_m,
-                                      arc_deg=self.s.fix_pass_plan_arc_deg, free_marks=marks)
+                                      arc_deg=self.s.fix_pass_plan_arc_deg, free_marks=marks, in_time=self.in_time)
         if log:
             self.ev("landmarks", list=lms, since_fix=self.since_fix)
         return route, lms
 
     # ------------------------------------------------------------ fixes
-    def due_landmark(self, route, s_cum, s):
+    def due_landmark(self, route, s_cum, s, behind=False):
         """docs/spec.md step 4: the landmark a Scout at arc length s of the
         route takes when a fix falls due with no pass. Of the mapped craters
         in the landmark size range whose way back from here (centre distance
@@ -996,17 +1085,14 @@ class Sortie:
         none: the Scout drives on, and the half circle it then drives is
         flagged late. The landmark carries s_p, where the route passes it (the
         Scout rejoins the route there or beyond), or behind=True (it returns
-        where it left)."""
+        where it left). behind: take only one behind (leave_for)."""
         cm = np.asarray(self.crater_map, np.float64)
-        lo, hi = self.s.fix_crater_d_m
-        no_circle = self.blocked_circles()
-        ok = [int(k) for k in np.flatnonzero((cm[:, 2] >= lo) & (cm[:, 2] <= hi))
-              if int(k) != self.last_detour and int(k) not in self.unreachable and int(k) not in no_circle]
+        ok = self.half_circle_rows()
         if not ok:
             return None
         off = self.standoff()
         b = self.believed()
-        cands = due_candidates(np.asarray(route, np.float64), s_cum, s, b, cm, ok, off, self.spacing())
+        cands = [] if behind else due_candidates(np.asarray(route, np.float64), s_cum, s, b, cm, ok, off, self.spacing())
         behind = not cands
         if behind:
             # none ahead: one behind, at most once per spacing of progress, so the
@@ -1022,7 +1108,10 @@ class Sortie:
         best = min(cands, key=lambda c: c["gap"])
         fresh = [c for c in cands if c["k"] not in self.fixed_at]
         un = min(fresh, key=lambda c: c["gap"]) if fresh else None
-        if un is not None and un["gap"] <= best["gap"] + self.s.fix_reuse_slack_m:
+        slack = self.s.fix_reuse_slack_m
+        if self.in_time:                # one not fixed at yet, if its first image comes in time too
+            slack = min(slack, max(self.spacing() - self.since_fix - best["gap"], 0.0))
+        if un is not None and un["gap"] <= best["gap"] + slack:
             best = un
         k = best["k"]
         x, y, d = (float(v) for v in cm[k, :3])
@@ -1244,6 +1333,122 @@ class Sortie:
             self.none_in_reach = False
             self.fixed_at.add(p["map_id"])
 
+    # ------------------------------------------------------------ crater checks (Settings.corroborate)
+    def lead_windows(self, route, s_cum):
+        """The stretches of the route from which a check of each crater the
+        dock handed this Scout costs at most Settings.corroborate_each_m of
+        driving out to its circle, standoff() outside the rim, half round it
+        and back: [{lead, a, z, best}], a and z the stretch's arc lengths,
+        best where the route comes nearest the circle on it."""
+        todo = [ld for ld in self.leads if ld["id"] not in self.leads_done]
+        if not todo or s_cum[-1] < 2.0:
+            return []
+        sv = np.linspace(0.0, s_cum[-1], max(int(math.ceil(s_cum[-1] / 2.0)), 1) + 1)
+        pts = np.array([point_at(route, s_cum, v) for v in sv])
+        out = []
+        for ld in todo:
+            r = ld["d"] / 2 + self.standoff()
+            gap = np.abs(np.hypot(pts[:, 0] - ld["x"], pts[:, 1] - ld["y"]) - r)
+            near = np.flatnonzero(2 * gap + math.pi * r <= self.s.corroborate_each_m)
+            for run in np.split(near, np.flatnonzero(np.diff(near) > 1) + 1):
+                if len(run):
+                    out.append({"lead": ld, "a": float(sv[run[0]]), "z": float(sv[run[-1]]),
+                                "best": float(sv[run[int(np.argmin(gap[run]))]])})
+        return out
+
+    def lead_side(self, ld, ahead):
+        """The half circle to drive round a reported crater from here: 1
+        counter-clockwise or -1 clockwise, the one with more of it off known
+        no-go ground, or, alike, the one nearer `ahead`. None if neither has
+        Settings.corroborate_open_frac of it off."""
+        c = np.array([ld["x"], ld["y"]])
+        r = ld["d"] / 2 + self.standoff()
+        th0 = math.atan2(*(self.believed() - c)[::-1])
+        best = None
+        for sg in (1, -1):
+            a = th0 + sg * np.linspace(0.0, math.pi, 25)
+            arc = c + r * np.column_stack([np.cos(a), np.sin(a)])
+            open_ = float(np.mean([not self.blocked_at(*self.W.geom.cell_of(*w)) for w in arc]))
+            key = (-round(open_, 1), float(np.hypot(*(arc[12] - ahead))), sg)
+            if open_ >= self.s.corroborate_open_frac and (best is None or key < best):
+                best = key
+        return None if best is None else best[2]
+
+    def lead_now(self, windows, route, s_cum, s):
+        """(window, side) of the crater check to start at arc length s, or
+        None. A check may start anywhere on its window if its half circle ends
+        before a fix falls due and the sortie's allowance covers it, and only
+        while the Scout's own 95% bound is within corroborate_report_m: past
+        that, no crater it saw could be reported. It waits
+        for the window's nearest point unless a fix will fall due by then."""
+        sp, b = self.spacing(), self.believed()
+        if self.pass_ is not None or self.odo < self.detour_odo:
+            return None
+        if self.nav.estimate()[2] > self.s.corroborate_report_m:
+            return None
+        for w in windows:
+            if not w["a"] - 1.0 <= s <= w["z"] + 1.0 or w["lead"]["id"] in self.leads_done:
+                continue
+            ld = w["lead"]
+            r = ld["d"] / 2 + self.standoff()
+            gap = abs(math.hypot(b[0] - ld["x"], b[1] - ld["y"]) - r)
+            cost = 2 * gap + math.pi * r
+            if (cost > self.s.corroborate_each_m + 5.0 or self.lead_m + cost > self.s.corroborate_sortie_m
+                    or self.since_fix + gap + math.pi * r > sp):
+                continue
+            if s < w["best"] - 1.0 and self.since_fix + (w["best"] - s) + math.pi * r <= sp:
+                continue                # still in time at the nearest point
+            side = self.lead_side(ld, point_at(route, s_cum, s + 2 * r + self.s.carrot_m))
+            if side is not None:
+                return w, side
+        return None
+
+    def lead_check(self, ld, sign, route, s_cum, s):
+        """A half circle standoff() outside a reported crater's rim, the body
+        turned to its centre, so the frames of the drive show it; then back to
+        the route at the point nearest, no earlier than where it left. The
+        belief takes no account of the report: the Scout's own frames place
+        the crater, and its sighting is compared with the report at the dock.
+        Returns the arc length rejoined."""
+        c = np.array([ld["x"], ld["y"]])
+        r = ld["d"] / 2 + self.standoff()
+        odo0, fr0 = self.odo, self.next_sighting
+        self.leads_done.append(ld["id"])
+        b = self.believed()
+        th0 = math.atan2(*(b - c)[::-1])
+        entry = c + r * np.array([math.cos(th0), math.sin(th0)])
+        limit = self.odo + self.s.fix_drive_factor * 2 * math.pi * r        # as a fix's
+        driven = 0.0
+        try:
+            if np.hypot(*(entry - b)) <= 3.0 or self.goto(entry, tol=1.0, max_m=limit - self.odo) == "arrived":
+                arc0 = self.odo
+                n = max(int(math.ceil(math.pi * r / self.s.step_m)), 1)
+                for k in range(n + 1):
+                    if self.odo >= limit:
+                        break
+                    a = th0 + sign * math.pi * k / n
+                    p = c + r * np.array([math.cos(a), math.sin(a)])
+                    if self.blocked_at(*self.W.geom.cell_of(*p)):
+                        continue
+                    if float(np.hypot(*(p - self.believed()))) > 1.5 * self.s.step_m or self.cuts_corner(p):
+                        self.goto(p, tol=0.5, max_m=min(6 * r, max(limit - self.odo, 0.0)))
+                        continue
+                    while float(np.hypot(*(p - self.believed()))) > 1e-3:
+                        if self.step(p, face=c) == 0.0:
+                            break           # the lidar saw a hazard on the step
+                driven = self.odo - arc0
+                if driven >= self.s.corroborate_open_frac * math.pi * r:
+                    self.leads_seen.append(ld["id"])
+            k_lo = max(int(np.searchsorted(s_cum, s, side="right")) - 1, 0)
+            s = max(s, project(route, s_cum, self.believed(), k_lo, int(np.searchsorted(s_cum, s + 4 * r)) + 1)[0])
+            self.goto(point_at(route, s_cum, s), tol=1.5, max_m=4 * r)
+        finally:
+            self.lead_m += self.odo - odo0
+            self.back_m += self.odo - odo0
+            self.ev("lead_check", lead=ld["id"], believed=[ld["x"], ld["y"], ld["d"]], round_m=driven,
+                    odo_spent=self.odo - odo0, frames=int(round((self.next_sighting - fr0) / self.s.sighting_spacing_m)))
+        return s
+
     def fix_image(self, c, landmark=None, count=True):
         """One fix image toward c, scored against `landmark` (default the last
         landmark). count=False leaves the distance since the last fix to the
@@ -1443,6 +1648,7 @@ class Sortie:
             outcome = "edge"
             self.ev("edge", believed=self.believed(), true=self.true, energy_wh=self.energy,
                     true_err_m=float(np.hypot(*(self.true - W.dock_true))), returning=self.returning)
+        self.log_drive_sightings()
         self.activity = DOCKED
         self.pose_row()
         self.block_reads()
@@ -1454,7 +1660,8 @@ class Sortie:
                    "timing_s": {k: round(v, 2) for k, v in self.timing.items()}, "slip": self.slip,
                    "drift_dir_deg": self.W.drift_dirs[self.id], "drift_sum_m": self.drift_sum.tolist(),
                    "blocks": self.blocks_used, "finds": [f["find"] for f in self.new_finds],
-                   "sightings": len(self.sightings), "max_gap_m": self.max_gap}
+                   "sightings": len(self.sightings), "max_gap_m": self.max_gap,
+                   "leads": len(self.leads), "leads_checked": len(self.leads_seen), "lead_m": self.lead_m}
         W.rec.sorties.append(summary)
         return summary
 

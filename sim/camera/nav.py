@@ -51,6 +51,10 @@ class CameraNav:
             raise ValueError(self.cm.fix_scoring)
         if self.s.fix_wide_deg > 0 and not self.joint:
             raise ValueError("fix_wide_deg needs fix_scoring all_craters: the side frames do not show the landmark")
+        if self.s.sighting_source not in ("frame", "filter"):
+            raise ValueError(self.s.sighting_source)
+        if self.s.sighting_source == "filter" and not self.joint:
+            raise ValueError("sighting_source filter needs fix_scoring all_craters")
         self.map = np.zeros((0, 3))
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
@@ -187,9 +191,21 @@ class CameraNav:
         ok = (dist - r <= self.cm.gate_m) & (dist > r) & (bearing <= half)
         return cand[ok]
 
+    def drive_sightings(self) -> list:
+        """Settings.sighting_source filter: the unmapped craters the joint filter placed over the drive whose
+        centre is known to within Settings.sighting_tol_m at 95% (2.45 sigma, a 2D Gaussian), the test
+        sightings.py puts on a single frame's fit, and whose size the camera detects. With Settings.corroborate the
+        limit is corroborate_report_m, for craters matched in corroborate_looks rim pieces or more."""
+        if self.s.sighting_source != "filter":
+            return []
+        lo, hi = self._sight_d
+        tol, looks = ((self.s.corroborate_report_m, self.s.corroborate_looks) if self.s.corroborate
+                      else (self.s.sighting_tol_m, 0))
+        return [u for u in self.pf.unmapped() if 2.45 * u["sigma_xy"] <= tol and u["looks"] >= looks and lo <= u["d"] <= hi]
+
     def _sightings(self, fr: dict, heading: float) -> list:
         rs = fr["rims"]
-        if rs.n == 0:
+        if rs.n == 0 or self.s.sighting_source != "frame":
             return []
         mean = self.pf.mean()
         r95 = self.bound()

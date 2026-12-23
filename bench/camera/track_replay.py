@@ -25,21 +25,22 @@ import common  # noqa: F401
 from common import cm_overrides
 from sim.camera.joint import JointFilter
 from sim.camera.pf import ParticleFilter, front_arcs
-from sim.settings import CameraModel, Settings, WorldRanges
+from sim.orbital_map import map_sigmas_m, with_map_err
+from sim.settings import CameraModel, Settings
 from sim.terrain import DATA
 
 TRACKS = DATA / "camera_bench" / "tracks"
 
 
 def one(z, cm, drift, seed, wander, trace=False):
-    s, r = Settings(), WorldRanges()
+    s = Settings(map_err_px=float(z.get("map_err_px", 1.0)))      # tracks cached before the setting carried 1 px
+    pos_sigma, rad_sigma = map_sigmas_m(with_map_err(s))
     F, pts, comp, cmap = z["frames"], z["pts"], z["comp"], z["cmap"]
     st = z["st"]
     rng = np.random.default_rng([seed, 5])
     joint = cm.fix_scoring == "all_craters"
-    px = r.orbital_dem_px_m
     if joint:
-        f = JointFilter(s.drift_frac, r.orbital_pos_err_px * px, r.orbital_diam_err_px * px / 2, cm)
+        f = JointFilter(s.drift_frac, pos_sigma, rad_sigma, cm)
         f.set_map(cmap)
     else:
         f = ParticleFilter(cm.n_particles, cm.neff_thresh, cm.q_eps, s.drift_frac, np.random.default_rng([seed, 6]))

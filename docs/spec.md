@@ -49,14 +49,11 @@ it is, so its position error changes what its camera and lidar see.
    Lantern renders each lamp-lit view, detects the crater rims in it,
    and updates ShadowNav's particle filter against the landmark. The
    filter corrects only on these images. Routes, survey lanes included,
-   are planned to pass landmarks where that costs little. If no such
-   pass comes within the spacing, the Scout leaves its route for the
-   cheapest landmark ahead on it, one the route still closes on from
-   where the Scout is. It leaves in time: at the last point from which
-   the drive out to the landmark still brings the first image by the
-   spacing. If no landmark can be reached by then, it leaves where the
-   first image comes soonest, and that fix is late. It drives a half
-   circle 10 m outside the rim, then rejoins the route at the point
+   are planned to pass landmarks where that costs little. If the
+   distance since the last fix reaches the spacing with no landmark
+   passed, the Scout leaves its route for the cheapest landmark ahead on
+   it, one the route still closes on from where the Scout is. It drives a
+   half circle 10 m outside the rim, then rejoins the route at the point
    nearest where the half circle ends, no earlier than where the route
    passes the landmark, so the fix leaves it further along its route.
    With no landmark ahead in reach, it takes the cheapest landmark behind
@@ -155,6 +152,12 @@ not what the workflow does with it:
 
 Approved in chat on 22 Dec 2026 as a test, off by default:
 
+- **Fixes in time** (`fix_due_at=image`). By step 4 the Scout sets off for
+  a landmark once it has driven the spacing, so the drive out to it comes
+  on top. Here it leaves its route at the last point from which that drive
+  still brings the first image by the spacing. If no landmark can be
+  reached by then, it leaves where the first image comes soonest, and that
+  fix is late.
 - **A second Scout checks a reported crater** (`corroborate`, needs crater
   sightings from the filter). Step 8 already asks for two independent
   sightings; here the second one is sought, as step 9 seeks a second
@@ -164,7 +167,8 @@ Approved in chat on 22 Dec 2026 as a test, off by default:
     or more (both `assumed`).
   - *Check:* the dock hands the report to a different Scout. Where that
     Scout's route comes nearest, it drives a half circle 10 m outside the
-    reported rim, facing the crater. Its position filter is not told of
+    reported rim, facing the crater, on the side its map shows clearer. At
+    least 70% of that half circle must be off no-go ground (`assumed`). Its position filter is not told of
     the report, so its own sighting stays independent.
   - *Agreement:* the crater joins the map when the two sightings agree
     within their combined 95% bounds and their weighted mean is known to

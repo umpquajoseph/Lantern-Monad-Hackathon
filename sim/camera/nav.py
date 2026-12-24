@@ -41,6 +41,7 @@ class CameraNav:
         self.st = Stereo(self.K, self.s, self.cm)
         if self.s.fix_scoring:
             self.cm = replace(self.cm, fix_scoring=self.s.fix_scoring)
+        self.cm = replace(self.cm, joint_fit_settled=self.s.joint_fit_settled)
         self.joint = self.cm.fix_scoring == "all_craters"
         if self.joint:
             self.pf = JointFilter(self.s.drift_frac, *map_sigmas_m(with_map_err(settings)), self.cm)

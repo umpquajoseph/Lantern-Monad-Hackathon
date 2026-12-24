@@ -191,6 +191,8 @@ class Settings:
 
     lidar_range_m: float = S(20.0, ASSUMED + "; brief p.5 and draft 4.1 give a lidar but no range")
     lidar_hfov_deg: float = S(120.0, ASSUMED + "; horizontal field of view of the forward lidar")
+    joint_fit_settled: bool = S(False, "docs/spec.md 'Rules on trial', a fit that settles. Copied into "
+                                "CameraModel.joint_fit_settled")
     lidar_nav: bool = S(False, "docs/spec.md 'Rules on trial', the lidar finds position: rims in the forward lidar's "
                                "scan are scored with the camera's (needs fix_scoring all_craters)")
     lidar_nav_hfov_deg: float = S(120.0, "lidar_hfov_deg: the same forward lidar")
@@ -202,6 +204,8 @@ class Settings:
     lidar_nav_noise_m: float = S(0.03, ASSUMED + "; 1-sigma range noise, that of common spinning lidars")
     lidar_nav_range_m: float = S(40.0, ASSUMED + "; the furthest return used, so a far wall behind a rim within "
                                        "CameraModel.lidar_piece_max_m can be seen")
+    lidar_nav_rocks: float = S(0.0, "test only: rocks in the lidar's view, as a multiple of the DisplayParams rock counts. "
+                               "0: none, as on the rest of the ground (docs/terrain/position.md row 11)")
     lidar_nav_jump_m: float = S(1.0, ASSUMED + "; a leading edge: the next return this much further than level ground gives")
     hazard_pad_cells: int = S(1, ASSUMED + "; lidar hazards widened by this many cells for the drift between "
                                           "seeing a hazard and passing it")

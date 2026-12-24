@@ -26,12 +26,14 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numba as nb
 import numpy as np
 
 from sim.settings import CameraModel, DisplayParams, Settings
+from sim.terrain_display import build_rocks
 
 
 @nb.njit(cache=True)
@@ -65,9 +67,10 @@ def _tile(T, u, v):
 
 
 @nb.njit(cache=True, parallel=True)
-def _scan(Z, x0, y0, cell, T, texel, tk, x, y, zs, bear, tilt_x, tilt_y, el, rmax, ds):
+def _scan(Z, x0, y0, cell, T, texel, tk, x, y, zs, bear, tilt_x, tilt_y, el, rmax, ds, rk):
     """Horizontal range and height of each beam's return, (bearings, rings), NaN without one.
-    tilt_x, tilt_y: the ground plane's gradient under the Scout, which tilts the ring fan."""
+    tilt_x, tilt_y: the ground plane's gradient under the Scout, which tilts the ring fan. rk: rocks (N, 4) as
+    x, y, radius, height above ground, each a dome."""
     nb_, ne = len(bear), len(el)
     G = np.full((nb_, ne), np.nan)
     H = np.full((nb_, ne), np.nan)
@@ -77,10 +80,20 @@ def _scan(Z, x0, y0, cell, T, texel, tk, x, y, zs, bear, tilt_x, tilt_y, el, rma
         off = math.atan(tilt_x * c + tilt_y * s)
         e = 0
         top, tprev = -1e9, -1e9
+        hit = []                        # rocks this bearing crosses: distance along it, offset from it, rock
+        for a in range(len(rk)):
+            dx, dy = rk[a, 0] - x, rk[a, 1] - y
+            u, v = dx * c + dy * s, dy * c - dx * s
+            if u > 0.0 and abs(v) < rk[a, 2]:
+                hit.append((u, v, a))
         for m in range(1, ns + 1):
             r = 0.3 + m * ds
             px, py = x + r * c, y + r * s
             z = _cr(Z, (px - x0) / cell, (py - y0) / cell) + tk * _tile(T, px / texel, py / texel)
+            for u, v, a in hit:
+                q2 = ((r - u) ** 2 + v * v) / rk[a, 2] ** 2
+                if q2 < 1.0:
+                    z += rk[a, 3] * math.sqrt(1.0 - q2)
             t = (z - zs) / r
             if t > top:
                 while e < ne:
@@ -137,14 +150,23 @@ class LidarRims:
         self.az = (np.arange(n) - (n - 1) / 2) * res
         self.res = res
         self.Z = ground.height.astype(np.float64)
+        self.rocks = np.zeros((0, 4))
+        if s.lidar_nav_rocks > 0:
+            p = DisplayParams()
+            p = replace(p, rock_n_ge10cm_per_m2=p.rock_n_ge10cm_per_m2 * s.lidar_nav_rocks,
+                        rim_rocks_per_m_diam=p.rim_rocks_per_m_diam * s.lidar_nav_rocks)
+            k = build_rocks(ground.craters, ground.x0, ground.y0, self.Z.shape[0] * ground.cell, p, np.random.default_rng(p.seed))
+            self.rocks = np.column_stack([k[:, 0], k[:, 1], (k[:, 2] + k[:, 3]) / 4, k[:, 4] * (1 - p.rock_sink_frac)]).astype(float)
 
     def scan(self, pose_true, rng):
         x, y, h = (float(v) for v in pose_true)
         i, j = self.g.ij(x, y)
         gx, gy = float(self.g.gx[i, j]), float(self.g.gy[i, j])
         zs = float(self.g.z(x, y)) + self.s.lidar_nav_height_m
+        R = self.rocks
+        R = R[(np.abs(R[:, 0] - x) < self.s.lidar_nav_range_m) & (np.abs(R[:, 1] - y) < self.s.lidar_nav_range_m)]
         G, H = _scan(self.Z, self.g.x0, self.g.y0, self.g.cell, self.T, self.texel, self.tk, x, y, zs, self.az + h, gx, gy,
-                     self.el, self.s.lidar_nav_range_m, 0.1)
+                     self.el, self.s.lidar_nav_range_m, 0.1, R)
         if rng is not None:
             G = G + rng.normal(0.0, self.s.lidar_nav_noise_m, G.shape)
         off = np.arctan(gx * np.cos(self.az + h) + gy * np.sin(self.az + h))

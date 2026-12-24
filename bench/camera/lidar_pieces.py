@@ -57,12 +57,14 @@ def run(name, s, cm, step=10.0, seed=0):
 
 if __name__ == "__main__":
     s, cm = Settings(), CameraModel()
+    if len(sys.argv) > 1:               # python bench/camera/lidar_pieces.py ROCKS: the fitted odds on ground with rocks
+        s = replace(s, lidar_nav_rocks=float(sys.argv[1]))
     R = {}
     for w in (1, 2, 3):
         a = [run(f"paper6-all-w{w}-c{c}-d1-n1-f108-on-r0", s, cm) for c in (336, 1540)]
         R[w] = np.concatenate([q[0] for q in a]), np.concatenate([q[1] for q in a])
     tr = R[1][0]
-    w = fit(tr[:, :5], tr[:, 5] < 1.5)
+    w = np.array(cm.lidar_odds) if s.lidar_nav_rocks else fit(tr[:, :5], tr[:, 5] < 1.5)
     print("weights (1, range, ln marks, fill, ln width, ln jump):", np.round(w, 2).tolist())
     for k, (S, V) in R.items():
         q = 1 / (1 + np.exp(-np.column_stack([np.ones(len(S)), S[:, :5]]) @ w))

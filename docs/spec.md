@@ -184,6 +184,14 @@ Approved in chat on 22 Dec 2026 as a test, off by default:
 
 Not yet approved, off by default:
 
+- **A fit that settles** (`joint_fit_settled`, needs every crater in view).
+  A correction to the arithmetic, not a new behaviour. The filter fits each
+  rim to each nearby crater in steps. By default it stops after four and
+  reads the misfit off its last straight-line approximation. For a crater
+  far from where the Scout believes it is, that can be far too small, and a
+  wrong crater is then trusted. Here the steps run until they settle and
+  the misfit is computed at that point. It is a switch only so that earlier
+  runs repeat.
 - **The lidar finds position too** (`lidar_nav`, needs every crater in
   view, `sim/camera/lidar_rims.py`). The Scout already carries a forward
   lidar for hazards. Here crater rims in its scans correct the position as
@@ -199,6 +207,13 @@ Not yet approved, off by default:
     are a rim piece. Its odds of being a real crater and its errors were
     fitted on world seed 1 and checked on seeds 2 and 3
     (`bench/camera/lidar_pieces.py`).
+  - *Rocks:* the ground has none, so a separate check puts rocks in the
+    lidar's view (`lidar_nav_rocks`, up to 0.6 m across). At the display's
+    assumed count and at ten times it, about 0.5% of the ground covered,
+    pieces given odds of 0.8 or more are still real 89 to 98% of the time.
+    In the Chang'E-5 region about 90% of the ground has under 1% rock cover
+    (Wu 2018, doi 10.1029/2018JE005820). No figure for a shadowed polar
+    crater was found.
   - *When:* every 10 m of driving, on the way to a landmark too, and at each
     fix image.
   - *Unchanged:* the fix spacing, the half circles and the route. A scan

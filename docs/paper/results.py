@@ -110,42 +110,37 @@ def summary(got, cells):
     return out
 
 
-def home_counts(pattern, keep=lambda so: True):
-    """Sorties home with the reserve and sorties flown, over every run whose name matches, and Scouts lost."""
-    n = home = lost = 0
-    runs = [p for p in RUNS_DIR.iterdir() if re.fullmatch(pattern, p.name) and (p / "record.json").exists()]
-    for p in runs:
-        r = json.loads((p / "record.json").read_text())
-        s = r["settings"]
-        ends = {e["sortie"]: e for e in r["events"] if e["type"] == "home"}
-        for so in filter(keep, r["sorties"]):
-            e = ends.get(so["sortie_id"])
-            ok = bool(e and e["outcome"] == "home" and e["energy_wh"] >= s["battery_kwh"] * 1000 * s["reserve_frac"])
-            n, home, lost = n + 1, home + ok, lost + (so["outcome"] != "home")
-    return dict(n=n, home=home, lost=lost, scouts=sum(json.loads((p / "record.json").read_text())["n_scouts"] for p in runs))
+def home_counts(pattern):
+    """Scouts home with the reserve and Scouts flown, over every single-sortie run whose name matches."""
+    n = home = 0
+    for p in RUNS_DIR.iterdir():
+        if re.fullmatch(pattern, p.name) and (p / "record.json").exists():
+            r = json.loads((p / "record.json").read_text())
+            need = r["settings"]["battery_kwh"] * 1000 * r["settings"]["reserve_frac"]
+            home += any(e["type"] == "home" and e["outcome"] == "home" and e["energy_wh"] >= need for e in r["events"])
+            n += 1
+    return dict(n=n, home=home)
 
 
-def repeats():
-    """The sorties flown to test the limits of section 4.5, and the shared-map campaigns of section 4.3.
+def new_fields():
+    """Sorties on crater fields outside Table 1, at 336 and 1,540 craters per km2 with fixes from 80 and 108 m.
 
-    Within the limits: crater fields 1 to 3 (paper6-*) and 4 to 6 (confirm-*), 336 and 1,540 craters per km2, fixes
-    from 80 and 108 m, and the same cells with a second draw of camera noise (draw2-*). A field's drift direction and
-    drift noise come from its seed alone (sim/sortie.py sortie_drift), so both draws share them.
+    camera-*: map-wide matching on fields 4 to 6, two draws of camera noise. lidar-*: fields 11 to 16 at 3% drift, with
+    and without the lidar finding position; both use the corrected filter arithmetic (joint_fit_settled).
     """
-    near = r"-w\d-c(336|1540)-d{}-n1-f(80|108)-on-r\d"
-    out = {f"joint-d{d}": home_counts("(paper6-all|confirm-all|draw2-start)" + near.format(d)) for d in (1, 2, 3)}
-    out |= {f"published-d{d}": home_counts("(paper6-base|confirm-base|draw2-base)" + near.format(d)) for d in (1, 2, 3)}
-    out["joint-d3-first"] = home_counts("paper6-all" + near.format(3))
-    out["joint-d3-second"] = home_counts("draw2-start" + near.format(3).replace(r"w\d", "w[123]"))
-    out["sparse"] = home_counts(r"paper6-all-w\d-c106-d[23]-n1-f\d+-on-r0|ceil7none-w\d-c106-d[23]-f\d+-r1")
-    out["sparse-given"] = home_counts(r"ceil7-w\d-c106-d[23]-f\d+-r\d")
-    for k in ("on", "off"):
-        out[f"campaign-{k}"] = home_counts(rf"corr4-{k}-w\d-c336-d2-n3-f108-{k}-r\d")
-    added = [e for p in RUNS_DIR.glob("corr4-on-w*") for e in json.loads((p / "record.json").read_text())["events"]
-             if e["type"] == "crater_added"]
-    miss = [float(np.hypot(e["x"] - e["true"][0], e["y"] - e["true"][1])) for e in added]
-    out["added"] = dict(n=len(added), close=sum(m < 0.52 for m in miss), worst=max(miss))
+    cell = r"-w{}-c(336|1540)-d{}-n1-f(80|108)-on-r\d"
+    out = {f"camera-d{d}": home_counts("(confirm-all|draw2-start)" + cell.format("[456]", d)) for d in (2, 3)}
+    out["lidar-off"] = home_counts("fit" + cell.format(r"1\d", 3))
+    out["lidar-on"] = home_counts("lidfit" + cell.format(r"1\d", 3))
     return out
+
+
+def shared_map():
+    """Craters added to the shared map in the three-Scout campaigns where a second Scout checks reported craters."""
+    recs = [json.loads((p / "record.json").read_text()) for p in RUNS_DIR.iterdir()
+            if re.fullmatch(r"corr(3-a|3-b|4-on)-w\d-.*", p.name) and (p / "record.json").exists()]
+    return dict(sorties=sum(len(r["sorties"]) for r in recs),
+                added=sum(e["type"] == "crater_added" for r in recs for e in r["events"]))
 
 
 # One hue a method; the two PROSPECT methods take the cool pair (palette validator: all checks pass on white).
@@ -202,8 +197,8 @@ def figure(got, cells, path):
 def main():
     got, cells = load()
     out = summary(got, cells)
-    out["repeats"] = repeats()
-    print("repeats", out["repeats"])
+    out["new_fields"], out["shared_map"] = new_fields(), shared_map()
+    print(out["new_fields"], out["shared_map"])
     (HERE / "results.json").write_text(json.dumps(out, indent=1))
     figure(got, cells, HERE / "figures" / "section4_fig1.png")
     print(f"{len(cells)} of 108 cells in every batch")

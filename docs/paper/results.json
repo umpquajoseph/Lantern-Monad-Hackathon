@@ -4105,83 +4105,26 @@
    "lost": 0
   }
  },
- "repeats": {
-  "joint-d1": {
-   "n": 48,
-   "home": 48,
-   "lost": 0,
-   "scouts": 48
-  },
-  "joint-d2": {
-   "n": 48,
-   "home": 45,
-   "lost": 3,
-   "scouts": 48
-  },
-  "joint-d3": {
-   "n": 48,
-   "home": 28,
-   "lost": 20,
-   "scouts": 48
-  },
-  "published-d1": {
+ "new_fields": {
+  "camera-d2": {
    "n": 24,
-   "home": 19,
-   "lost": 5,
-   "scouts": 24
+   "home": 22
   },
-  "published-d2": {
-   "n": 48,
-   "home": 1,
-   "lost": 47,
-   "scouts": 48
-  },
-  "published-d3": {
+  "camera-d3": {
    "n": 24,
-   "home": 0,
-   "lost": 24,
-   "scouts": 24
+   "home": 12
   },
-  "joint-d3-first": {
-   "n": 12,
-   "home": 11,
-   "lost": 1,
-   "scouts": 12
+  "lidar-off": {
+   "n": 24,
+   "home": 10
   },
-  "joint-d3-second": {
-   "n": 12,
-   "home": 5,
-   "lost": 7,
-   "scouts": 12
-  },
-  "sparse": {
-   "n": 36,
-   "home": 6,
-   "lost": 30,
-   "scouts": 36
-  },
-  "sparse-given": {
-   "n": 36,
-   "home": 18,
-   "lost": 18,
-   "scouts": 36
-  },
-  "campaign-on": {
-   "n": 44,
-   "home": 28,
-   "lost": 16,
-   "scouts": 18
-  },
-  "campaign-off": {
-   "n": 58,
-   "home": 46,
-   "lost": 12,
-   "scouts": 18
-  },
-  "added": {
-   "n": 5,
-   "close": 4,
-   "worst": 4.2165259903872245
+  "lidar-on": {
+   "n": 24,
+   "home": 22
   }
+ },
+ "shared_map": {
+  "sorties": 74,
+  "added": 5
  }
 }

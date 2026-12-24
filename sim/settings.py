@@ -479,6 +479,9 @@ class CameraModel:
     joint_prune: float = S(1e-4, NUMERICS + "; a hypothesis lighter than this share of the heaviest is dropped")
     joint_merge_any: int = S(1, NUMERICS)
     joint_merge_m: float = S(0.3, NUMERICS + "; hypotheses whose positions agree this closely, with spreads alike, are one")
+    joint_fit_settled: bool = S(False, "how a rim piece is fitted to a crater in sim/camera/joint.py. False: four Gauss-Newton "
+                                "steps, and the misfit as the last step's straight-line approximation gives it. True: steps "
+                                "that must lower the misfit, until they are under 1 mm, and the misfit at that point")
     joint_piece_max_m: float = S(15.0, "bench/camera/rim_pieces.py: rim pieces further than this are mostly not crater rims")
     joint_odds: tuple = S((20.86, -0.79, -4.69, 12.39, 6.18), "bench/camera/rim_pieces.py: logistic weights (1, range m, "
                           "ln marks, marks per image column, ln width m) for a rim piece being a real crater rim, fitted "

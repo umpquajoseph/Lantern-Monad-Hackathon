@@ -40,10 +40,24 @@ NEW_W = 8.0         # 1-sigma, m, of the first guess of a new crater's centre; c
 
 
 @nb.njit(cache=True)
-def _fit(q0, M, pts, K, si, ss):
+def _cost(q, lam, M, pts, K, si, ss):
+    """Misfit of the piece to a circle q, points and prior together; q = q0 - M lam."""
+    e2 = e1 = pr = 0.0
+    for a in range(K):
+        e = math.hypot(pts[a, 0] - q[0], pts[a, 1] - q[1]) - q[2]
+        e2 += e * e
+        e1 += e
+    for u in range(3):
+        for w in range(3):
+            pr += lam[u] * M[u, w] * lam[w]
+    return (e2 - e1 * e1 * ss * ss / (si * si + K * ss * ss)) / (si * si) + pr
+
+
+@nb.njit(cache=True)
+def _fit(q0, M, pts, K, si, ss, settled):
     """Match one piece to one crater. q0, M: mean and covariance of (centre - Scout, radius); pts the
     piece's points relative to the Scout. Returns (log-likelihood, q, gain 3xK pieces: W = H^T S^-1 H
-    (3x3), g = H^T S^-1 z (3), near side seen)."""
+    (3x3), g = H^T S^-1 z (3), near side seen). settled: CameraModel.joint_fit_settled."""
     q = q0.copy()
     W = np.zeros((3, 3))
     g = np.zeros(3)
@@ -53,7 +67,9 @@ def _fit(q0, M, pts, K, si, ss):
     L = np.zeros((NPT, NPT))
     Y = np.zeros((NPT, 3))
     y = np.zeros(NPT)
-    for _ in range(4):
+    lam, lt, qt = np.zeros(3), np.zeros(3), np.zeros(3)
+    cost = _cost(q, lam, M, pts, K, si, ss) if settled else 0.0
+    for _ in range(100 if settled else 4):
         for a in range(K):
             dx = pts[a, 0] - q[0]
             dy = pts[a, 1] - q[1]
@@ -96,6 +112,30 @@ def _fit(q0, M, pts, K, si, ss):
                 W[u, w] = 0.0
                 for a in range(K):
                     W[u, w] += Y[a, u] * Y[a, w]
+        if settled:
+            t, better = 1.0, False
+            while t > 1e-4:
+                for u in range(3):
+                    lt[u] = lam[u] + t * (g[u] - lam[u])
+                for u in range(3):
+                    qt[u] = q0[u]
+                    for w in range(3):
+                        qt[u] -= M[u, w] * lt[w]
+                ct = _cost(qt, lt, M, pts, K, si, ss)
+                if ct <= cost:
+                    better = True
+                    break
+                t *= 0.5
+            step = math.sqrt((qt[0] - q[0]) ** 2 + (qt[1] - q[1]) ** 2 + (qt[2] - q[2]) ** 2)
+            if better:
+                cost = ct
+                for u in range(3):
+                    q[u], lam[u] = qt[u], lt[u]
+            if not better or step < 1e-3:
+                ll = -ld - 0.5 * K * math.log(2 * math.pi) - 0.5 * cost
+                break
+            ll = -ld - 0.5 * K * math.log(2 * math.pi) - 0.5 * cost
+            continue
         for u in range(3):
             q[u] = q0[u]
             for w in range(3):
@@ -197,14 +237,14 @@ def _move(X, P, n, H, dx, dy, d, a, qv, qp):
 
 
 @nb.njit(cache=True)
-def _children(X, P, lid, n, H, near, nm, SM, pts, K, si, ss, mid, lam_new, e_false, out_h, out_c, out_l, reach):
+def _children(X, P, lid, n, H, near, nm, SM, pts, K, si, ss, mid, lam_new, e_false, out_h, out_c, out_l, reach, settled):
     """Score one piece in every hypothesis. A child is (parent, choice): choice >= 0 a landmark slot,
     -1 a false rim, -2 a new crater, <= -10 mapped crater -(choice + 10) not yet held."""
     k = 0
     rm = math.hypot(mid[0], mid[1])
     q_new = np.array([mid[0] * (1 + NEW_R[0] / rm), mid[1] * (1 + NEW_R[0] / rm), NEW_R[0]])
     M_new = np.diag(np.array([NEW_W ** 2, NEW_W ** 2, NEW_R[1] ** 2]))
-    ln, _, _, _, _ = _fit(q_new, M_new, pts, K, si, ss)
+    ln, _, _, _, _ = _fit(q_new, M_new, pts, K, si, ss, settled)
     ln += math.log(lam_new * 2 * math.pi * NEW_W ** 2)
     M = np.zeros((3, 3))
     for h in range(H):
@@ -219,7 +259,7 @@ def _children(X, P, lid, n, H, near, nm, SM, pts, K, si, ss, mid, lam_new, e_fal
             sd = math.sqrt(max(Mr[0, 0], Mr[1, 1]))
             if abs(math.hypot(mid[0] - q[0], mid[1] - q[1]) - q[2]) > 4 * sd + 3.0:
                 continue
-            ll, _, _, _, front = _fit(q, Mr, pts, K, si, ss)
+            ll, _, _, _, front = _fit(q, Mr, pts, K, si, ss, settled)
             if front and ll > ln - 8.0 and k < len(out_h):
                 out_h[k], out_c[k], out_l[k] = h, s, ll
                 k += 1
@@ -238,7 +278,7 @@ def _children(X, P, lid, n, H, near, nm, SM, pts, K, si, ss, mid, lam_new, e_fal
             sd = math.sqrt(max(M[0, 0], M[1, 1]))
             if abs(math.hypot(mid[0] - q[0], mid[1] - q[1]) - q[2]) > 4 * sd + 3.0:
                 continue
-            ll, _, _, _, front = _fit(q, M, pts, K, si, ss)
+            ll, _, _, _, front = _fit(q, M, pts, K, si, ss, settled)
             if front and ll > ln - 8.0 and k < len(out_h):
                 out_h[k], out_c[k], out_l[k] = h, -10 - near[c], ll
                 k += 1
@@ -421,7 +461,7 @@ class JointFilter:
             cap = self.h * (len(near) + self.L + 2)
             oh, oc, ol = np.zeros(cap, np.int64), np.zeros(cap, np.int64), np.zeros(cap)
             k = _children(self.X, self.P, self.lid, self.n, self.h, near, self.mu0[near], self.prior_P, w, K, si, ss,
-                          mid, lam_new, max(e_false, 1e-9), oh, oc, ol, reach)
+                          mid, lam_new, max(e_false, 1e-9), oh, oc, ol, reach, bool(cm.joint_fit_settled))
             lw = np.log(self.w[oh[:k]]) + ol[:k]
             lw -= lw.max()
             order = np.argsort(-lw)
@@ -453,7 +493,7 @@ class JointFilter:
                         ch = n
                         n += 1
                     q, M = _rel(X, P, ch)
-                    _, _, W, g, _ = _fit(q, M, w, K, si, ss)
+                    _, _, W, g, _ = _fit(q, M, w, K, si, ss, bool(cm.joint_fit_settled))
                     _apply(X, P, n, ch, W, g)
                     # what the piece was matched to; for merging, all craters the map lacks count as one kind
                     who = int(lid[ch])

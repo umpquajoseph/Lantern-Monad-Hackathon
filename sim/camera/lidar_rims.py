@@ -163,6 +163,8 @@ class LidarRims:
         n = 0
         for a in range(len(M)):
             k, r = M[a, 0], M[a, 2]
+            if a and k != M[a - 1, 0]:
+                ends = [q for q in ends if k - q[1] <= self.cm.lidar_link_beams]
             best = None
             for q in ends:
                 if 0 < k - q[1] <= self.cm.lidar_link_beams and abs(r - q[2]) <= self.cm.lidar_link_m:

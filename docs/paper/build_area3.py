@@ -280,7 +280,7 @@ para("We built a simulator, Lantern, to answer the first question for a complete
 
 heading("4.1 A Sortie", 12)
 para("VIPER's wheels were designed to turn at 10 cm/s, but because each drive segment is planned by operators "
-     "on Earth, its average speed over a mission day is about 0.8 cm/s ==[ref]==^8. The Scouts instead operate "
+     "on Earth, its average speed over a mission day is about 0.8 cm/s [14, 20]. The Scouts instead operate "
      "in sorties, round trips from the charging dock on the crater rim into the PSR and back. A baseline "
      "sortie, consisting of a 1.5 km descent, a 4 km survey with drilling at two sites, and the return, covers "
      "about 7 km in 22 h. This is an average of ==8.8 cm/s==^1, roughly eleven times VIPER's rate, and requires "
@@ -338,7 +338,7 @@ para("PROSPECT's Scouts match every image against the whole crater map instead. 
      "improve together. Each rim may also belong to a crater the map lacks, or be a false detection; the Scout "
      "keeps up to 120 alternative matchings open until later images settle them. Images taken between fixes "
      "are used in the same way. This is simultaneous localization and mapping (SLAM) started from an orbital "
-     "map rather than an empty one. ==Its parts are established in robotics; we have found no earlier use of "
+     "map rather than an empty one. ==Its parts are established in robotics [21, 22]; we have found no earlier use of "
      "it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]==^27. It needs no added sensor, and ==its load on a flight computer has yet to be "
      "measured==^17.")
 
@@ -457,7 +457,7 @@ para("This section turns the results of Section 4.2 into two requirements, one f
      "the Scout's odometry. " + LIMITS_TEXT)
 para(MISS_TEXT)
 para("To apply the first requirement, ==craters will be counted in orbital images of each candidate PSR==^16. Similar maps "
-     "of where a rover can locate itself have been used to plan rover paths ==[7]==^13, and here they would be used to "
+     "of where a rover can locate itself have been used to plan rover paths [7], and here they would be used to "
      "choose the site. The method could also be used at night elsewhere on the Moon, wherever the map holds enough "
      "craters.")
 
@@ -519,38 +519,59 @@ refs = [
     "[1] Morris, G., and Sowers, G., “Lunar Polar Prospecting Workshop: Findings and Recommendations,” "
     "Space Resources Roundtable and Lunar Exploration Analysis Group, Colorado School of Mines, Golden, CO, Aug. 2018.",
     "[2] Cauligi, A., Swan, R. M., Ono, H., Daftry, S., Elliott, J., Matthies, L., and Atha, D., “ShadowNav: "
-    "Crater-Based Localization for Nighttime and Permanently Shadowed Region Lunar Navigation,” arXiv:2301.04630, 2023.",
+    "Crater-Based Localization for Nighttime and Permanently Shadowed Region Lunar Navigation,” IEEE Aerospace "
+    "Conference, 2023, arXiv:2301.04630.",
     "[3] Martinez Rocamora, B., Jr., Kilic, C., Tatsch, C., Pereira, G. A. S., and Gross, J. N., “Multi-Robot "
     "Cooperation for Lunar In-Situ Resource Utilization,” Frontiers in Robotics and AI, Vol. 10, 2023, Paper 1149080.",
-    "[4] Barker, M. K., et al., “Improved LOLA Elevation Maps for South Pole Landing Sites,” Planetary and "
-    "Space Science, Vol. 203, 2021, Paper 105119.^9",
+    "[4] Barker, M. K., Mazarico, E., Neumann, G. A., Smith, D. E., Zuber, M. T., and Head, J. W., “Improved LOLA "
+    "Elevation Maps for South Pole Landing Sites: Error Estimates and Their Impact on Illumination Conditions,” "
+    "Planetary and Space Science, Vol. 203, 2021, Paper 105119.",
     "[5] Furgale, P., and Barfoot, T. D., “Visual Teach and Repeat for Long-Range Rover Autonomy,” Journal of "
-    "Field Robotics, 2010.^13",
-    "[6] Espejel, C., “LORS-101,” International Astronautical Congress, IAC-20, 2020.^13",
-    "[7] Sasaki, T., et al., arXiv:2008.07157, 2020.^13",
-    "[8] Atha, D., et al., “ShadowNav: Autonomous Global Localization for Lunar Navigation in Darkness,” "
-    "arXiv:2405.01673, 2024.^9",
-    "[9] Hemmi, R., et al., “LROC NAC-derived Meter-scale Topography of the Moon's South Polar Landing Sites,” "
-    "Planetary Science Journal, Vol. 6, 2025, Paper 264.^26",
-    "[10] Allan, M., et al., “Planetary Rover Simulation for Lunar Exploration Missions,” IEEE Aerospace "
-    "Conference, 2019.^26",
-    "[11] Minton, D. A., et al., “The Equilibrium Size-Frequency Distribution of Small Craters Reveals the "
-    "Effects of Distal Ejecta on Lunar Landscape Morphology,” Icarus, 2019.^26",
-    "[12] Xu, X., et al., “Photometric Correction of Chang'E-1 IIM Data with Hapke Model,” Remote Sensing, "
-    "Vol. 12, No. 22, 2020, Paper 3676.^26",
+    "Field Robotics, Vol. 27, No. 5, 2010, pp. 534–560. doi:10.1002/rob.20342.^13",
+    "[6] Espejel, C., “Lunar Ore Reserves Standards 101 (LORS-101), a First Code for the Reporting of Lunar "
+    "Exploration Results, Lunar Resources, and Lunar Reserves,” 71st International Astronautical Congress, "
+    "Paper IAC-20-E3.2.16, 2020.^13",
+    "[7] Sasaki, T., Otsu, K., Thakker, R., Haesaert, S., and Agha-mohammadi, A., “Where to Map? Iterative "
+    "Rover-Copter Path Planning for Mars Exploration,” IEEE Robotics and Automation Letters, Vol. 5, No. 2, 2020, "
+    "pp. 2123–2130. doi:10.1109/LRA.2020.2970650.",
+    "[8] Atha, D., Swan, R. M., Cauligi, A., Bettens, A., Goh, E., Kogan, D., Matthies, L., and Ono, M., “ShadowNav: "
+    "Autonomous Global Localization for Lunar Navigation in Darkness,” IEEE Transactions on Field Robotics, Vol. 1, "
+    "2024, pp. 213–230. doi:10.1109/TFR.2024.3462391.",
+    "[9] Hemmi, R., Inoue, H., Kikuchi, H., Sato, H., Miyamoto, H., Otake, H., and Yamamoto, M., “LROC NAC-derived "
+    "Meter-scale Topography of the Moon's South Polar Landing Sites: Digital Terrain Models and Their Quality "
+    "Assessments,” Planetary Science Journal, Vol. 6, No. 11, 2025, Paper 264. doi:10.3847/PSJ/ae10a4.",
+    "[10] Allan, M., Wong, U., Furlong, P. M., Rogg, A., McMichael, S., Welsh, T., Chen, I., Peters, S., Gerkey, B., "
+    "Quigley, M., Shirley, M., Deans, M., Cannon, H., and Fong, T., “Planetary Rover Simulation for Lunar "
+    "Exploration Missions,” IEEE Aerospace Conference, 2019. doi:10.1109/AERO.2019.8741780.",
+    "[11] Minton, D. A., Fassett, C. I., Hirabayashi, M., Howl, B. A., and Richardson, J. E., “The Equilibrium "
+    "Size-Frequency Distribution of Small Craters Reveals the Effects of Distal Ejecta on Lunar Landscape "
+    "Morphology,” Icarus, Vol. 326, 2019, pp. 63–87. doi:10.1016/j.icarus.2019.02.021.",
+    "[12] Xu, X., Liu, J., Liu, D., Liu, B., and Shu, R., “Photometric Correction of Chang'E-1 Interference Imaging "
+    "Spectrometer's (IIM) Limited Observing Geometries Data with Hapke Model,” Remote Sensing, Vol. 12, No. 22, "
+    "2020, Paper 3676. doi:10.3390/rs12223676.",
     "[13] Goldberg, S. B., Maimone, M. W., and Matthies, L., “Stereo Vision and Rover Navigation Software for "
     "Planetary Exploration,” IEEE Aerospace Conference, 2002.",
     "[14] Bluethmann, W., “VIPER Rover Overview and Mobility and Hardware,” Lunar Surface Innovation "
     "Consortium, NTRS 20240013903, 2024.",
-    "[15] Robbins, S. J., et al., “The Variability of Crater Identification among Expert and Community Crater "
-    "Analysts,” Icarus, 2014. doi:10.1016/j.icarus.2014.02.022.^26",
+    "[15] Robbins, S. J., Antonenko, I., Kirchoff, M. R., Chapman, C. R., Fassett, C. I., Herrick, R. R., Singer, K., "
+    "Zanetti, M., Lehan, C., Huang, D., and Gay, P. L., “The Variability of Crater Identification among Expert and "
+    "Community Crater Analysts,” Icarus, Vol. 234, 2014, pp. 109–131. doi:10.1016/j.icarus.2014.02.022.",
     "[16] Colaprete, A., “Volatiles Investigating Polar Exploration Rover,” Project Implementation Plan, NASA, "
     "NTRS 20210015009, 2021.",
-    "[17] NASA, “Technology Readiness Levels,” nasa.gov, accessed 22 Dec 2026.",
+    "[17] NASA, “Technology Readiness Levels,” https://www.nasa.gov/directorates/somd/"
+    "space-communications-navigation-program/technology-readiness-levels/, accessed 24 Dec 2026.",
     "[18] Helmick, D. M., Cheng, Y., Clouse, D. S., Bajracharya, M., Matthies, L. H., and Roumeliotis, S. I., “Slip "
-    "Compensation for a Mars Rover,” IEEE/RSJ International Conference on Intelligent Robots and Systems, 2005.^26",
+    "Compensation for a Mars Rover,” IEEE/RSJ International Conference on Intelligent Robots and Systems, 2005, "
+    "pp. 2806–2813. doi:10.1109/IROS.2005.1545178.",
     "[19] Matthies, L., Daftry, S., Tepsuporn, S., Cheng, Y., Atha, D., Swan, R. M., Ravichandar, S., and Ono, M., “Lunar "
     "Rover Localization Using Craters as Landmarks,” IEEE Aerospace Conference, 2022, arXiv:2203.10073.",
+    "[20] Fong, T., “VIPER Rover Design and Mission Operations,” Lunar Autonomy Mobility Pathfinder Workshop, "
+    "NTRS 20250004148, 2025.",
+    "[21] Durrant-Whyte, H., and Bailey, T., “Simultaneous Localization and Mapping: Part I,” IEEE Robotics and "
+    "Automation Magazine, Vol. 13, No. 2, 2006, pp. 99–110. doi:10.1109/MRA.2006.1638022.",
+    "[22] Montemerlo, M., and Thrun, S., “Simultaneous Localization and Mapping with Unknown Data Association Using "
+    "FastSLAM,” IEEE International Conference on Robotics and Automation, 2003, pp. 1985–1991. "
+    "doi:10.1109/ROBOT.2003.1241885.",
 ]
 for r in refs:
     p = para(r, align=WD_ALIGN_PARAGRAPH.LEFT, size=10)
@@ -588,9 +609,10 @@ GROUPS = [
         ("7", ("Done: the numbers come from the three 108-sortie batches: published method, map-wide matching, and map-wide matching with side images. To "
                "redraw them, run" if DONE else "Fill in the numbers of the three 108-sortie batches: run")
               + " docs/paper/results.py, then this script.", "4, 4.1–4.5"),
-        ("8", "Find a primary source for VIPER's 10 cm/s wheel speed and 0.8 cm/s average speed.", "4.1"),
-        ("9", "Read Atha et al. 2024 [8] in full before citing it or any TRL above 3. Complete authors and titles "
-              "of [4] and [8]. Agree the TRL of map-wide matching.", "4.7"),
+        ("8", "Done: VIPER's nominal drive speed is 10 cm/s [14] and its average, which NASA calls speed made good, is "
+              "0.8 cm/s [20]. Its top speed is 20 cm/s in both.", "4.1"),
+        ("9", "Read Atha et al. 2024 [8] in full before citing any TRL above 3. Agree the TRL of map-wide matching.",
+         "4.7"),
         ("10", "The 95th-percentile errors after a fix (2.8, 3.0 and 8.4 m on traverses 3, 2 and 1) are the mean "
                "plus 1.645 standard deviations of [2, Table 2]. They assume normally distributed final errors; "
                "check them against the distributions in [2, Fig. 13]. The linear 2% drift term is a simple bound, "
@@ -601,9 +623,8 @@ GROUPS = [
                + STOP_TEXT, "4.1"),
         ("12", "Define the rule for adding a crater to the map (sightings, sorties, distance) and how its size is "
                "estimated from a partial rim.", "4.3"),
-        ("13", "Read and complete [5] Furgale and Barfoot (teach-and-repeat), [6] Espejel, LORS-101 (lunar "
-               "resource classification), and [7] Sasaki et al. (localizability maps). Search once more for "
-               "crater-map refinement in PSRs; the 16 Nov searches found none.", "4.3–4.5"),
+        ("13", "Read [5] Furgale and Barfoot in full, from a library: only its abstract has been read. [6] Espejel has "
+               "no paper in the congress archive, only an abstract; a 2019 version is sold by AusIMM.", "4.3, 4.4"),
         ("14", "Set the reading threshold for a candidate deposit, and the deposit size it implies.", "4.4"),
         ("15", "Choose how the dock is registered to the orbital map (for example orbital imaging of the dock, or "
                "fixes on the rim) and its accuracy.", "4.1"),
@@ -630,9 +651,12 @@ GROUPS = [
         ("24", "Done: the camera is at the Scout's 1.6 m mast with the lamp 0.2 m below it.", "4.6"),
         ("25", "For the video and prototype, show the rovers as Scouts and remove the chain, Monad and hackathon "
                "interface.", "4.6"),
-        ("26", "Read and complete [9] to [12], [15] and [18] before citing them.", "4.1, 4.2, 4.6"),
-        ("27", "Search for earlier work that matches crater rims against a whole map while correcting the map, and "
-               "read a primary source for SLAM and for keeping several matchings open, before claiming novelty.", "4.2"),
+        ("26", "Done: [9] to [12], [15] and [18] are complete, and the claims that cite them were checked against copies.",
+         "4.1, 4.2, 4.6"),
+        ("27", "Done: sources for SLAM [21] and for keeping several matchings open [22]. Still to do: read Daftry et al. "
+               "2023, LunarNav (arXiv:2301.01350), before claiming novelty. It matches rims to an orbital crater map with "
+               "a particle filter, mostly in daylight, and says SLAM methods apply. Searches on 24 Dec found no earlier work that "
+               "refines a crater map inside a PSR.", "4.2, 4.3"),
         ("28", "Test the shared map with longer detours to confirm craters. With short detours too few craters joined it to "
                "help.", "4.3"),
         ("29", "Repeat each condition with other drift directions and random draws, on the other two PSRs, and with "

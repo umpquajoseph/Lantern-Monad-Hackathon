@@ -157,8 +157,16 @@ def new(key):
     return "{home} of {n}".format(**R["new_fields"][key])
 
 
+def both(which):
+    """Scouts home at 3% drift on new crater fields, the lidar and side-camera sorties together."""
+    a, b = R["new_fields"][f"lidar-{which}"], R["new_fields"][f"side-{which}"]
+    return f"{a['home'] + b['home']} of {a['n'] + b['n']}"
+
+
+ADDED = "the lidar, or side cameras and routes planned past craters,"
+
 # The passages that read the results; rewrite them when the numbers change their meaning.
-RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = LIDAR_TEXT = SHARED_TEXT = MISS_TEXT = CLOSING_TEXT = "==[Written when the batches are complete.]==^7"
+RESULT_TEXT = LIMITS_TEXT = SIDE_TEXT = COST_TEXT = LIDAR_TEXT = SHARED_TEXT = MISS_TEXT = CLOSING_TEXT = VIEW_TEXT = "==[Written when the batches are complete.]==^7"
 if DONE:
     P, J, W, GAIN = R["published"], R["joint"], R["side"], R["side_vs_joint"]
     ALL_F, NEAR = (80, 108, 348), (80, 108)
@@ -166,33 +174,34 @@ if DONE:
     lost_sparse = 18 - total("joint", (106,), ALL_F, (2, 3))
     lost_far = 12 - total("joint", (336, 1540), (348,), (2, 3))
     RESULT_TEXT = (
-        f"At 1% drift the published method still returned {P['d1']['home']} of 27, including "
+        f"At 1% drift the published method returned {P['d1']['home']} of 27, including "
         f"{total('published', (336, 1540), ALL_F, (1,))} of 18 on ground with at least 336 craters per km{{sup:2}}. "
         "From 2% drift it returned none, whatever the crater density or the distance between fixes. Map-wide "
         f"matching returned {J['d1']['home']} of 27 at 1% drift, {J['d2']['home']} at 2%, {J['d3']['home']} at 3% and "
         f"{J['d4']['home']} at 4%. Of its {lost} losses at 2% and 3%, {lost_sparse} were on the sparsest ground and "
         f"{lost_far} of the others had fixes 348 m apart. Every Scout the published method returned, map-wide matching "
         "returned too. At 2% drift, 86% of fix images showed the planned landmark with map-wide matching, against "
-        f"26% with the published method. The gain comes mostly from not getting lost: {108 - J['all']['past10']} of 108 Scouts never passed 10 m of "
-        f"error, against {108 - P['all']['past10']}. {J['all']['past10_home']} of the {J['all']['past10']} that did still "
-        f"came home, but only {J['all']['past20_home']} of the {J['all']['past20']} that passed 20 m.")
+        f"26% with the published method. Fewer Scouts got lost: {108 - J['all']['past10']} of 108 never passed 10 m of "
+        f"error, against {108 - P['all']['past10']}. Of the {J['all']['past10']} that did, {J['all']['back5']} got back "
+        f"below 5 m, against {P['all']['back5']} of {P['all']['past10']}. Past 20 m, {J['all']['past20_home']} of "
+        f"{J['all']['past20']} came home, against none of {P['all']['past20']}.")
     # 86% and 26%: images_showing_landmark_pct at 2% drift, docs/paper/figures/paper6-base-vs-paper6-all_numbers.csv
     LIMITS_TEXT = (
         "The target PSR must have at least 336 mapped craters per km{sup:2} (10 m and larger), and odometry drift must be 2% "
-        "or less, or 3% if the lidar also finds position. At this crater density, with fixes planned every 108 m or less, "
-        "map-wide matching worked at up to 3% drift on the crater fields of Table 1: "
-        f"{total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts returned. Under the same "
-        f"conditions the published method returned {total('published', (336, 1540), NEAR, (1, 2, 3))}, all at 1% drift. "
-        f"On three new crater fields map-wide matching held only to 2%: {new('camera-d2')} Scouts returned at 2% drift and "
-        f"{new('camera-d3')} at 3%. With the lidar also finding position, 3% held on new fields too (Section 4.2).")
+        "or less, or 3% with the additions of Section 4.2. At this crater density, with fixes planned every 108 m or "
+        f"less, {total('joint', (336, 1540), NEAR, (1, 2, 3))} of 36 Scouts returned at up to 3% drift on the crater fields "
+        f"of Table 1, against {total('published', (336, 1540), NEAR, (1, 2, 3))} with the published method. On new crater "
+        "fields map-wide matching held at 2% drift, and at 3% with either addition (Table 2).")
     # Beams: Matthies 2022 [19], Table II. The 40 m range is assumed (lidar_nav_range_m in sim/settings.py).
     LIDAR_TEXT = (
-        "The Scout's lidar can find position as well. It needs no lamp and sees 120° of ground, against the forward camera's "
-        "60°. We matched the crater rims in its scans to the crater map just as we do those in the images, scanning "
-        "every 10 m. On six new crater fields at 3% drift, with at least 336 craters per km{sup:2}, "
-        f"{new('lidar-on')} Scouts returned, against {R['new_fields']['lidar-off']['home']} with the forward camera alone. "
-        "We assumed a lidar with beams 0.33° apart, as in JPL's study of finding craters by lidar [19], and a range of 40 m. "
-        "==Its mass, power and computing load are not yet counted==^17.")
+        "The lidar needs no lamp and sees 120° of ground. With rims from one scan every 10 m added to the forward "
+        f"camera's, {new('lidar-on')} Scouts returned at 3% drift on six new crater fields, against "
+        f"{R['new_fields']['lidar-off']['home']} without. We assumed beams 0.33° apart, as in JPL's study of finding craters by "
+        "lidar [19], and a range of 40 m.")
+    VIEW_TEXT = (
+        f"On three new crater fields map-wide matching brought {new('camera-d2')} Scouts home at 2% drift and "
+        f"{new('camera-d3')} at 3% (Table 2). More drift calls for a wider view, and the method takes one without change: "
+        "rims from side images or lidar scans are matched in the same way.")
     C = R["shared_map"]
     SHARED_TEXT = (
         "The shared map will help Scouts navigate only if they go out of their way to confirm each other's craters, or if "
@@ -213,32 +222,36 @@ if DONE:
         f"{P['d2']['n']} simulated Scouts returned. Matching every image against the whole crater map brought "
         f"{J['d2']['home']} of {J['d2']['n']} back with the same camera, so we adopt it as PROSPECT's navigation method. In "
         "simulation it works within three limits: at least 336 mapped craters per km{sup:2}, odometry drift of 2% or less, and a fix planned "
-        f"every 108 m or less. At 2% drift, {new('camera-d2')} Scouts returned on new crater fields. If the lidar also finds "
-        "position, the drift limit rises to 3%. Side cameras "
-        f"are the option if drift may reach 4%, where they raised the number returning from {J['d4']['home']} to "
-        f"{W['d4']['home']} of {W['d4']['n']}. Deposits logged by returning Scouts were placed within "
+        f"every 108 m or less. At 2% drift, {new('camera-d2')} Scouts returned on new crater fields. Adding {ADDED} "
+        f"raises the drift limit to 3%, where {both('on')} returned. At 4% drift side cameras raised the number returning from "
+        f"{J['d4']['home']} to {W['d4']['home']} of {W['d4']['n']}. Deposits logged by returning Scouts were placed within "
         f"{J['finds_home']['p95']:.0f} m in 95% of cases, which gives a second Scout a small area to search before drilling.")
     mid = [sum(x[f"d{d}"]["home"] for d in (2, 3)) for x in (J, W)]
-    gl = [sum(GAIN[f"d{d}"][k] for d in (2, 3)) for k in ("gained", "lost")]
     SIDE_TEXT = (
-        f"The gain is at 4% drift: {W['d4']['home']} of 27 Scouts returned, against {J['d4']['home']} with the forward image "
-        f"alone. {GAIN['d4']['gained']} were gained and none lost, in all three crater fields, and all "
-        f"{W['d4']['home']} were on ground with at least 336 craters per km{{sup:2}}. At 2% and 3% drift {mid[1]} of 54 "
-        f"returned against {mid[0]}, with {gl[0]} gained and {gl[1]} lost, which is too small a difference to claim. Over all "
-        f"drift rates {W['all']['home']} of 108 returned against {J['all']['home']}, mostly because of the 4% sorties.")
+        f"At 4% drift, where only 35% of forward fix images showed the planned landmark, {W['d4']['home']} of 27 Scouts "
+        f"returned, against {J['d4']['home']} without side images. "
+        f"At 2% and 3% side images made little difference, {mid[1]} of 54 against {mid[0]}. Taking them along the whole drive, "
+        "with the routes out and home planned from crater to crater, "
+        f"brought {new('side-on')} Scouts home at 3% drift on six new crater fields, against "
+        f"{R['new_fields']['side-off']['home']} without.")
+    # 35%: images_showing_landmark_pct at 4% drift, paper6-base-vs-paper6-all_numbers.csv
     COST_TEXT = (
-        "The simulation charges no time, energy or wheel slip for the side images, so their cost must be added. The "
+        "The simulation charges no time, energy or wheel slip for the side images. The "
         f"median sortie lasts {W['all']['hours_median']:.0f} h before drilling and has {W['all']['images_median']:.0f} image "
         "positions. One camera pair could turn on the mast, as VIPER's navigation cameras do [16]; at ==an assumed 5° per "
         f"second==^32 this lengthens the sortie to {W['all']['hours_turn']:.0f} h. If each image needs the 1 min "
         f"stop planned in [8], three images in turn lengthen it to {W['all']['hours_3min']:.0f} h, beyond the 22 h sortie, "
-        f"while three cameras exposing together need {W['all']['hours_1min']:.0f} h. ==We therefore propose two fixed side "
-        "cameras, each a stereo pair with its own lamp, at a cost in mass and power==^32.")
+        f"while three cameras exposing together need {W['all']['hours_1min']:.0f} h, or "
+        f"{R['new_fields']['side-on']['hours_1min']:.0f} h with side images along the whole drive. ==We therefore propose two fixed side "
+        "cameras, each a stereo pair with its own lamp, at a cost in mass and power==^32. "
+        "==The lidar's mass, power and computing load are not yet counted==^17.")
     assert GAIN["d4"]["lost"] == 0 and total("side", (336, 1540), ALL_F, (4,)) == W["d4"]["home"]
     assert W["all"]["hours_3min"] > 22 > W["all"]["hours_1min"]
     assert total("published", (336, 1540), NEAR, (2, 3)) == 0 and J["c106-d1"]["home"] == 9 and J["d4"]["home"] <= 1
     assert sum(P[f"d{d}"]["home"] for d in (2, 3, 4)) == 0
-    assert len({J[f"s{k}"]["home"] for k in (1, 2, 3)}) == 1
+    assert P["all"]["past20_home"] == 0
+    assert 3 * R["cells"] + sum(v["n"] for v in R["new_fields"].values()) + R["shared_map"]["sorties"] > 500
+    assert R["new_fields"]["side-on"]["hours_1min"] < 22
 
 
 STOP_TEXT = (f"The median sortie takes {R['joint']['all']['images_median']:.0f} forward images: at one minute each, "
@@ -266,21 +279,21 @@ para("Orbital neutron data locate polar hydrogen at a resolution of 10 to 20 km,
      "therefore cover several kilometres of the floor of a permanently shadowed region (PSR) on each battery "
      "charge and tie every measurement to a known position. ShadowNav, developed at JPL, finds a rover's "
      "position in darkness by matching lamp-lit crater rims to an orbital map [2, 8]. Its authors tested it "
-     "along fixed paths and left two questions open: whether it stays stable over long distances with its own "
-     "estimate in the loop, and how it recovers from errors above 10 m [8].")
-para("We built a simulator, Lantern, to answer the first question for a complete sortie. At 2% odometry drift the "
-     f"published method brought {'none of 27' if DONE else homes('published', 'd2', True)} Scouts home. PROSPECT changes how the Scout uses "
-     f"the same images, and brought {homes('joint', 'd2', True)} home. "
-     f"With a camera facing to each side as well, {num('{home} of {n}', 'side', 'd4')} returned at 4% drift, where the "
-     f"forward camera alone returned {homes('joint', 'd4')}. Around this method we build a workflow for a "
-     "campaign from a single dock: (1) position fixes matched against the whole crater map, (2) a crater map "
-     "refined over repeated sorties and shared between Scouts, (3) a resource map in which a second Scout "
-     "confirms each find before it is drilled, and (4) the number of mapped craters as a criterion for "
-     "selecting the target crater.")
+     "along fixed paths and left open how it behaves when the rover steers by its own estimate, and how it "
+     "recovers from errors above 10 m [8].")
+para("Our simulator, Lantern, answers both in over 500 sorties steered from rendered lamp-lit images. "
+     "At 2% odometry drift the published method brought "
+     f"{'none of 27' if DONE else homes('published', 'd2', True)} Scouts home. PROSPECT matches every image against the "
+     f"whole crater map, and brought {homes('joint', 'd2')} home. Of the {num('{past10}', 'joint', 'd2')} that "
+     f"passed 10 m of error, {num('{back5}', 'joint', 'd2')} got back below 5 m, against "
+     f"{num('{back5} of {past10}', 'published', 'd2')} with the published method. Adding {ADDED} brought {both('on')} home "
+     f"at 3% drift on new crater fields, against {both('off')} without. Around this method we build a campaign from one "
+     "dock: (1) a crater map refined over sorties and shared between Scouts, (2) a resource map in which a second Scout "
+     "confirms each find before drilling, and (3) mapped crater counts to select the target crater.")
 
 heading("4.1 A Sortie", 12)
 para("VIPER's wheels were designed to turn at 10 cm/s, but because each drive segment is planned by operators "
-     "on Earth, its average speed over a mission day is about 0.8 cm/s ==[ref]==^8. The Scouts instead operate "
+     "on Earth, its average speed over a mission day is about 0.8 cm/s [14, 20]. The Scouts instead operate "
      "in sorties, round trips from the charging dock on the crater rim into the PSR and back. A baseline "
      "sortie, consisting of a 1.5 km descent, a 4 km survey with drilling at two sites, and the return, covers "
      "about 7 km in 22 h. This is an average of ==8.8 cm/s==^1, roughly eleven times VIPER's rate, and requires "
@@ -332,14 +345,15 @@ para("ShadowNav scores each image against one planned landmark and takes that la
      f"only {num('{back5}', 'published', 'd2')} ever returned below 5 m, and none came home. A lost Scout does not know "
      f"that it is lost: the filter's own 95% bound had a median of {num('{:.0f} m', 'published', 'd2', 'bound_median')}, "
      f"while the error at the end had a median of {num('{:.0f} m', 'published', 'd2', 'end_median')}.")
-para("PROSPECT's Scouts match every image against the whole crater map instead. Each detected rim is compared "
+para("PROSPECT's Scouts match every image against the whole crater map instead. NASA's LunarNav also matches "
+     "craters to a whole map, but in daylight and without correcting it [23]. Each detected rim is compared "
      "with every mapped crater near the Scout, not only the planned landmark. Each mapped crater carries its "
      "own position error, which is corrected as the crater is seen again, so the Scout's position and its map "
      "improve together. Each rim may also belong to a crater the map lacks, or be a false detection; the Scout "
      "keeps up to 120 alternative matchings open until later images settle them. Images taken between fixes "
      "are used in the same way. This is simultaneous localization and mapping (SLAM) started from an orbital "
-     "map rather than an empty one. ==Its parts are established in robotics; we have found no earlier use of "
-     "it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]==^27. It needs no added sensor, and ==its load on a flight computer has yet to be "
+     "map rather than an empty one. Its parts are established in robotics [21, 22]; we have found no earlier use of "
+     "it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]. It needs no added sensor, and ==its load on a flight computer has yet to be "
      "measured==^17.")
 
 para("Figure 1 and Table 1 compare the methods over the same 108 sorties, on the same ground and with the "
@@ -386,16 +400,29 @@ cap = para("Table 1. Scouts home with the reserve out of 9, published method →
 cap.paragraph_format.space_before = Pt(4)
 cap.paragraph_format.space_after = Pt(12)
 
+para("The published method does not fail because of the map error we assume. We place mapped craters with an "
+     "error of 1.3 m (one standard deviation, per axis), from the scatter between experts who marked craters "
+     "of similar size in pixels [15]. Even with an exact map, the published method brought none of 6 Scouts "
+     "home at 2% drift.")
+
+para(VIEW_TEXT)
+
+para("The first addition is one image ==50° to each side==^32 at each image position of a fix. The three show 160° "
+     "of ground instead of 60°. " + SIDE_TEXT)
+para(LIDAR_TEXT)
+
 # Table 2: the sorties on new crater fields, kept apart from Table 1 because they are different sorties
 if DONE:
     rows = [("New crater fields", "Position found with", "Drift", "Scouts home"),
             ("Three fields", "Forward camera", "2%", new("camera-d2")),
             ("The same three", "Forward camera", "3%", new("camera-d3")),
             ("Six other fields", "Forward camera", "3%", new("lidar-off")),
-            ("The same six", "Forward camera and lidar", "3%", new("lidar-on"))]
+            ("The same six", "Forward camera and lidar", "3%", new("lidar-on")),
+            ("Six fields, two as above", "Forward camera", "3%", new("side-off")),
+            ("The same six", "Side cameras, crater routes", "3%", new("side-on"))]
     t = doc.add_table(rows=len(rows), cols=4)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
-    widths = [Inches(1.6), Inches(2.2), Inches(0.9), Inches(1.3)]
+    widths = [Inches(1.9), Inches(2.1), Inches(0.8), Inches(1.2)]
     for i, row in enumerate(rows):
         for j, txt in enumerate(row):
             c = t.cell(i, j)
@@ -408,18 +435,7 @@ if DONE:
                "craters per km{sup:2} and fixes every 80 or 108 m (Sections 4.2 and 4.5).", align=WD_ALIGN_PARAGRAPH.CENTER)
     cap.paragraph_format.space_before = Pt(4)
 
-para("The published method does not fail because of the map error we assume. We place mapped craters with an "
-     "error of 1.3 m (one standard deviation, per axis), from the scatter between experts who marked craters "
-     "of similar size in pixels [15]. Even with an exact map, the published method brought none of 6 Scouts "
-     "home at 2% drift.")
-
-para("At 4% drift the forward camera often misses its target: only 35% of fix images showed the planned landmark. We "
-     "therefore tested a second change. At each image position of a fix the Scout also takes one image "
-     "==50° to each side==^32 and matches all three against the crater map. Together they show 160° of ground instead of "
-     "60°. " + SIDE_TEXT)
-# 35%: images_showing_landmark_pct at 4% drift, paper6-base-vs-paper6-all_numbers.csv
 para(COST_TEXT)
-para(LIDAR_TEXT)
 
 heading("4.3 A Crater Map Refined over Repeated Sorties", 12)
 para("The orbital elevation models available for PSRs resolve 0.5 to 5 m per pixel [2], so many craters the "
@@ -457,7 +473,7 @@ para("This section turns the results of Section 4.2 into two requirements, one f
      "the Scout's odometry. " + LIMITS_TEXT)
 para(MISS_TEXT)
 para("To apply the first requirement, ==craters will be counted in orbital images of each candidate PSR==^16. Similar maps "
-     "of where a rover can locate itself have been used to plan rover paths ==[7]==^13, and here they would be used to "
+     "of where a rover can locate itself have been used to plan rover paths [7], and here they would be used to "
      "choose the site. The method could also be used at night elsewhere on the Moon, wherever the map holds enough "
      "craters.")
 
@@ -467,7 +483,7 @@ para("Lantern is the simulator that produced the results above. In ShadowNav's o
      "In Lantern the Scout steers by its own position estimate, as it would on the Moon, so an error in the estimate "
      "changes where it drives and what its camera sees next. This is how the Scouts in Section 4.2 became lost.")
 para("The ground is built as current lunar rover simulators build it [10], from the LOLA elevation map of the site [4] "
-     "with fractal roughness added below the map's resolution [4] and craters added at densities measured on the Moon "
+     "with fractal roughness added below the map's resolution [4] and craters added at densities reported for the Moon "
      "[11]. At each fix, Lantern renders the lamp-lit view from the Scout's 1.6 m mast, using ShadowNav's camera "
      "geometry [8] and the reflectance of lunar soil [12], and detects crater rims in the image. A simulated lidar finds "
      "hazards ahead [13], and routes stay within VIPER's 15° slope limit [14]. Odometry drift follows ShadowNav's model "
@@ -475,11 +491,10 @@ para("The ground is built as current lunar rover simulators build it [10], from 
 para("We compared Lantern with published data in two ways. On the ground covered by a 1 m elevation model of a south-pole site [9], 15% to 21% of the terrain is steeper than 15°, and Lantern's version of the same ground gives 18% before craters are added. We also ran our copy of the published method on "
      "a 621 m traverse with an exact map and 2% drift. Its mean error was 3.7 m, and its authors report 2.1 to 4.2 m on "
      "three similar traverses [8, Table 2].")
-para("The results have several limits. All sorties are in one PSR. Those in Table 1 use three crater fields and one sortie for "
-     "each combination of conditions, so a difference of one or two Scouts in a cell of Table 1 means little^29. The odds "
+para("The results have several limits. All sorties are in one PSR, and those in the tables are each a Scout's first. Table 1 uses three crater fields and one sortie for "
+     "each combination of conditions, so a difference of one or two Scouts in a cell means little^29. The odds "
      "that a detected rim is real were fitted on rendered craters in one of the three fields, and have not been checked "
-     f"on lunar images^30, although each field returned the same number of Scouts with map-wide matching "
-     f"({num('{home} of {n}', 'joint', 's1')}). Drift points in one direction for a whole sortie, as in ShadowNav's "
+     "on lunar images^30, although the method also held on new fields (Table 2). Drift points in one direction for a whole sortie, as in ShadowNav's "
      "model, and heading is exact, whereas real wheel slip changes with slope. ==Rocks are left out==^23, and so is the "
      "time for drilling. Side images were tried only at 50°, and we cannot yet say whether the wider view helps or "
      "simply having three images^32.")
@@ -496,7 +511,7 @@ para("NASA rates the maturity of a technology on a scale of technology readiness
      "little experimental proof, at TRL 3 a proof of concept is built and studied, and at TRL 4 components are tested "
      "together [17].")
 para("ShadowNav has been tested in simulation [2] and on real night-time stereo images from a field test [8], "
-     "which we assess as TRL 3, with [8] ==possibly supporting TRL 4==^9. Map-wide matching, with or without side images, has run only in "
+     "which we assess as TRL 3, with [8] ==possibly supporting TRL 4==^9. Map-wide matching has run only in "
      "simulation, on rendered images, and we assess it ==at TRL 2==^9, as we do map refinement and deposit "
      "checks. ==The next step is to run it on night-time images of real craters, which the team's Earth mock-up "
      "could collect==^30. The principal risks are odometry drift above the rate the method tolerates, a crater "
@@ -508,7 +523,7 @@ para("ShadowNav has been tested in simulation [2] and on real night-time stereo 
 heading("4.8 Summary and Next Steps", 12)
 para(CLOSING_TEXT)
 para("Three actions follow for the team. The first is to ==count mapped craters==^16 at each candidate PSR and set a drift "
-     "limit of 2% for the odometry, or 3% if the lidar also finds position. The second is to test map-wide matching on ==night-time images of real "
+     "limit of 2% for the odometry, or 3% with either addition. The second is to test map-wide matching on ==night-time images of real "
      "craters==^30 and time it on a ==flight-class computer==^17. The third is to repeat the sorties in ==other PSRs, "
      "with drift that changes direction==^29, and to choose between fixed and turning side cameras once the ==exposure time of each image==^11 "
      "is known.")
@@ -519,38 +534,62 @@ refs = [
     "[1] Morris, G., and Sowers, G., “Lunar Polar Prospecting Workshop: Findings and Recommendations,” "
     "Space Resources Roundtable and Lunar Exploration Analysis Group, Colorado School of Mines, Golden, CO, Aug. 2018.",
     "[2] Cauligi, A., Swan, R. M., Ono, H., Daftry, S., Elliott, J., Matthies, L., and Atha, D., “ShadowNav: "
-    "Crater-Based Localization for Nighttime and Permanently Shadowed Region Lunar Navigation,” arXiv:2301.04630, 2023.",
+    "Crater-Based Localization for Nighttime and Permanently Shadowed Region Lunar Navigation,” IEEE Aerospace "
+    "Conference, 2023, arXiv:2301.04630.",
     "[3] Martinez Rocamora, B., Jr., Kilic, C., Tatsch, C., Pereira, G. A. S., and Gross, J. N., “Multi-Robot "
     "Cooperation for Lunar In-Situ Resource Utilization,” Frontiers in Robotics and AI, Vol. 10, 2023, Paper 1149080.",
-    "[4] Barker, M. K., et al., “Improved LOLA Elevation Maps for South Pole Landing Sites,” Planetary and "
-    "Space Science, Vol. 203, 2021, Paper 105119.^9",
+    "[4] Barker, M. K., Mazarico, E., Neumann, G. A., Smith, D. E., Zuber, M. T., and Head, J. W., “Improved LOLA "
+    "Elevation Maps for South Pole Landing Sites: Error Estimates and Their Impact on Illumination Conditions,” "
+    "Planetary and Space Science, Vol. 203, 2021, Paper 105119.",
     "[5] Furgale, P., and Barfoot, T. D., “Visual Teach and Repeat for Long-Range Rover Autonomy,” Journal of "
-    "Field Robotics, 2010.^13",
-    "[6] Espejel, C., “LORS-101,” International Astronautical Congress, IAC-20, 2020.^13",
-    "[7] Sasaki, T., et al., arXiv:2008.07157, 2020.^13",
-    "[8] Atha, D., et al., “ShadowNav: Autonomous Global Localization for Lunar Navigation in Darkness,” "
-    "arXiv:2405.01673, 2024.^9",
-    "[9] Hemmi, R., et al., “LROC NAC-derived Meter-scale Topography of the Moon's South Polar Landing Sites,” "
-    "Planetary Science Journal, Vol. 6, 2025, Paper 264.^26",
-    "[10] Allan, M., et al., “Planetary Rover Simulation for Lunar Exploration Missions,” IEEE Aerospace "
-    "Conference, 2019.^26",
-    "[11] Minton, D. A., et al., “The Equilibrium Size-Frequency Distribution of Small Craters Reveals the "
-    "Effects of Distal Ejecta on Lunar Landscape Morphology,” Icarus, 2019.^26",
-    "[12] Xu, X., et al., “Photometric Correction of Chang'E-1 IIM Data with Hapke Model,” Remote Sensing, "
-    "Vol. 12, No. 22, 2020, Paper 3676.^26",
+    "Field Robotics, Vol. 27, No. 5, 2010, pp. 534–560. doi:10.1002/rob.20342.^13",
+    "[6] Espejel, C., “Lunar Ore Reserves Standards 101 (LORS-101), a First Code for the Reporting of Lunar "
+    "Exploration Results, Lunar Resources, and Lunar Reserves,” 71st International Astronautical Congress, "
+    "Paper IAC-20-E3.2.16, 2020.^13",
+    "[7] Sasaki, T., Otsu, K., Thakker, R., Haesaert, S., and Agha-mohammadi, A., “Where to Map? Iterative "
+    "Rover-Copter Path Planning for Mars Exploration,” IEEE Robotics and Automation Letters, Vol. 5, No. 2, 2020, "
+    "pp. 2123–2130. doi:10.1109/LRA.2020.2970650.",
+    "[8] Atha, D., Swan, R. M., Cauligi, A., Bettens, A., Goh, E., Kogan, D., Matthies, L., and Ono, M., “ShadowNav: "
+    "Autonomous Global Localization for Lunar Navigation in Darkness,” IEEE Transactions on Field Robotics, Vol. 1, "
+    "2024, pp. 213–230. doi:10.1109/TFR.2024.3462391.",
+    "[9] Hemmi, R., Inoue, H., Kikuchi, H., Sato, H., Miyamoto, H., Otake, H., and Yamamoto, M., “LROC NAC-derived "
+    "Meter-scale Topography of the Moon's South Polar Landing Sites: Digital Terrain Models and Their Quality "
+    "Assessments,” Planetary Science Journal, Vol. 6, No. 11, 2025, Paper 264. doi:10.3847/PSJ/ae10a4.",
+    "[10] Allan, M., Wong, U., Furlong, P. M., Rogg, A., McMichael, S., Welsh, T., Chen, I., Peters, S., Gerkey, B., "
+    "Quigley, M., Shirley, M., Deans, M., Cannon, H., and Fong, T., “Planetary Rover Simulation for Lunar "
+    "Exploration Missions,” IEEE Aerospace Conference, 2019. doi:10.1109/AERO.2019.8741780.",
+    "[11] Minton, D. A., Fassett, C. I., Hirabayashi, M., Howl, B. A., and Richardson, J. E., “The Equilibrium "
+    "Size-Frequency Distribution of Small Craters Reveals the Effects of Distal Ejecta on Lunar Landscape "
+    "Morphology,” Icarus, Vol. 326, 2019, pp. 63–87. doi:10.1016/j.icarus.2019.02.021.",
+    "[12] Xu, X., Liu, J., Liu, D., Liu, B., and Shu, R., “Photometric Correction of Chang'E-1 Interference Imaging "
+    "Spectrometer's (IIM) Limited Observing Geometries Data with Hapke Model,” Remote Sensing, Vol. 12, No. 22, "
+    "2020, Paper 3676. doi:10.3390/rs12223676.",
     "[13] Goldberg, S. B., Maimone, M. W., and Matthies, L., “Stereo Vision and Rover Navigation Software for "
     "Planetary Exploration,” IEEE Aerospace Conference, 2002.",
     "[14] Bluethmann, W., “VIPER Rover Overview and Mobility and Hardware,” Lunar Surface Innovation "
     "Consortium, NTRS 20240013903, 2024.",
-    "[15] Robbins, S. J., et al., “The Variability of Crater Identification among Expert and Community Crater "
-    "Analysts,” Icarus, 2014. doi:10.1016/j.icarus.2014.02.022.^26",
+    "[15] Robbins, S. J., Antonenko, I., Kirchoff, M. R., Chapman, C. R., Fassett, C. I., Herrick, R. R., Singer, K., "
+    "Zanetti, M., Lehan, C., Huang, D., and Gay, P. L., “The Variability of Crater Identification among Expert and "
+    "Community Crater Analysts,” Icarus, Vol. 234, 2014, pp. 109–131. doi:10.1016/j.icarus.2014.02.022.",
     "[16] Colaprete, A., “Volatiles Investigating Polar Exploration Rover,” Project Implementation Plan, NASA, "
     "NTRS 20210015009, 2021.",
-    "[17] NASA, “Technology Readiness Levels,” nasa.gov, accessed 22 Dec 2026.",
+    "[17] NASA, “Technology Readiness Levels,” https://www.nasa.gov/directorates/somd/"
+    "space-communications-navigation-program/technology-readiness-levels/, accessed 24 Dec 2026.",
     "[18] Helmick, D. M., Cheng, Y., Clouse, D. S., Bajracharya, M., Matthies, L. H., and Roumeliotis, S. I., “Slip "
-    "Compensation for a Mars Rover,” IEEE/RSJ International Conference on Intelligent Robots and Systems, 2005.^26",
+    "Compensation for a Mars Rover,” IEEE/RSJ International Conference on Intelligent Robots and Systems, 2005, "
+    "pp. 2806–2813. doi:10.1109/IROS.2005.1545178.",
     "[19] Matthies, L., Daftry, S., Tepsuporn, S., Cheng, Y., Atha, D., Swan, R. M., Ravichandar, S., and Ono, M., “Lunar "
     "Rover Localization Using Craters as Landmarks,” IEEE Aerospace Conference, 2022, arXiv:2203.10073.",
+    "[20] Fong, T., “VIPER Rover Design and Mission Operations,” Lunar Autonomy Mobility Pathfinder Workshop, "
+    "NTRS 20250004148, 2025.",
+    "[21] Durrant-Whyte, H., and Bailey, T., “Simultaneous Localization and Mapping: Part I,” IEEE Robotics and "
+    "Automation Magazine, Vol. 13, No. 2, 2006, pp. 99–110. doi:10.1109/MRA.2006.1638022.",
+    "[22] Montemerlo, M., and Thrun, S., “Simultaneous Localization and Mapping with Unknown Data Association Using "
+    "FastSLAM,” IEEE International Conference on Robotics and Automation, 2003, pp. 1985–1991. "
+    "doi:10.1109/ROBOT.2003.1241885.",
+    "[23] Daftry, S., Chen, Z., Cheng, Y., Tepsuporn, S., Khattak, S., Matthies, L., Coltin, B., Naal, U., Ma, L. M., and "
+    "Deans, M., “LunarNav: Crater-based Localization for Long-range Autonomous Lunar Rover Navigation,” IEEE Aerospace "
+    "Conference, 2023, arXiv:2301.01350.",
 ]
 for r in refs:
     p = para(r, align=WD_ALIGN_PARAGRAPH.LEFT, size=10)
@@ -588,9 +627,10 @@ GROUPS = [
         ("7", ("Done: the numbers come from the three 108-sortie batches: published method, map-wide matching, and map-wide matching with side images. To "
                "redraw them, run" if DONE else "Fill in the numbers of the three 108-sortie batches: run")
               + " docs/paper/results.py, then this script.", "4, 4.1–4.5"),
-        ("8", "Find a primary source for VIPER's 10 cm/s wheel speed and 0.8 cm/s average speed.", "4.1"),
-        ("9", "Read Atha et al. 2024 [8] in full before citing it or any TRL above 3. Complete authors and titles "
-              "of [4] and [8]. Agree the TRL of map-wide matching.", "4.7"),
+        ("8", "Done: VIPER's nominal drive speed is 10 cm/s [14] and its average, which NASA calls speed made good, is "
+              "0.8 cm/s [20]. Its top speed is 20 cm/s in both.", "4.1"),
+        ("9", "Read Atha et al. 2024 [8] in full before citing any TRL above 3. Agree the TRL of map-wide matching.",
+         "4.7"),
         ("10", "The 95th-percentile errors after a fix (2.8, 3.0 and 8.4 m on traverses 3, 2 and 1) are the mean "
                "plus 1.645 standard deviations of [2, Table 2]. They assume normally distributed final errors; "
                "check them against the distributions in [2, Fig. 13]. The linear 2% drift term is a simple bound, "
@@ -601,9 +641,8 @@ GROUPS = [
                + STOP_TEXT, "4.1"),
         ("12", "Define the rule for adding a crater to the map (sightings, sorties, distance) and how its size is "
                "estimated from a partial rim.", "4.3"),
-        ("13", "Read and complete [5] Furgale and Barfoot (teach-and-repeat), [6] Espejel, LORS-101 (lunar "
-               "resource classification), and [7] Sasaki et al. (localizability maps). Search once more for "
-               "crater-map refinement in PSRs; the 16 Nov searches found none.", "4.3–4.5"),
+        ("13", "Read [5] Furgale and Barfoot in full, from a library: only its abstract has been read. [6] Espejel has "
+               "no paper in the congress archive, only an abstract; a 2019 version is sold by AusIMM.", "4.3, 4.4"),
         ("14", "Set the reading threshold for a candidate deposit, and the deposit size it implies.", "4.4"),
         ("15", "Choose how the dock is registered to the orbital map (for example orbital imaging of the dock, or "
                "fixes on the rim) and its accuracy.", "4.1"),
@@ -630,9 +669,11 @@ GROUPS = [
         ("24", "Done: the camera is at the Scout's 1.6 m mast with the lamp 0.2 m below it.", "4.6"),
         ("25", "For the video and prototype, show the rovers as Scouts and remove the chain, Monad and hackathon "
                "interface.", "4.6"),
-        ("26", "Read and complete [9] to [12], [15] and [18] before citing them.", "4.1, 4.2, 4.6"),
-        ("27", "Search for earlier work that matches crater rims against a whole map while correcting the map, and "
-               "read a primary source for SLAM and for keeping several matchings open, before claiming novelty.", "4.2"),
+        ("26", "Done: [9] to [12], [15] and [18] are complete, and the claims that cite them were checked against copies.",
+         "4.1, 4.2, 4.6"),
+        ("27", "Done: sources for SLAM [21] and for keeping several matchings open [22], and LunarNav [23] read in full. It "
+               "matches craters to an orbital map, mostly in daylight, and does not correct the map. Searches on 24 Dec found no "
+               "earlier work that refines a crater map inside a PSR.", "4.2, 4.3"),
         ("28", "Test the shared map with longer detours to confirm craters. With short detours too few craters joined it to "
                "help.", "4.3"),
         ("29", "Repeat each condition with other drift directions and random draws, on the other two PSRs, and with "

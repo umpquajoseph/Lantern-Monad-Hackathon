@@ -4121,6 +4121,15 @@
   "lidar-on": {
    "n": 24,
    "home": 22
+  },
+  "side-off": {
+   "n": 24,
+   "home": 14
+  },
+  "side-on": {
+   "n": 24,
+   "home": 23,
+   "hours_1min": 20.47888682938155
   }
  },
  "shared_map": {

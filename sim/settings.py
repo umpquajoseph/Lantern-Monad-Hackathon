@@ -191,6 +191,18 @@ class Settings:
 
     lidar_range_m: float = S(20.0, ASSUMED + "; brief p.5 and draft 4.1 give a lidar but no range")
     lidar_hfov_deg: float = S(120.0, ASSUMED + "; horizontal field of view of the forward lidar")
+    lidar_nav: bool = S(False, "docs/spec.md 'Rules on trial', the lidar finds position: rims in the forward lidar's "
+                               "scan are scored with the camera's (needs fix_scoring all_craters)")
+    lidar_nav_hfov_deg: float = S(120.0, "lidar_hfov_deg: the same forward lidar")
+    lidar_nav_res_deg: float = S(0.333, "Matthies 2022 (arXiv 2203.10073) Table II: 0.333 deg between rings and between "
+                                        "bearings, 'similar to commercially available sensors'")
+    lidar_nav_vfov_deg: float = S(75.0, "Matthies 2022 Table II: vertical field of view")
+    lidar_nav_down_deg: float = S(23.0, "Matthies 2022 Table II: sensor tilt")
+    lidar_nav_height_m: float = S(1.5, "Matthies 2022 Table II: sensor height; the brief's mast is 1.6 m")
+    lidar_nav_noise_m: float = S(0.03, ASSUMED + "; 1-sigma range noise, that of common spinning lidars")
+    lidar_nav_range_m: float = S(40.0, ASSUMED + "; the furthest return used, so a far wall behind a rim within "
+                                       "CameraModel.lidar_piece_max_m can be seen")
+    lidar_nav_jump_m: float = S(1.0, ASSUMED + "; a leading edge: the next return this much further than level ground gives")
     hazard_pad_cells: int = S(1, ASSUMED + "; lidar hazards widened by this many cells for the drift between "
                                           "seeing a hazard and passing it")
     stall_m: float = 150.0              # assumed: driving with no progress along a route before it is replanned
@@ -478,6 +490,22 @@ class CameraModel:
                                  "bench/camera/rim_pieces.py: scatter of a real piece's marks about its rim")
     joint_piece_rms_m: tuple = S(((7.0, 0.26), (9.0, 0.26), (11.0, 0.31), (13.5, 0.33)),
                                  "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
+    lidar_piece_max_m: float = S(20.0, "Matthies 2022 Fig. 14: lidar crater detection met its goal to the furthest near "
+                                       "rim tested, 20 m")
+    lidar_link_beams: int = S(3, ASSUMED + "; marks up to this many bearings apart join one rim piece")
+    lidar_link_m: float = S(0.8, ASSUMED + "; and this close in range")
+    lidar_odds: tuple = S((-13.48, 0.14, 6.89, -8.07, -7.09, 2.89), "bench/camera/lidar_pieces.py: logistic weights (1, "
+                          "range m, ln marks, marks per bearing, ln width m, ln jump m) for a lidar rim piece being a real "
+                          "crater rim, fitted on world seed 1; on seeds 2 and 3, pieces given 0.8 to 0.95 are real 90 and "
+                          "94% of the time, above 0.95 96 and 98%")
+    lidar_min_odds: float = S(0.8, "as joint_min_odds")
+    lidar_bias_m: tuple = S(((4.5, -0.31), (7.5, -0.17), (10.5, 0.02), (14.0, 0.11), (18.0, 0.28)),
+                            "bench/camera/lidar_pieces.py, world seed 1: how far short of the rim a piece lies, by range")
+    lidar_point_rms_m: tuple = S(((4.5, 0.15), (7.5, 0.18), (10.5, 0.20), (14.0, 0.22), (18.0, 0.25)),
+                                 "bench/camera/lidar_pieces.py, world seed 1: scatter of a real piece's marks about its rim")
+    lidar_piece_rms_m: tuple = S(((4.5, 0.28), (7.5, 0.30), (10.5, 0.26), (14.0, 0.29), (18.0, 0.30)),
+                                 "bench/camera/lidar_pieces.py, world seed 1: offset a whole real piece shares, bias removed")
+    lidar_min_marks: int = S(8, ASSUMED + "; a rim piece holds at least this many marks")
     joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
                                           "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
                                           "a long memory leans on that: remembered for the whole run it helps at a fixed "

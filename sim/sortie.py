@@ -477,6 +477,8 @@ class Sortie:
         if self.odo >= self.next_sighting:
             if self.activity != FIX and self.pass_ is None:
                 self.sighting_frame()
+            elif self.s.lidar_nav:
+                self.sighting_frame(self.nav.lidar_scan)    # the lidar scans on the way to a landmark too
             self.next_sighting += self.s.sighting_spacing_m
         self.pose_row()
         if self.activity != FIX:
@@ -606,10 +608,10 @@ class Sortie:
             self.ev("sighting", believed=[sg["x"], sg["y"], sg["d"]], sigma_xy=sg["sigma_xy"], sigma_d=sg["sigma_d"],
                     true_id=k, in_fix=False, looks=sg["looks"], true_pose=[*self.true, self.heading])
 
-    def sighting_frame(self):
+    def sighting_frame(self, look=None):
         tn = time.perf_counter()
         before = self.nav.estimate()
-        r = self.nav.sighting_image((float(self.true[0]), float(self.true[1]), self.heading))
+        r = (look or self.nav.sighting_image)((float(self.true[0]), float(self.true[1]), self.heading))
         self.timing["nav"] += time.perf_counter() - tn
         after = self.nav.estimate()
         # Settings.fix_scoring all_craters: a drive frame can move the belief, by a mapped crater or by one

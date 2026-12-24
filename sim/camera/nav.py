@@ -55,6 +55,12 @@ class CameraNav:
             raise ValueError(self.s.sighting_source)
         if self.s.sighting_source == "filter" and not self.joint:
             raise ValueError("sighting_source filter needs fix_scoring all_craters")
+        self.lidar = None
+        if self.s.lidar_nav:
+            if not self.joint:
+                raise ValueError("lidar_nav needs fix_scoring all_craters")
+            from sim.camera.lidar_rims import LidarRims
+            self.lidar = LidarRims(ground, build_for_ground(ground.path), self.s, self.cm)
         self.map = np.zeros((0, 3))
         self._tree = None
         # 95% radius of the mapped landmark's own error; it joins the bound once a fix has tied the belief
@@ -123,15 +129,31 @@ class CameraNav:
         sightings of all three."""
         res = self._score_all(pose_true)
         last = self.last
+        if self.lidar is not None:
+            self._add(res, self.lidar_scan(pose_true))
         x, y, h = (float(v) for v in pose_true)
         for d in ((-self.s.fix_wide_deg, self.s.fix_wide_deg) if self.s.fix_wide_deg > 0 else ()):
-            r = self._score_all((x, y, h + np.radians(d)))
-            res["used"] = res["used"] or r["used"]
-            res["matched"] = sorted({*res["matched"], *r["matched"]})
-            for k in ("pieces", "seconds", "filter_s", "sightings"):
-                res[k] = res[k] + r[k]
+            self._add(res, self._score_all((x, y, h + np.radians(d))))
         self.last = last
         return res
+
+    @staticmethod
+    def _add(res, r):
+        res["used"] = res["used"] or r["used"]
+        res["matched"] = sorted({*res["matched"], *r["matched"]})
+        for k in ("pieces", "seconds", "filter_s", "sightings"):
+            res[k] = res[k] + r[k]
+
+    def lidar_scan(self, pose_true) -> dict:
+        """Settings.lidar_nav: one lidar scan, its rims scored against every mapped crater near the belief."""
+        t0 = time.perf_counter()
+        pts, comp, feats = self.lidar.detect(pose_true, self.rng)
+        t1 = time.perf_counter()
+        upd = self.pf.update_pieces(self.pf.lidar_pieces(pts, comp, feats), float(pose_true[2]))
+        used = bool(upd["matched"])
+        self.tied = self.tied or used
+        return dict(rims=len(pts), used=used, matched=upd["matched"], pieces=upd["pieces"], sightings=[],
+                    seconds=time.perf_counter() - t0, filter_s=time.perf_counter() - t1)
 
     def _score_all(self, pose_true, landmark=None) -> dict:
         """One frame scored against every mapped crater near it (sim/camera/joint.py). `used` is true when a rim
@@ -152,7 +174,10 @@ class CameraNav:
 
     def sighting_image(self, pose_true) -> dict:
         if self.joint:
-            return self._score_all(pose_true)       # every frame of the drive corrects the belief
+            res = self._score_all(pose_true)        # every frame of the drive corrects the belief
+            if self.lidar is not None:
+                self._add(res, self.lidar_scan(pose_true))
+            return res
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
         sights = self._sightings(fr, float(pose_true[2]))

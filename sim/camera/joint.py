@@ -336,7 +336,29 @@ class JointFilter:
             for a, part in enumerate(np.array_split(q, K)):
                 r, t = np.median(rg[part]), np.median(be[part])
                 pts[a] = r * math.cos(t), r * math.sin(t)
-            out.append((pts, K, r_med, odds))
+            out.append((pts, K, r_med, odds, float(np.interp(r_med, *zip(*self.cm.joint_point_rms_m))),
+                        float(np.interp(r_med, *zip(*self.cm.joint_piece_rms_m))), self.cm.joint_piece_max_m))
+        return out
+
+    def lidar_pieces(self, rover_xy, comp, feats):
+        """As pieces(), for the rim pieces of a lidar scan (sim/camera/lidar_rims.py), with the lidar's own odds,
+        bias and errors."""
+        cm, out = self.cm, []
+        for c, f in enumerate(feats):
+            r_med = float(f[0])
+            odds = 1.0 / (1.0 + math.exp(-float(np.dot(cm.lidar_odds, (1.0, *f)))))
+            if odds < cm.lidar_min_odds:
+                continue
+            q = np.flatnonzero(comp == c)
+            be = np.arctan2(rover_xy[q, 1], rover_xy[q, 0])
+            rg = np.hypot(rover_xy[q, 0], rover_xy[q, 1]) + float(np.interp(r_med, *zip(*cm.lidar_bias_m)))
+            o = np.argsort(be)
+            pts = np.zeros((NPT, 2))
+            for a, part in enumerate(np.array_split(o, NPT)):
+                r, t = np.median(rg[part]), np.median(be[part])
+                pts[a] = r * math.cos(t), r * math.sin(t)
+            out.append((pts, NPT, r_med, odds, float(np.interp(r_med, *zip(*cm.lidar_point_rms_m))),
+                        float(np.interp(r_med, *zip(*cm.lidar_piece_rms_m))), cm.lidar_piece_max_m))
         return out
 
     def _make_room(self, X, P, lid, n):
@@ -376,13 +398,16 @@ class JointFilter:
         return out
 
     def update_all(self, rover_xy, comp, heading) -> dict:
+        return self.update_pieces(self.pieces(rover_xy, comp), heading)
+
+    def update_pieces(self, pieces, heading) -> dict:
         cm = self.cm
         c, s = math.cos(heading), math.sin(heading)
         rot = np.array([[c, s], [-s, c]])
         n_piece = 0
         matched = {}
-        reach = cm.joint_piece_max_m + 12.0
-        for pts, K, r, odds in self.pieces(rover_xy, comp):
+        for pts, K, r, odds, si, ss, r_max in pieces:
+            reach = r_max + 12.0
             self._uid += 1                  # names the crater this piece may add, the same in every hypothesis
             w = pts @ rot
             mid = w[K // 2]
@@ -395,8 +420,6 @@ class JointFilter:
             e_false = (1.0 - odds) / odds / (1.0 - cm.joint_mapped_share)
             cap = self.h * (len(near) + self.L + 2)
             oh, oc, ol = np.zeros(cap, np.int64), np.zeros(cap, np.int64), np.zeros(cap)
-            si = float(np.interp(r, *zip(*cm.joint_point_rms_m)))
-            ss = float(np.interp(r, *zip(*cm.joint_piece_rms_m)))
             k = _children(self.X, self.P, self.lid, self.n, self.h, near, self.mu0[near], self.prior_P, w, K, si, ss,
                           mid, lam_new, max(e_false, 1e-9), oh, oc, ol, reach)
             lw = np.log(self.w[oh[:k]]) + ol[:k]

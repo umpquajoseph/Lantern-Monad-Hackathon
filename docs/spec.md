@@ -182,6 +182,31 @@ Approved in chat on 22 Dec 2026 as a test, off by default:
     the sortie's length, so checks take from the survey and do not
     lengthen the sortie.
 
+Not yet approved, off by default:
+
+- **The lidar finds position too** (`lidar_nav`, needs every crater in
+  view, `sim/camera/lidar_rims.py`). The Scout already carries a forward
+  lidar for hazards. Here crater rims in its scans correct the position as
+  rims in camera frames do. The lamp and stereo limit the camera to rims
+  within 15 m and 30° of straight ahead. The lidar needs no light and sees
+  60° to either side.
+  - *Scan:* the geometry of JPL's lidar study (Matthies 2022, Table II):
+    0.333° between beams, 1.5 m up, tilted 23° down. Beams are traced over
+    the true ground with its fine texture, so a rim hides what lies behind
+    it. Range noise is 3 cm (`assumed`).
+  - *Rim:* where the range along one bearing jumps past a near edge, the
+    edge is marked, the cue A24 takes from stereo. Joined marks within 20 m
+    are a rim piece. Its odds of being a real crater and its errors were
+    fitted on world seed 1 and checked on seeds 2 and 3
+    (`bench/camera/lidar_pieces.py`).
+  - *When:* every 10 m of driving, on the way to a landmark too, and at each
+    fix image.
+  - *Unchanged:* the fix spacing, the half circles and the route. A scan
+    while driving corrects the position but does not count as a fix.
+  - *All-round* (`lidar_nav_hfov_deg=360`): a lidar that turns through the
+    full circle, mounted clear of the body. This is different hardware from
+    the forward lidar.
+
 ## What Lantern produces
 
 - **Figure 1a.** Probability of returning with the reserve, and

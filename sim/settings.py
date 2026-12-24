@@ -106,6 +106,8 @@ class Settings:
                                    "only. Above 0, assumed: also one frame turned this far to each side at every drive "
                                    "frame, scored with fix_scoring 'all_craters'. At top_speed_mps the mast has 67 s "
                                    "between drive frames 10 m apart")
+    stepping_stones: bool = S(False, "docs/spec.md 'Rules on trial', stepping stones: the routes out and home go by mapped "
+                                     "craters no more than fix_spacing_m apart (Knowledge.stepping_route)")
     open_ground: bool = S(False, "docs/spec.md 'Rules on trial', open ground counts. Copied into CameraModel.joint_empty; "
                                  "needs fix_scoring 'all_craters'")
     fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "

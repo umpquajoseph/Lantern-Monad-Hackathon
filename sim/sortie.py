@@ -274,6 +274,21 @@ class Sortie:
         route = self.know.route(a_xy, b_xy, blocked=self.blocked_near(a_xy, self.s.home_lidar_m), margin_m=margin_m)
         return route if route is not None else self.know.route(a_xy, b_xy, margin_m=margin_m)
 
+    def transit_route(self, b_xy):
+        """The route out to a block or home from here. With Settings.stepping_stones, by way of mapped craters no more
+        than the fix spacing apart (Knowledge.stepping_route), planned on the same ground as plan_route."""
+        a = self.believed()
+        if not self.s.stepping_stones:
+            return self.plan_route(a, b_xy)
+        for blk in (self.blocked_near(a, self.s.home_lidar_m), None):
+            route, leg = self.know.stepping_route(a, b_xy, self.s.fix_spacing_m, self.s.fix_survey_offset_m, blocked=blk)
+            if route is not None:
+                plain = self.plan_route(a, b_xy)
+                self.ev("stepping_route", leg_m=leg, length_m=float(polyline_s(route)[-1]),
+                        plain_m=float(polyline_s(plain)[-1]) if plain is not None else None)
+                return route
+        return None
+
     def home_plan(self):
         """The way home as the Scout would drive it now: the route to the
         believed dock on its map, planned through the landmarks of its fixes.
@@ -1039,7 +1054,7 @@ class Sortie:
                 else:
                     # replan from the orbital map to the route's end, once
                     why = getattr(self, "plan_fail", None)
-                    fresh = None if replanned or kind == "survey" else self.plan_route(b, route[-1])
+                    fresh = None if replanned or kind == "survey" else self.transit_route(route[-1]) if kind in ("out", "home") else self.plan_route(b, route[-1])
                     why = "no progress along the route" if stalled else why
                     self.ev("replan", kind=kind, s=s, why=why, believed=b, ok=fresh is not None)
                     if fresh is None:
@@ -1602,7 +1617,7 @@ class Sortie:
                         self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
                         continue
                     self.activity = OUT
-                    route = self.plan_route(self.believed(), np.array(lanes[0][0]))
+                    route = self.transit_route(np.array(lanes[0][0]))
                     if route is None:
                         self.ev("stuck", reason=f"no route to block {blk['id']}")
                         self.blocks_used[-1]["lane_end"] = self.blocks_used[-1]["lanes"]
@@ -1621,7 +1636,7 @@ class Sortie:
                 pass
             self.returning = True
             self.activity = HOME
-            route = self.plan_route(self.believed(), W.dock_map)
+            route = self.transit_route(W.dock_map)
             if route is None:
                 raise Stuck("no route home")
             self.follow(route, "home")

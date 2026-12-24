@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
 from sim.grid_plan import astar, distance_field, nearest_free, shorten
@@ -131,6 +132,55 @@ class Knowledge:
                 xy[0] = a_xy if not blocked[g.cell_of(*a_xy)] else xy[0]
                 return xy
         return None
+
+    def stepping_route(self, a_xy, b_xy, leg_m, offset_m, blocked=None, corridor_m=150.0, sides=8, grow=1.25):
+        """docs/spec.md 'Rules on trial', stepping stones: the shortest route from a to b that is never more than leg_m
+        from passing one mapped crater to passing the next. It goes by viewing points offset_m outside the rims of
+        mapped landmark craters (Settings.fix_crater_d_m) within corridor_m of the plain route (assumed; `sides` points
+        round each, on open ground), each leg planned as any route. Where the map leaves no such way, leg_m grows by
+        `grow` until there is one. Returns (route, the leg it holds) or (plain route, None) when no crater helps."""
+        plain = self.route(a_xy, b_xy, blocked=blocked)
+        if plain is None:
+            return None, None
+        blk = self.blocked if blocked is None else blocked
+        g = self.geom
+        line = densify(plain, 5.0)
+        lo, hi = self.s.fix_crater_d_m
+        cm = self.crater_map[(self.crater_map[:, 2] >= lo) & (self.crater_map[:, 2] <= hi)]
+        cm = cm[cKDTree(line).query(cm[:, :2])[0] <= corridor_m]
+        th = np.arange(sides) * 2 * np.pi / sides
+        r = cm[:, 2, None] / 2 + offset_m
+        pts = np.stack([cm[:, 0, None] + r * np.cos(th), cm[:, 1, None] + r * np.sin(th)], -1).reshape(-1, 2)
+        ij = np.rint((pts[:, ::-1] - [g.y0, g.x0]) / g.cell).astype(int)
+        ok = ((ij >= 0) & (ij < g.shape)).all(1)
+        ok[ok] = ~blk[ij[ok, 0], ij[ok, 1]]
+        P = np.vstack([a_xy, b_xy, pts[ok]])
+        full = float(polyline_s(plain)[-1])
+        driven = {}                     # leg (i, j) -> its planned route and length, planned once
+        while leg_m < full:
+            D = cKDTree(P).sparse_distance_matrix(cKDTree(P), leg_m, output_type="coo_matrix").tocsr()
+            for (i, j), (_, L) in driven.items():
+                if D[i, j] > 0:
+                    D[i, j] = L if L <= leg_m else 1e9
+            while True:
+                dist, prev = dijkstra(D, indices=0, return_predecessors=True)
+                if dist[1] >= 1e9:
+                    break
+                path = [1]
+                while path[-1] != 0:
+                    path.append(int(prev[path[-1]]))
+                path = path[::-1]
+                new = [q for q in zip(path[:-1], path[1:]) if q not in driven]
+                for i, j in new:
+                    leg = self.route(P[i], P[j], blocked=blocked, margin_m=30.0)
+                    L = np.inf if leg is None else float(polyline_s(leg)[-1])
+                    driven[i, j] = leg, L
+                    D[i, j] = max(L, 1e-3) if L <= leg_m else 1e9
+                if not new:
+                    legs = [driven[q][0] for q in zip(path[:-1], path[1:])]
+                    return np.vstack([legs[0]] + [q[1:] for q in legs[1:]]), leg_m
+            leg_m *= grow
+        return plain, None
 
     def lane_leg(self, a, z, margin_m=30.0):
         """A survey lane from a to z: straight over open ground, and round each

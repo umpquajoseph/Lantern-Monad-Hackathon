@@ -408,6 +408,8 @@ crater's near rim, and linear sensor images.
 - Shared map: as written, almost no craters join. With a second Scout sent to check a reported crater (`corroborate`, needs `sighting_source=filter`, both off by default, in the spec under "Rules on trial"): five joined, four within 0.5 m, one wrong; 28 of 44 home against 46 of 58 without, not distinguishable from chance. Given the missing craters in advance, 18 of 36 home against 6 of 36 on sparse ground.
 - Hardware drift (sources on `lantern-rebuild`, `docs/sources/`): wheels alone 10% or more; with cameras about 2%; a JPL lunar test rover at night by its own lights 1.2 to 3.4%.
 
+**24 Dec, afternoon. The draft is `docs/paper/area3-navigation-draft.docx`** (merge c60f42b); `-v2` to `-v5` are superseded. It is built around one core method (every image matched against the whole crater map) with additions that show it is robust: side images, the lidar finding position (`allview`, 22 of 24 home at 3% drift against 10), and side looks along the drive with crater-to-crater routes (`home3`, 23 of 24 against 14). Both 3% comparisons recounted by the leader from the run records. `home3`'s code is on `claude/lantern-home3-3fb30f`, not merged; keep run folders `h3-base-*`, `h3-stones-*`, `lidfit-*`, `fit-*`. No simulation is running; start none without Joseph's word. Early batches `paper1` to `paper4` were moved to `D:\Lantern-archive\runs`.
+
 **Decided 23 Dec:** v5 is not accepted. The three changes agreed for v4 are in `docs/paper/agreed-changes.md`, on hold while `allview` and `home3` try to get Scouts home at 3% drift.
 
 **Open, for Joseph only:**

@@ -43,6 +43,15 @@ Figure 1. Simulated 7 km sorties, 27 per method at each drift rate. (a) True pos
 
 Table 1. Scouts home with the reserve out of 9, published method → map-wide matching → map-wide matching with side images. The upper rows pool the three fix distances, the lower rows the three crater densities (craters 10 m and larger).
 
+| New crater fields | Position found with | Drift | Scouts home |
+| --- | --- | --- | --- |
+| Three fields | Forward camera | 2% | 22 of 24 |
+| The same three | Forward camera | 3% | 12 of 24 |
+| Six other fields | Forward camera | 3% | 10 of 24 |
+| The same six | Forward camera and lidar | 3% | 22 of 24 |
+
+Table 2. Separate sorties on crater fields not used in Table 1, all with map-wide matching, at 336 and 1,540 craters per km<sup>2</sup> and fixes every 80 or 108 m (Sections 4.2 and 4.5).
+
 The published method does not fail because of the map error we assume. We place mapped craters with an error of 1.3 m (one standard deviation, per axis), from the scatter between experts who marked craters of similar size in pixels [15]. Even with an exact map, the published method brought none of 6 Scouts home at 2% drift.
 
 At 4% drift the forward camera often misses its target: only 35% of fix images showed the planned landmark. We therefore tested a second change. At each image position of a fix the Scout also takes one image <mark>50° to each side</mark><sup>32</sup> and matches all three against the crater map. Together they show 160° of ground instead of 60°. The gain is at 4% drift: 13 of 27 Scouts returned, against 1 with the forward image alone. 12 were gained and none lost, in all three crater fields, and all 13 were on ground with at least 336 craters per km<sup>2</sup>. At 2% and 3% drift 38 of 54 returned against 35, with 5 gained and 2 lost, which is too small a difference to claim. Over all drift rates 78 of 108 returned against 63, mostly because of the 4% sorties.

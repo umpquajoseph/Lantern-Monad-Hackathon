@@ -141,20 +141,22 @@ Approved in chat on 21 Dec 2026 as an innovation to test, off by default:
 
 Not yet approved, off by default, tried at 3% drift:
 
-- **Open ground counts** (`open_ground`, needs every crater in view). The
-  filter keeps several guesses of where the Scout is. Where a guess expects
-  a mapped crater in the frame, with nothing nearer hiding it, and the frame
-  shows no credible rim there, the guess loses weight (Reid 1979, the
-  chance of a missed detection). How often a crater in clear view shows a
-  rim, by range, is measured on world seed 1 and checked on seeds 2 and 3
-  (`bench/camera/empty_ground.py`): about 9 in 10 from 5 to 13 m, falling to
-  almost none past 16 m. No hardware and no extra driving.
 - **Side looks on the drive** (`drive_wide_deg`, needs every crater in
   view). At each drive frame, every 10 m, the mast also turns the camera
   this far to each side, so craters beside the track are seen whether or not
   the belief is right. 50° as in the wide look. It needs a mast that turns,
   or a fixed camera pair and lamp on each side. At 15 cm/s the mast has 67 s
   between drive frames. The turn costs no energy or time in the simulation.
+- **Open ground counts: tested, not adopted** (`open_ground`, needs every crater in view). The
+  filter keeps several guesses of where the Scout is. Where a guess expects
+  a mapped crater in the frame, with nothing nearer hiding it, and the frame
+  shows no credible rim there, the guess loses weight (Reid 1979, the
+  chance of a missed detection). How often a crater in clear view shows a
+  rim, by range, is measured on world seed 1 and checked on seeds 2 and 3
+  (`bench/camera/empty_ground.py`): about 9 in 10 from 5 to 13 m, falling to
+  almost none past 16 m. No hardware and no extra driving. Alone it brought 4 of
+  12 Scouts home at 3% drift on world seeds 1 to 3; added to the side looks it
+  changed nothing.
 
 Not yet approved, off by default. It changes how step 5 estimates a crater,
 not what the workflow does with it:

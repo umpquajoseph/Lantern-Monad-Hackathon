@@ -332,14 +332,15 @@ para("ShadowNav scores each image against one planned landmark and takes that la
      f"only {num('{back5}', 'published', 'd2')} ever returned below 5 m, and none came home. A lost Scout does not know "
      f"that it is lost: the filter's own 95% bound had a median of {num('{:.0f} m', 'published', 'd2', 'bound_median')}, "
      f"while the error at the end had a median of {num('{:.0f} m', 'published', 'd2', 'end_median')}.")
-para("PROSPECT's Scouts match every image against the whole crater map instead. Each detected rim is compared "
+para("PROSPECT's Scouts match every image against the whole crater map instead. NASA's LunarNav also matches "
+     "craters to a whole map, but in daylight and without correcting it [23]. Each detected rim is compared "
      "with every mapped crater near the Scout, not only the planned landmark. Each mapped crater carries its "
      "own position error, which is corrected as the crater is seen again, so the Scout's position and its map "
      "improve together. Each rim may also belong to a crater the map lacks, or be a false detection; the Scout "
      "keeps up to 120 alternative matchings open until later images settle them. Images taken between fixes "
      "are used in the same way. This is simultaneous localization and mapping (SLAM) started from an orbital "
-     "map rather than an empty one. ==Its parts are established in robotics [21, 22]; we have found no earlier use of "
-     "it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]==^27. It needs no added sensor, and ==its load on a flight computer has yet to be "
+     "map rather than an empty one. Its parts are established in robotics [21, 22]; we have found no earlier use of "
+     "it with lamp-lit crater rims, though ShadowNav's authors plan to study a related estimator [8]. It needs no added sensor, and ==its load on a flight computer has yet to be "
      "measured==^17.")
 
 para("Figure 1 and Table 1 compare the methods over the same 108 sorties, on the same ground and with the "
@@ -572,6 +573,9 @@ refs = [
     "[22] Montemerlo, M., and Thrun, S., “Simultaneous Localization and Mapping with Unknown Data Association Using "
     "FastSLAM,” IEEE International Conference on Robotics and Automation, 2003, pp. 1985–1991. "
     "doi:10.1109/ROBOT.2003.1241885.",
+    "[23] Daftry, S., Chen, Z., Cheng, Y., Tepsuporn, S., Khattak, S., Matthies, L., Coltin, B., Naal, U., Ma, L. M., and "
+    "Deans, M., “LunarNav: Crater-based Localization for Long-range Autonomous Lunar Rover Navigation,” IEEE Aerospace "
+    "Conference, 2023, arXiv:2301.01350.",
 ]
 for r in refs:
     p = para(r, align=WD_ALIGN_PARAGRAPH.LEFT, size=10)
@@ -653,10 +657,9 @@ GROUPS = [
                "interface.", "4.6"),
         ("26", "Done: [9] to [12], [15] and [18] are complete, and the claims that cite them were checked against copies.",
          "4.1, 4.2, 4.6"),
-        ("27", "Done: sources for SLAM [21] and for keeping several matchings open [22]. Still to do: read Daftry et al. "
-               "2023, LunarNav (arXiv:2301.01350), before claiming novelty. It matches rims to an orbital crater map with "
-               "a particle filter, mostly in daylight, and says SLAM methods apply. Searches on 24 Dec found no earlier work that "
-               "refines a crater map inside a PSR.", "4.2, 4.3"),
+        ("27", "Done: sources for SLAM [21] and for keeping several matchings open [22], and LunarNav [23] read in full. It "
+               "matches craters to an orbital map, mostly in daylight, and does not correct the map. Searches on 24 Dec found no "
+               "earlier work that refines a crater map inside a PSR.", "4.2, 4.3"),
         ("28", "Test the shared map with longer detours to confirm craters. With short detours too few craters joined it to "
                "help.", "4.3"),
         ("29", "Repeat each condition with other drift directions and random draws, on the other two PSRs, and with "

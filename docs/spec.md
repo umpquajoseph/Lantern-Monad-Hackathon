@@ -147,6 +147,15 @@ Not yet approved, off by default, tried at 3% drift:
   the belief is right. 50° as in the wide look. It needs a mast that turns,
   or a fixed camera pair and lamp on each side. At 15 cm/s the mast has 67 s
   between drive frames. The turn costs no energy or time in the simulation.
+- **Stepping stones** (`stepping_stones`). The routes out to a block and home
+  go from mapped crater to mapped crater, passing 10 m outside each rim, no
+  more than the fix spacing apart. The Scout plans them on its orbital map
+  as the shortest such route within 150 m of the plain one (`assumed`).
+  Where the map leaves no such way, the spacing is loosened by a quarter at
+  a time until there is one. Survey tracks are unchanged. No hardware. On
+  the route out over fields 5 and 6 it adds 1 to 4% to the length and halves
+  the longest stretch out of sight of a mapped crater. The battery rule
+  still estimates the way home on the plain route.
 - **Open ground counts: tested, not adopted** (`open_ground`, needs every crater in view). The
   filter keeps several guesses of where the Scout is. Where a guess expects
   a mapped crater in the frame, with nothing nearer hiding it, and the frame

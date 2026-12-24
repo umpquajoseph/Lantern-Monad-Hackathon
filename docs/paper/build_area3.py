@@ -467,7 +467,7 @@ para("Lantern is the simulator that produced the results above. In ShadowNav's o
      "In Lantern the Scout steers by its own position estimate, as it would on the Moon, so an error in the estimate "
      "changes where it drives and what its camera sees next. This is how the Scouts in Section 4.2 became lost.")
 para("The ground is built as current lunar rover simulators build it [10], from the LOLA elevation map of the site [4] "
-     "with fractal roughness added below the map's resolution [4] and craters added at densities measured on the Moon "
+     "with fractal roughness added below the map's resolution [4] and craters added at densities reported for the Moon "
      "[11]. At each fix, Lantern renders the lamp-lit view from the Scout's 1.6 m mast, using ShadowNav's camera "
      "geometry [8] and the reflectance of lunar soil [12], and detects crater rims in the image. A simulated lidar finds "
      "hazards ahead [13], and routes stay within VIPER's 15° slope limit [14]. Odometry drift follows ShadowNav's model "

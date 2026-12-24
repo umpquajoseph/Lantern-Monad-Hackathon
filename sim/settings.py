@@ -102,6 +102,12 @@ class Settings:
                                  "image spot of a fix (A24). Above 0, assumed: also one frame turned this far to "
                                  "each side, scored with fix_scoring 'all_craters'. 50 with the 60 deg field of view "
                                  "shows 160 deg, neighbouring frames sharing 10")
+    drive_wide_deg: float = S(0.0, "docs/spec.md 'Rules on trial', side looks on the drive. 0: a drive frame looks ahead "
+                                   "only. Above 0, assumed: also one frame turned this far to each side at every drive "
+                                   "frame, scored with fix_scoring 'all_craters'. At top_speed_mps the mast has 67 s "
+                                   "between drive frames 10 m apart")
+    open_ground: bool = S(False, "docs/spec.md 'Rules on trial', open ground counts. Copied into CameraModel.joint_empty; "
+                                 "needs fix_scoring 'all_craters'")
     fix_pass_band_m: float = S(3.0, "A24 sec. V-B1: half-survey images from 7 m to 13 m outside the rim; a "
                                     "pass is a stretch of route within this of the stand-off (fix_survey_offset_m, "
                                     "widened as fix_offset_adds_r95 says) outside a landmark's rim")
@@ -478,6 +484,14 @@ class CameraModel:
                                  "bench/camera/rim_pieces.py: scatter of a real piece's marks about its rim")
     joint_piece_rms_m: tuple = S(((7.0, 0.26), (9.0, 0.26), (11.0, 0.31), (13.5, 0.33)),
                                  "bench/camera/rim_pieces.py: offset a whole real piece shares, bias included")
+    joint_empty: bool = S(False, "docs/spec.md 'Rules on trial', open ground counts: a hypothesis loses weight where a "
+                                 "frame shows no rim at a mapped crater it expects in view (Reid 1979, the 1 - P_D term). "
+                                 "False: a missing rim says nothing")
+    joint_seen_p: tuple = S(((4.0, 0.5), (6.0, 0.93), (8.0, 0.96), (10.0, 0.92), (12.0, 0.90), (14.0, 0.55), (16.5, 0.13),
+                             (20.0, 0.01)), "bench/camera/empty_ground.py, world seed 1: share of frames that show a credible "
+                                            "rim piece at a mapped crater in clear view, by range of its near rim, m")
+    joint_seen_share: float = S(0.95, ASSUMED + "; share of mapped craters the camera can see at all. All 66 judged four or "
+                                      "more times on world seed 1 were seen (bench/camera/empty_ground.py)")
     joint_slip_memory_m: float = S(200.0, ASSUMED + "; distance over which the filter forgets the drift rate it has "
                                           "inferred. A24 Eq. 5 holds the rate and direction fixed for a whole run, so "
                                           "a long memory leans on that: remembered for the whole run it helps at a fixed "

@@ -5,12 +5,13 @@ A filter variant can then be replayed over the same images in seconds
 odometer (the drive frames of docs/spec.md step 5) and every recorded fix image, each at
 its recorded true pose and heading.
 
-  python bench/camera/perceive_track.py paper5-w1-c336-d1-n1-f108-on-r0 [more runs]
-Out: DATA/camera_bench/tracks/<run>.npz
+  python bench/camera/perceive_track.py paper5-w1-c336-d1-n1-f108-on-r0 [more runs] [--turn 50]
+--turn DEG adds, at every spot, a frame turned DEG to each side (frames column 6: the turn, degrees).
+Out: DATA/camera_bench/tracks/<run>[-turn<DEG>].npz
 """
 from __future__ import annotations
 
-import sys
+import argparse
 import time
 
 import numpy as np
@@ -27,7 +28,11 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 
 def main():
-    for run in sys.argv[1:]:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("runs", nargs="+")
+    ap.add_argument("--turn", type=float, default=0.0)
+    a = ap.parse_args()
+    for run in a.runs:
         rec = record.load(run)
         g = Ground.load(rec["ground"])
         nav = CameraNav(g, Settings(), np.random.default_rng(1))
@@ -47,6 +52,8 @@ def main():
             if e["type"] == "fix_image":
                 frames.append((float(np.interp(e["t"], *t_odo)), *e["true"], 1, fix_map.get(e["fix"], -1)))
         frames.sort()
+        turns = (0.0, -a.turn, a.turn) if a.turn > 0 else (0.0,)
+        frames = [(*f[:3], f[3] + np.radians(d), *f[4:], d) for f in frames for d in turns]
         t0 = time.perf_counter()
         pts, comp, idx = [], [], []
         for i, f in enumerate(frames):
@@ -55,7 +62,9 @@ def main():
                 pts.append(rs.rover[:, :2])
                 comp.append(rs.comp)
                 idx.append(np.full(rs.n, i))
-        np.savez(OUT / f"{run}.npz", frames=np.array(frames), pts=np.concatenate(pts), comp=np.concatenate(comp),
+            if i % 300 == 0:
+                print(f"  {run}: {i}/{len(frames)} frames, {time.perf_counter() - t0:.0f} s", flush=True)
+        np.savez(OUT / f"{run}{f'-turn{a.turn:g}' if a.turn > 0 else ''}.npz", frames=np.array(frames), pts=np.concatenate(pts), comp=np.concatenate(comp),
                  idx=np.concatenate(idx), track=P[:, [9, 1, 2]], cmap=np.array(rec["crater_map_start"]),
                  cmap_truth=np.array(rec["crater_map_truth"]), craters=g.craters,
                  map_err_px=rec["settings"].get("map_err_px", 1.0))

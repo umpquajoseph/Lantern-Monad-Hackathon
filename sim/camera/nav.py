@@ -41,6 +41,8 @@ class CameraNav:
         self.st = Stereo(self.K, self.s, self.cm)
         if self.s.fix_scoring:
             self.cm = replace(self.cm, fix_scoring=self.s.fix_scoring)
+        if self.s.open_ground:
+            self.cm = replace(self.cm, joint_empty=True)
         self.joint = self.cm.fix_scoring == "all_craters"
         if self.joint:
             self.pf = JointFilter(self.s.drift_frac, *map_sigmas_m(with_map_err(settings)), self.cm)
@@ -49,8 +51,8 @@ class CameraNav:
                                      self.cm.filter_recovery, self.cm.amcl_alpha_slow, self.cm.amcl_alpha_fast)
         else:
             raise ValueError(self.cm.fix_scoring)
-        if self.s.fix_wide_deg > 0 and not self.joint:
-            raise ValueError("fix_wide_deg needs fix_scoring all_craters: the side frames do not show the landmark")
+        if (self.s.fix_wide_deg > 0 or self.s.drive_wide_deg > 0 or self.cm.joint_empty) and not self.joint:
+            raise ValueError("fix_wide_deg, drive_wide_deg and open_ground need fix_scoring all_craters")
         if self.s.sighting_source not in ("frame", "filter"):
             raise ValueError(self.s.sighting_source)
         if self.s.sighting_source == "filter" and not self.joint:
@@ -97,7 +99,7 @@ class CameraNav:
         The update still runs only if the landmark passes in_view's 20 m gate."""
         t0 = time.perf_counter()
         if self.joint:
-            return self._score_wide(pose_true)
+            return self._score_wide(pose_true, self.s.fix_wide_deg)
         fr = self._perceive(pose_true)
         rs, hdg = fr["rims"], float(pose_true[2])
         prior = self.pf.mean()
@@ -117,14 +119,14 @@ class CameraNav:
         return dict(rims=int(rs.n), used=used, matched=matched, sightings=sights,
                     thumb=draw.thumb(fr["enh"], rs.uv), seconds=time.perf_counter() - t0)
 
-    def _score_wide(self, pose_true) -> dict:
-        """A fix image with every crater scored and, with Settings.fix_wide_deg above 0, one more frame turned that
-        far to each side from the same spot. The result is the forward frame's, with the matches, pieces and
+    def _score_wide(self, pose_true, wide_deg) -> dict:
+        """An image with every crater scored and, with wide_deg above 0 (Settings.fix_wide_deg for a fix image,
+        drive_wide_deg for a drive frame), one more frame turned that far to each side from the same spot. The result is the forward frame's, with the matches, pieces and
         sightings of all three."""
         res = self._score_all(pose_true)
         last = self.last
         x, y, h = (float(v) for v in pose_true)
-        for d in ((-self.s.fix_wide_deg, self.s.fix_wide_deg) if self.s.fix_wide_deg > 0 else ()):
+        for d in ((-wide_deg, wide_deg) if wide_deg > 0 else ()):
             r = self._score_all((x, y, h + np.radians(d)))
             res["used"] = res["used"] or r["used"]
             res["matched"] = sorted({*res["matched"], *r["matched"]})
@@ -141,7 +143,7 @@ class CameraNav:
         rs, hdg = fr["rims"], float(pose_true[2])
         prior = self.pf.mean()
         t1 = time.perf_counter()
-        upd = self.pf.update_all(rs.rover[:, :2], rs.comp, hdg) if rs.n else dict(pieces=0, hypotheses=0, matched=[])
+        upd = self.pf.update_all(rs.rover[:, :2], rs.comp, hdg) if rs.n or self.cm.joint_empty else dict(pieces=0, hypotheses=0, matched=[])
         t2 = time.perf_counter()
         used = bool(upd["matched"])
         self.tied = self.tied or used
@@ -152,7 +154,7 @@ class CameraNav:
 
     def sighting_image(self, pose_true) -> dict:
         if self.joint:
-            return self._score_all(pose_true)       # every frame of the drive corrects the belief
+            return self._score_wide(pose_true, self.s.drive_wide_deg)       # every frame of the drive corrects the belief
         t0 = time.perf_counter()
         fr = self._perceive(pose_true)
         sights = self._sightings(fr, float(pose_true[2]))

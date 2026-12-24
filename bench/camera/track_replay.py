@@ -32,7 +32,15 @@ from sim.terrain import DATA
 TRACKS = DATA / "camera_bench" / "tracks"
 
 
-def one(z, cm, drift, seed, wander, trace=False):
+def views_of(F, views):
+    """Which cached frames the Scout takes. ahead: the frame ahead only; fix: turned frames at fix images
+    (Settings.fix_wide_deg); all: turned frames at every spot."""
+    if F.shape[1] < 7:
+        return np.ones(len(F), bool)
+    return (F[:, 6] == 0) | ((views == "all") | ((views == "fix") & (F[:, 4] > 0)))
+
+
+def one(z, cm, drift, seed, wander, trace=False, views="ahead"):
     s = Settings(map_err_px=float(z.get("map_err_px", 1.0)))      # tracks cached before the setting carried 1 px
     pos_sigma, rad_sigma = map_sigmas_m(with_map_err(s))
     F, pts, comp, cmap = z["frames"], z["pts"], z["comp"], z["cmap"]
@@ -47,6 +55,7 @@ def one(z, cm, drift, seed, wander, trace=False):
     T = z["track"]
     f.start(T[0, 1:] + rng.normal(0, 2.0, 2), 2.0)
     ang = rng.uniform(0, 2 * np.pi)
+    use = views_of(F, views)
     k, err, inside, lost = 0, [], [], None
     ns = 0
     for i in range(1, len(T)):
@@ -60,7 +69,7 @@ def one(z, cm, drift, seed, wander, trace=False):
         while k < len(F) and F[k, 0] <= T[i, 0] + 1e-6:
             a, b = st[k], st[k + 1]
             h = F[k, 3]
-            if b > a:
+            if use[k] and (b > a or cm.joint_empty):
                 if joint:
                     f.update_all(pts[a:b], comp[a:b], h)
                     ns += 1
@@ -91,8 +100,8 @@ def track(run, pattern):
 
 
 def _job(x):
-    run, pattern, cm, p, k, wander = x
-    return one(track(run, pattern), cm, p, k, wander)
+    run, pattern, cm, p, k, wander, views = x
+    return one(track(run, pattern), cm, p, k, wander, views=views)
 
 
 def main():
@@ -103,24 +112,26 @@ def main():
     ap.add_argument("--reps", type=int, default=6)
     ap.add_argument("--wander", type=float, default=0.0, help="m; the bias direction random-walks with this correlation "
                     "distance (0: fixed for the replay, A24)")
-    ap.add_argument("--case", action="append", default=[], help="name[:field=value,...] of CameraModel")
+    ap.add_argument("--case", action="append", default=[], help="name[@ahead|fix|all][:field=value,...] of CameraModel; "
+                    "@: which cached frames the Scout takes (views_of)")
     ap.add_argument("--workers", type=int, default=6)
     a = ap.parse_args()
     pool = ProcessPoolExecutor(a.workers)
     for run in a.runs:
         for case in a.case:
             name, _, kv = case.partition(":")
+            label, _, views = name.partition("@")
             cm = cm_overrides(CameraModel(), [])
             if kv:
                 kw = {}
                 for it in kv.split(","):
                     k, v = it.split("=")
                     cur = getattr(cm, k)
-                    kw[k] = v if isinstance(cur, str) else type(cur)(float(v))
+                    kw[k] = v if isinstance(cur, str) else v in ("1", "true") if isinstance(cur, bool) else type(cur)(float(v))
                 cm = dataclasses.replace(cm, **kw)
             for p in a.drift:
                 t0 = time.perf_counter()
-                R = list(pool.map(_job, [(run, a.pattern, cm, p, k, a.wander) for k in range(a.reps)]))
+                R = list(pool.map(_job, [(run, a.pattern, cm, p, k, a.wander, views or "ahead") for k in range(a.reps)]))
                 g = lambda k: np.array([x[k] for x in R], float)
                 L = [x["lost"] for x in R]
                 print(f"{run:9s} {p:.0%} {name:14s} final med {np.median(g('final')):6.1f} max {g('final').max():6.1f} | "

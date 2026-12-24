@@ -23,6 +23,12 @@ open as several hypotheses (Reid 1979, multiple hypothesis tracking):
   rim's follows from the odds that a piece like it is real (CameraModel.joint_odds). An unmapped
   crater seen clearly becomes a landmark of its hypothesis. A piece that fits no crater moves nothing.
 - The joint_hypotheses heaviest are kept; near-identical ones are merged.
+- With CameraModel.joint_empty, a frame also counts against a hypothesis where it shows open ground: Reid
+  (1979) weighs a hypothesis by 1 - P_D for each target it expects in view and does not find. A mapped crater
+  whose near rim lies in the frame, with nothing nearer hiding it and no credible rim piece within the error
+  there, is a miss (_empty). Some craters are too shallow to show a rim from the mast at any range
+  (docs/spec.md, landmark depth), so a crater is one the camera can see with probability v, and k misses of
+  one crater weigh (1 - v) + v (1 - p1) ... (1 - pk), never less than 1 - v.
 """
 from __future__ import annotations
 
@@ -245,6 +251,73 @@ def _children(X, P, lid, n, H, near, nm, SM, pts, K, si, ss, mid, lam_new, e_fal
     return k
 
 
+NBIN = 120          # bearing bins across the frame for _empty, half a degree each at 60 deg
+
+
+@nb.njit(cache=True)
+def _empty(q, M, heading, marks, good, half):
+    """Does the frame show open ground where a crater's near rim should be? q, M: mean and covariance of
+    (centre - Scout, radius), world axes. marks: range of the nearest rim mark in each of NBIN bearing bins over
+    +-half radians (inf: none), good: the same of the pieces credible as crater rims (JointFilter.pieces).
+    Beyond about 9 m nearly every column ends in some mark, so only a credible piece says a crater is there,
+    while any mark nearer than the rim hides it (rims.py ends a column's search at its first mark). Returns (state, range of the near rim): state 1 no rim there, 0 a rim is there,
+    -1 cannot tell (outside the frame, hidden, or the crater's place too uncertain)."""
+    D = math.hypot(q[0], q[1])
+    if D <= q[2] + 3.0 or D > 60.0:
+        return -1, 0.0
+    ux, uy = q[0] / D, q[1] / D
+    # 1-sigma of the near rim's range (centre along the line of sight, radius) and of its bearing
+    sr = math.sqrt(max(ux * ux * M[0, 0] + 2 * ux * uy * M[0, 1] + uy * uy * M[1, 1] + M[2, 2]
+                       - 2 * (ux * M[0, 2] + uy * M[1, 2]), 0.0))
+    sb = math.sqrt(max(uy * uy * M[0, 0] - 2 * ux * uy * M[0, 1] + ux * ux * M[1, 1], 0.0)) / D
+    b0 = math.atan2(q[1], q[0]) - heading
+    b0 = (b0 + math.pi) % (2 * math.pi) - math.pi
+    wide = 0.6 * math.asin(min(q[2] / D, 1.0))
+    near = D - q[2]
+    if abs(b0) + 2 * sb + 0.5 * wide > half or sr > 4.0:
+        return -1, near
+    tol = 1.0 + 2 * sr
+    lo, hi = near - tol, D - math.sqrt(q[2] ** 2 - (D * math.sin(wide)) ** 2) + tol
+    k0 = max(int((b0 - wide - 2 * sb + half) / (2 * half) * NBIN), 0)
+    k1 = min(int((b0 + wide + 2 * sb + half) / (2 * half) * NBIN) + 1, NBIN)
+    hid = 0
+    for k in range(k0, k1):
+        if lo <= good[k] <= hi:
+            return 0, near
+        if marks[k] < lo:
+            hid += 1
+    return (-1 if 3 * hid > k1 - k0 else 1), near
+
+
+@nb.njit(cache=True)
+def _miss(X, P, lid, n, H, near, nm, SM, heading, marks, good, half, pr, pd, v, miss, lw):
+    """Weigh each hypothesis by the open ground in this frame where it expects a mapped crater. miss[h, c] holds
+    the summed log(1 - p) of crater c's misses so far; lw[h] gains the change in log((1 - v) + v exp(miss))."""
+    M = np.zeros((3, 3))
+    for h in range(H):
+        for c in range(len(near)):
+            s = -1
+            for a in range(n[h]):
+                if lid[h, a] == near[c]:
+                    s = a
+                    break
+            if s >= 0:
+                q, M = _rel(X[h], P[h], s)
+            else:
+                q = np.array([nm[c, 0] - X[h, 0], nm[c, 1] - X[h, 1], nm[c, 2]])
+                for a in range(3):
+                    for b in range(3):
+                        M[a, b] = SM[a, b] + (P[h, a, b] if a < 2 and b < 2 else 0.0)
+            st, r = _empty(q, M, heading, marks, good, half)
+            if st != 1:
+                continue
+            p = np.interp(r, pr, pd)
+            old = miss[h, near[c]]
+            new = old + math.log(1.0 - p)
+            miss[h, near[c]] = new
+            lw[h] += math.log((1 - v) + v * math.exp(new)) - math.log((1 - v) + v * math.exp(old))
+
+
 @nb.njit(cache=True)
 def _r95(X, P, w, H, m, u, v):
     """95th-percentile distance from m of the mixture, on fixed standard-normal draws (u, v)."""
@@ -286,12 +359,14 @@ class JointFilter:
     def set_map(self, crater_map):
         self.map = np.asarray(crater_map, float).reshape(-1, 3)
         self.mu0 = self.map * [1.0, 1.0, 0.5]
+        self.miss = np.zeros((self.H, len(self.map) if self.cm.joint_empty else 0))
 
     def start(self, mean, sigma):
         self.X[0], self.P[0], self.lid[0], self.n[0] = 0.0, 0.0, -1, 0
         self.X[0, :2] = mean
         self.P[0, [0, 1, 2, 3], [0, 1, 2, 3]] = [sigma ** 2, sigma ** 2, self.drift ** 2, self.drift ** 2]
         self.w, self.h, self._est = np.ones(1), 1, None
+        self.miss[:] = 0.0
         self._uid, self._looks, self._kept, self._left = 0, {}, {}, set()
 
     def move(self, dx, dy):
@@ -316,7 +391,7 @@ class JointFilter:
     def pieces(self, rover_xy, comp):
         """Each contour within joint_piece_max_m as up to NPT points along its bearings (medians of equal-count
         bins), with its median range and the odds that it is a real crater rim; the unlikely ones left out."""
-        out = []
+        out, self._ok = [], []
         rg = np.hypot(rover_xy[:, 0], rover_xy[:, 1])
         be = np.arctan2(rover_xy[:, 1], rover_xy[:, 0])
         for c in np.unique(comp):
@@ -337,7 +412,13 @@ class JointFilter:
                 r, t = np.median(rg[part]), np.median(be[part])
                 pts[a] = r * math.cos(t), r * math.sin(t)
             out.append((pts, K, r_med, odds))
+            self._ok.append(c)
         return out
+
+    def credible(self, rover_xy, comp):
+        """Which marks belong to a piece that pieces() keeps."""
+        self.pieces(rover_xy, comp)
+        return np.isin(comp, self._ok)
 
     def _make_room(self, X, P, lid, n):
         """Forget the held crater furthest from the Scout when all joint_landmarks places are taken."""
@@ -374,6 +455,30 @@ class JointFilter:
                 out.append(dict(x=float(x), y=float(y), d=2 * float(r), sigma_xy=math.sqrt(max(np.linalg.eigvalsh(C)[-1], 0.0)),
                                 sigma_d=2 * math.sqrt(max(vr, 0.0)), looks=float(self._looks.get(u, 0.0))))
         return out
+
+    def marks(self, rover_xy):
+        """Range of the nearest rim mark in each of NBIN bearing bins across the frame, every mark counted."""
+        half = math.radians(Settings().hfov_deg) / 2
+        out = np.full(NBIN, np.inf)
+        if len(rover_xy):
+            k = ((np.arctan2(rover_xy[:, 1], rover_xy[:, 0]) + half) / (2 * half) * NBIN).astype(int)
+            np.minimum.at(out, np.clip(k, 0, NBIN - 1), np.hypot(rover_xy[:, 0], rover_xy[:, 1]))
+        return out, half
+
+    def _weigh_empty(self, rover_xy, comp, heading, reach):
+        marks, half = self.marks(rover_xy)
+        good, _ = self.marks(rover_xy[self.credible(rover_xy, comp)])
+        m, r95 = self._estimate()
+        near = np.flatnonzero(np.hypot(self.map[:, 0] - m[0], self.map[:, 1] - m[1]) < reach + 1.5 * r95 + 5.0)
+        if not len(near):
+            return
+        lw = np.log(self.w)
+        pr, pd = (np.array(v, float) for v in zip(*self.cm.joint_seen_p))
+        _miss(self.X, self.P, self.lid, self.n, self.h, near, self.mu0[near], self.prior_P, float(heading), marks, good, half,
+              pr, pd, self.cm.joint_seen_share, self.miss, lw)
+        w = np.exp(lw - lw.max())
+        self.w = w / w.sum()
+        self._est = None
 
     def update_all(self, rover_xy, comp, heading) -> dict:
         cm = self.cm
@@ -453,6 +558,8 @@ class JointFilter:
             self.h = len(kids)
             wt = np.array([q[5] for q in kids])
             self.w = wt / wt.sum()
+            if self.cm.joint_empty:
+                self.miss[:self.h] = self.miss[[q[4] for q in kids]]
             for i, q in enumerate(kids):
                 self.X[i], self.P[i], self.lid[i], self.n[i] = q[0], q[1], q[2], q[3]
                 if q[6] >= 0:
@@ -461,6 +568,8 @@ class JointFilter:
                     self._looks[q[7]] = self._looks.get(q[7], 0.0) + self.w[i]
             self._est = None
             n_piece += 1
+        if self.cm.joint_empty:
+            self._weigh_empty(rover_xy, comp, heading, reach)
         if n_piece:
             self._keep()
         return dict(pieces=n_piece, hypotheses=self.h, matched=sorted(k for k, v in matched.items() if v > 0.5))

@@ -122,16 +122,32 @@ def home_counts(pattern):
     return dict(n=n, home=home)
 
 
+def images_h(pattern):
+    """Median hours of a sortie before drilling with a 1 min stop at every image position, at fixes and between them."""
+    h = []
+    for q in RUNS_DIR.iterdir():
+        if re.fullmatch(pattern, q.name) and (q / "record.json").exists():
+            r = json.loads((q / "record.json").read_text())
+            so = r["sorties"][0]
+            h.append((so["t_end"] - so["t_start"]) / 3600 + sum(e["type"] in ("fix_image", "drive_image") for e in r["events"]) / 60)
+    return float(np.median(h))
+
+
 def new_fields():
     """Sorties on crater fields outside Table 1, at 336 and 1,540 craters per km2 with fixes from 80 and 108 m.
 
     camera-*: map-wide matching on fields 4 to 6, two draws of camera noise. lidar-*: fields 11 to 16 at 3% drift, with
     and without the lidar finding position; both use the corrected filter arithmetic (joint_fit_settled).
+    side-*: fields 7 to 12 at 3% drift, with and without side images along the whole drive (drive_wide_deg) and routes
+    out and home from mapped crater to mapped crater (stepping_stones).
     """
     cell = r"-w{}-c(336|1540)-d{}-n1-f(80|108)-on-r\d"
     out = {f"camera-d{d}": home_counts("(confirm-all|draw2-start)" + cell.format("[456]", d)) for d in (2, 3)}
     out["lidar-off"] = home_counts("fit" + cell.format(r"1\d", 3))
     out["lidar-on"] = home_counts("lidfit" + cell.format(r"1\d", 3))
+    side = cell.format("([7-9]|1[0-2])", 3).replace(r"-r\d", "-r0")
+    out["side-off"], out["side-on"] = home_counts("h3-base" + side), home_counts("h3-stones" + side)
+    out["side-on"]["hours_1min"] = images_h("h3-stones" + side)
     return out
 
 

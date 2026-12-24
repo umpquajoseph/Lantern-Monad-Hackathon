@@ -384,6 +384,29 @@ cap = para("Table 1. Scouts home with the reserve out of 9, published method →
            "pool the three fix distances, the lower rows the three crater densities (craters 10 m and larger)." + ("" if DONE else "^7"),
            align=WD_ALIGN_PARAGRAPH.CENTER)
 cap.paragraph_format.space_before = Pt(4)
+cap.paragraph_format.space_after = Pt(12)
+
+# Table 2: the sorties on new crater fields, kept apart from Table 1 because they are different sorties
+if DONE:
+    rows = [("New crater fields", "Position found with", "Drift", "Scouts home"),
+            ("Three fields", "Forward camera", "2%", new("camera-d2")),
+            ("The same three", "Forward camera", "3%", new("camera-d3")),
+            ("Six other fields", "Forward camera", "3%", new("lidar-off")),
+            ("The same six", "Forward camera and lidar", "3%", new("lidar-on"))]
+    t = doc.add_table(rows=len(rows), cols=4)
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    widths = [Inches(1.6), Inches(2.2), Inches(0.9), Inches(1.3)]
+    for i, row in enumerate(rows):
+        for j, txt in enumerate(row):
+            c = t.cell(i, j)
+            c.width = widths[j]
+            cell_text(c, txt, bold=(i == 0), align=WD_ALIGN_PARAGRAPH.LEFT if j < 2 else WD_ALIGN_PARAGRAPH.CENTER)
+            c.paragraphs[0].paragraph_format.keep_with_next = True
+    fix_widths(t, widths)
+    borders(t)
+    cap = para("Table 2. Separate sorties on crater fields not used in Table 1, all with map-wide matching, at 336 and 1,540 "
+               "craters per km{sup:2} and fixes every 80 or 108 m (Sections 4.2 and 4.5).", align=WD_ALIGN_PARAGRAPH.CENTER)
+    cap.paragraph_format.space_before = Pt(4)
 
 para("The published method does not fail because of the map error we assume. We place mapped craters with an "
      "error of 1.3 m (one standard deviation, per axis), from the scatter between experts who marked craters "

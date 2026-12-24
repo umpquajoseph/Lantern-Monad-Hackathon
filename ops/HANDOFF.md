@@ -408,6 +408,8 @@ crater's near rim, and linear sensor images.
 - Shared map: as written, almost no craters join. With a second Scout sent to check a reported crater (`corroborate`, needs `sighting_source=filter`, both off by default, in the spec under "Rules on trial"): five joined, four within 0.5 m, one wrong; 28 of 44 home against 46 of 58 without, not distinguishable from chance. Given the missing craters in advance, 18 of 36 home against 6 of 36 on sparse ground.
 - Hardware drift (sources on `lantern-rebuild`, `docs/sources/`): wheels alone 10% or more; with cameras about 2%; a JPL lunar test rover at night by its own lights 1.2 to 3.4%.
 
+**Decided 23 Dec:** v5 is not accepted. The three changes agreed for v4 are in `docs/paper/agreed-changes.md`, on hold while `allview` and `home3` try to get Scouts home at 3% drift.
+
 **Open, for Joseph only:**
 1. Adopt v5, in whole or part.
 2. Fix spacing: correct the sentence (as v5 does) or make the correction the default and rerun every count.

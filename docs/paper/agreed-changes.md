@@ -4,8 +4,10 @@ These apply to `area3-navigation-draft-v4.docx`, the draft Joseph has read.
 A writer edits that draft in place and adds nothing else. `-v5` is not
 accepted and is not the base.
 
-**On hold** until the two workers trying to get Scouts home at 3% drift
-(`allview`, `home3`) have reported. Change 1 depends on their result.
+**No longer on hold (24 Dec).** `allview` reported: with the Scout's lidar
+also finding position, 22 of 24 first sorties returned at 3% drift on six
+new crater fields, against 8 of 24 without. Joseph wants that in the
+paper, so change 1 now has a second half; see "Added 24 Dec" below.
 
 ## Joseph's words
 
@@ -36,6 +38,18 @@ accepted and is not the base.
   route passes near, about 62 m added per later sortie; five craters
   joined, four within 0.5 m, one wrong.
 - Reports: `C:\ops\mailboxes\leader\archive\`, 22 and 23 Dec.
+
+## Added 24 Dec
+
+Joseph, on the lidar result:
+
+> thats an interesting result that definitely should go in the paper.
+
+So change 1 becomes: with the camera alone it worked at 3% on the first
+crater layouts but only 2% held on new ones; with the lidar also finding
+position it held at 3% on new layouts. Section 4.1's sentence that the
+lidar "is not used to find position" has to change with it. Source:
+`C:\ops\mailboxes\leader\archive\20261224-050824_allview_report.md`.
 
 ## Not agreed, not to be added
 
